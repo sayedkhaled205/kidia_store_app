@@ -277,7 +277,7 @@ final class MobiShop_Image_Banner_Block extends MobiShop_Block {
 					value="<?php echo esc_attr( (string) $settings['aspect_ratio'] ); ?>"
 					min="0.45"
 					max="5"
-					step="0.1"
+					step="any"
 				>
 			</div>
 
