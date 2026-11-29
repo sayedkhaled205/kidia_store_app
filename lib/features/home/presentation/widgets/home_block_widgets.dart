@@ -1149,21 +1149,47 @@ class QuickLinksBlockWidget extends StatelessWidget {
               },
             ),
           )
-        : SizedBox(
-            height: itemSize + (block.showLabels ? 54 : 8),
-            child: ListView.separated(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              scrollDirection: Axis.horizontal,
-              itemCount: block.items.length,
-              separatorBuilder: (_, _) => SizedBox(width: gap),
-              itemBuilder: (BuildContext context, int index) {
+        : Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: LayoutBuilder(
+              builder: (BuildContext context, BoxConstraints constraints) {
+                final int effectiveColumns = block.items.isEmpty
+                    ? block.columns
+                    : block.items.length.clamp(1, block.columns);
+                final double maximumGap = effectiveColumns > 1
+                    ? ((constraints.maxWidth - effectiveColumns) /
+                              (effectiveColumns - 1))
+                          .clamp(0, double.infinity)
+                          .toDouble()
+                    : 0;
+                final double rowGap = gap < maximumGap ? gap : maximumGap;
+                final double itemWidth =
+                    ((constraints.maxWidth - (effectiveColumns - 1) * rowGap) /
+                            effectiveColumns)
+                        .clamp(0, double.infinity)
+                        .toDouble();
+                // Columns set visible slots; artwork can be smaller, never wider.
+                final double rowItemSize = itemSize < itemWidth
+                    ? itemSize
+                    : itemWidth;
                 return SizedBox(
-                  width: itemSize + 12,
-                  child: _QuickLinkCard(
-                    item: block.items[index],
-                    block: block,
-                    itemSize: itemSize,
-                    onAction: onAction,
+                  height: rowItemSize + (block.showLabels ? 54 : 8),
+                  child: ListView.separated(
+                    padding: EdgeInsets.zero,
+                    scrollDirection: Axis.horizontal,
+                    itemCount: block.items.length,
+                    separatorBuilder: (_, _) => SizedBox(width: rowGap),
+                    itemBuilder: (BuildContext context, int index) {
+                      return SizedBox(
+                        width: itemWidth,
+                        child: _QuickLinkCard(
+                          item: block.items[index],
+                          block: block,
+                          itemSize: rowItemSize,
+                          onAction: onAction,
+                        ),
+                      );
+                    },
                   ),
                 );
               },

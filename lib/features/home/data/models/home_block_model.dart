@@ -6,12 +6,12 @@ import 'package:mobishop_store_app/shared/widgets/product/product_wishlist_appea
 abstract final class HomeBlockModel {
   const HomeBlockModel._();
 
-  static HomeBlock fromJson(Map<String, dynamic> json) {
+  static HomeBlock fromJson(Map<String, dynamic> json, {String? locale}) {
     final String id = _requiredString(json, 'id');
     final String rawType = _requiredString(json, 'type');
     final HomeBlockType? type = HomeBlockType.tryParse(rawType);
     final bool enabled = _optionalBool(json, 'enabled', fallback: true);
-    final Map<String, dynamic> data = _requiredMap(json, 'data');
+    final Map<String, dynamic> data = _localizedHeadings(_requiredMap(json, 'data'), locale);
 
     if (type == null) {
       throw FormatException('Unsupported home block type: $rawType');
@@ -109,6 +109,34 @@ abstract final class HomeBlockModel {
         data: data,
       ),
     };
+  }
+
+  static Map<String, dynamic> _localizedHeadings(
+    Map<String, dynamic> source,
+    String? locale,
+  ) {
+    final language = locale?.toLowerCase().split(RegExp('[-_]')).first;
+    final data = Map<String, dynamic>.of(source);
+    for (final field in const ['title', 'subtitle']) {
+      // Validate every translation, even when another language is displayed.
+      for (final code in const ['ar', 'en']) {
+        final key = '${field}_$code';
+        final value = source[key];
+        if (value != null && (value is! String || value.runes.length > 2000)) {
+          throw FormatException('Invalid home heading translation: $key');
+        }
+      }
+      // Keep validation of the original scalar contract before applying an
+      // optional translation. Never modify the shared saved payload.
+      _optionalString(source, field);
+      if (language == 'ar' || language == 'en') {
+        final value = source['${field}_$language'] as String?;
+        if (value != null && value.trim().isNotEmpty) {
+          data[field] = value.trim();
+        }
+      }
+    }
+    return data;
   }
 
   static AppHeaderBlock _parseAppHeader({

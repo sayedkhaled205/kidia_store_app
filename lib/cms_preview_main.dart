@@ -22,6 +22,7 @@ import 'features/checkout/domain/entities/checkout_presentation.dart';
 import 'features/checkout/presentation/checkout_screen.dart';
 import 'features/page_builder/presentation/providers/cms_preview_layout_bridge.dart';
 import 'features/page_builder/presentation/cms_preview_navigation.dart';
+import 'features/page_builder/presentation/cms_preview_locale_reporter.dart';
 import 'features/brands/presentation/providers/brands_providers.dart';
 import 'features/splash/presentation/cms_splash_preview.dart';
 import 'features/wishlist/data/cms_preview_wishlist_repository.dart';
@@ -139,7 +140,18 @@ void main() {
           CmsPreviewWishlistRepository(previewCatalog),
         ),
       ],
-      child: MobiShopApp(router: router),
+      child: CmsPreviewLocaleReporter(
+        onLocale: (locale) {
+          web.window.parent?.postMessage(
+            jsonEncode({
+              'type': 'mobishop-preview-locale',
+              'locale': locale,
+            }).toJS,
+            web.window.location.origin.toJS,
+          );
+        },
+        child: MobiShopApp(router: router),
+      ),
     ),
   );
 }

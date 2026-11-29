@@ -1,0 +1,147 @@
+--- a/app/Services/BuilderMediaLibrary.php
++++ b/app/Services/BuilderMediaLibrary.php
+@@ -7,19 +7,23 @@
+ 
+ final class BuilderMediaLibrary
+ {
+-    public function forStore(Store $store, int $page = 1, string $search = ''): array
++    public function forStore(Store $store, int $page = 1, string $search = '', array $ids = [], int $timeout = 30): array
+     {
+         $failure = ['ok'=>false, 'message'=>'Could not load this storeâ€™s image library. Please retry.'];
+         if ($store->platform !== 'woocommerce') return $failure;
+         $url = rtrim((string) $store->site_url, '/');
+         if (parse_url($url, PHP_URL_SCHEME) !== 'https' || !$store->wordpress_user || !$store->wordpress_application_password) return $failure;
++        if ($ids && (count($ids) > 100 || array_filter($ids, static fn($id) => !is_int($id) || $id < 1))) return $failure;
++        $query = ['media_type'=>'image','per_page'=>40,'page'=>$page,'search'=>$search,'orderby'=>'date','order'=>'desc','_fields'=>'id,title,source_url,media_details,mime_type'];
++        if ($ids) $query = ['media_type'=>'image','per_page'=>100,'include'=>implode(',', $ids),'_fields'=>'id,title,source_url,media_details,mime_type'];
+         try {
+             $response = Http::withBasicAuth($store->wordpress_user, $store->wordpress_application_password)
+-                ->acceptJson()->connectTimeout(8)->timeout(30)->withOptions(['allow_redirects'=>false])
+-                ->get($url.'/wp-json/wp/v2/media', ['media_type'=>'image','per_page'=>40,'page'=>$page,'search'=>$search,'orderby'=>'date','order'=>'desc','_fields'=>'id,title,source_url,media_details,mime_type']);
++                ->acceptJson()->connectTimeout(min(8, max(1, $timeout)))->timeout(max(1, $timeout))->withOptions(['allow_redirects'=>false])
++                ->get($url.'/wp-json/wp/v2/media', $query);
+             if (!$response->successful() || !is_array($response->json())) return $failure;
+             $items = [];
+             foreach ($response->json() as $item) {
++                if (!is_array($item) || ($ids && !in_array((int)($item['id'] ?? 0), $ids, true))) continue;
+                 $source = $item['source_url'] ?? '';
+                 if (!is_string($source) || !self::validUrl($source) || !str_starts_with($item['mime_type'] ?? '', 'image/')) continue;
+                 $thumb = $item['media_details']['sizes']['thumbnail']['source_url'] ?? $source;
+--- /dev/null
++++ b/app/Services/BuilderCategoryArtwork.php
+@@ -0,0 +1,67 @@
++<?php
++namespace App\Services;
++
++use App\Models\Store;
++use Illuminate\Support\Facades\Cache;
++
++/** Resolve saved presentation media within the selected store, never catalog data. */
++final class BuilderCategoryArtwork
++{
++    public function forState(Store $store, array $state): array
++    {
++        if ($store->platform !== 'woocommerce') return [];
++        $form = SavedBuilderNativeDesign::entries($state);
++        return $this->forRows($store, is_array($form['categories'] ?? null) ? $form['categories'] : []);
++    }
++
++    public function forRows(Store $store, array $rows): array
++    {
++        if ($store->platform !== 'woocommerce' || count($rows) > 500) return [];
++        $ids = [];
++        foreach ($rows as $row) {
++            $id = is_array($row) ? ($row['image_id'] ?? 0) : 0;
++            if ((is_int($id) || is_string($id) && ctype_digit($id)) && (int)$id > 0) $ids[] = (int)$id;
++        }
++        $ids = array_values(array_unique($ids)); sort($ids, SORT_NUMERIC);
++        if (!$ids) return [];
++        $key = 'builder-category-artwork-v1:'.hash('sha256', $store->getKey().'|'.$store->site_url.'|'.implode(',', $ids));
++        $cached = Cache::get($key);
++        if (is_array($cached)) return $cached;
++        $images = []; $deadline = microtime(true) + 6;
++        foreach (array_chunk($ids, 100) as $chunk) {
++            $remaining = (int)floor($deadline - microtime(true));
++            if ($remaining < 1) break;
++            $response = app(BuilderMediaLibrary::class)->forStore($store, 1, '', $chunk, $remaining);
++            if (($response['ok'] ?? false) !== true) break;
++            foreach ($response['items'] as $image) {
++                if (!in_array($image['id'], $chunk, true)) continue;
++                if (parse_url($image['url'], PHP_URL_FRAGMENT) !== null) continue;
++                $thumbnail = parse_url($image['thumbnail'], PHP_URL_FRAGMENT) === null ? $image['thumbnail'] : $image['url'];
++                $value = ['image_url'=>$image['url'], 'image_thumbnail_url'=>$thumbnail];
++                // Apply the publication URL contract before serving preview metadata.
++                try { SavedBuilderNativeDesign::publicValue($value); }
++                catch (\Throwable) { continue; }
++                $images[(string)$image['id']] = $value;
++            }
++        }
++        // Do not cache failures or incomplete resolutions; a new media upload can retry.
++        if (count($images) === count($ids)) Cache::put($key, $images, now()->addMinutes(5));
++        return $images;
++    }
++
++    public function enrich(Store $store, array &$design): bool
++    {
++        if ($store->platform !== 'woocommerce') return false;
++        $rows = $design['pages']['category']['settings']['category_overrides'] ?? [];
++        if (!is_array($rows) || !$rows) return false;
++        $images = $this->forRows($store, $rows); $changed = false;
++        foreach ($rows as $category => $row) {
++            $id = (int)($row['image_id'] ?? 0);
++            if ($id < 1) continue;
++            if (!isset($images[$id])) throw new \RuntimeException('A saved category image could not be resolved.');
++            $design['pages']['category']['settings']['category_overrides'][$category] = array_merge($row, $images[$id]);
++            $changed = true;
++        }
++        return $changed;
++    }
++}
+--- a/app/Services/LiveAppDesign.php
++++ b/app/Services/LiveAppDesign.php
+@@ -25,6 +25,7 @@
+             if (strlen($encoded) > 1400000) throw new \RuntimeException('Too large');
+             $design = json_decode(base64_decode($encoded, true), true, 64, JSON_THROW_ON_ERROR);
+             if (empty($design['home']['blocks'])) throw new \RuntimeException('Empty Home');
++            $artworkChanged = app(BuilderCategoryArtwork::class)->enrich($store, $design);
+             $checkout = self::checkoutPresentation($screens);
+             if ($checkout !== null) {
+                 $design['pages']['home']['settings']['checkout_presentation_v1'] = $checkout;
+@@ -33,7 +34,7 @@
+             if ($controls) {
+                 $design['pages']['home']['settings']['ui_controls_v1'] = $controls;
+             }
+-            if ($controls || $checkout !== null) {
++            if ($controls || $checkout !== null || $artworkChanged) {
+                 $encoded = base64_encode(json_encode($design, JSON_UNESCAPED_SLASHES|JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR));
+                 if (strlen($encoded) > 1400000) throw new \RuntimeException('Too large');
+             }
+--- a/app/Services/SavedBuilderNativeDesign.php
++++ b/app/Services/SavedBuilderNativeDesign.php
+@@ -540,8 +540,12 @@
+     private static function homeSettings(string $type, array $settings): array
+     {
+         $types = json_decode(self::HOME_FIELD_TYPES_JSON, true, 64, JSON_THROW_ON_ERROR)[$type] ?? [];
++        foreach (['title', 'subtitle'] as $heading) {
++            if (isset($types[$heading])) foreach (['ar', 'en'] as $language) $types[$heading.'_'.$language] = 'text';
++        }
+         foreach ($settings as $key => $value) {
+             $kind = $types[$key] ?? null;
++            if (preg_match('/^(title|subtitle)_(ar|en)$/D', $key) && (!is_string($value) || !preg_match('/^.{0,2000}$/usD', $value))) self::fail('Home heading translations must be text up to 2000 characters.');
+             if ($key === 'card_outline_width') { $outlineWidth = self::number($value, 'product outline width'); if ($outlineWidth < 0 || $outlineWidth > 6) self::fail('Saved product outline width is out of range.'); }
+             if ($key === 'card_outline_color') self::color($value, 'product outline color');
+             if ($kind === null) self::fail('Saved Home '.$type.' field '.$key.' is not in the pinned source schema.');
+--- a/app/Http/Controllers/Portal/DashboardController.php
++++ b/app/Http/Controllers/Portal/DashboardController.php
+@@ -156,9 +156,10 @@
+         }
+         $state = data_get($store->settings ?? [], 'builder.screens.'.$screen, []);
+         if (empty($state) && ($screen === 'app-icon' || in_array($screen, \App\Services\BuilderApplicationState::SCREENS, true))) $state = ['entries' => []];
++        $categoryArtwork = $screen === 'category-builder' ? app(\App\Services\BuilderCategoryArtwork::class)->forState($store, is_array($state) ? $state : []) : [];
+         $aiInsights = $screen === 'ai-insights' ? $this->builderAiInsights($storeData, is_array($state) ? $state : []) : null;
+         return response()->json(['ok' => true, 'platform' => $store->platform, 'store' => $store->public_id, 'store_data' => $storeData,
+-'screen' => $screen, 'state' => $state, 'ai_insights' => $aiInsights,
++'screen' => $screen, 'state' => $state, 'category_artwork' => $categoryArtwork, 'ai_insights' => $aiInsights,
+ 'onboarding' => \App\Models\StoreSetup::where('store_id',$store->id)->first()?->only(['status','steps']),
+ 'push_metrics' => $screen === 'push' ? app(\App\Services\BuilderPushMetrics::class)->forStore($store) : null,
+ 'push_status' => $screen === 'push' ? app(\App\Services\BuilderPushStatus::class)->forStore($store) : null])->withHeaders([

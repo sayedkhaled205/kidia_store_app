@@ -200,6 +200,7 @@ $element_category_label = isset( $block_data['element_category_label'] ) ? (stri
 				<div class="mobishop-builder-field mobishop-builder-field--background mobishop-section-layout-field"><label><?php esc_html_e( 'Background color', 'mobishop' ); ?></label><div class="mobishop-builder-background-control"><input type="color" class="mobishop-block-background-picker" value="<?php echo esc_attr( sanitize_hex_color( (string) ( $settings['block_background'] ?? '' ) ) ?: '#FFFFFF' ); ?>"><input type="text" class="mobishop-block-background-value" name="blocks[<?php echo esc_attr( (string) $index ); ?>][settings][block_background]" value="<?php echo esc_attr( (string) ( $settings['block_background'] ?? '' ) ); ?>" placeholder="transparent"></div></div>
 				<?php
 				$block->render_settings( (int) $index, $settings );
+				$block->render_heading_translations( (int) $index, $settings );
 				?>
 			</div>
 		</div>

@@ -21,7 +21,7 @@ class HomeRepositoryImpl implements HomeRepository {
         locale: locale,
       );
 
-      return HomeLayoutModel.fromJson(json);
+      return HomeLayoutModel.fromJson(json, locale: locale);
     } on DioException catch (error, stackTrace) {
       Error.throwWithStackTrace(
         HomeRepositoryException(
