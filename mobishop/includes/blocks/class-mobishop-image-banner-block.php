@@ -360,7 +360,7 @@ final class MobiShop_Image_Banner_Block extends MobiShop_Block {
 				</select>
 			</div>
 
-			<div class="mobishop-builder-field mobishop-builder-field--full">
+			<div class="mobishop-builder-field">
 				<label>
 					<?php echo esc_html__( 'Action Value', 'mobishop' ); ?>
 				</label>

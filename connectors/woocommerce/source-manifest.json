@@ -2628,8 +2628,8 @@
     "includes/blocks/class-mobishop-image-banner-block.php": {
       "source": "connectors/woocommerce/source/includes/blocks/class-mobishop-image-banner-block.php",
       "newline": "lf",
-      "source_sha256": "e474eba5307b8dea537ddf8c3a353e0e53815c2a3ef326ad0f1c570c28d4527f",
-      "sha256": "e474eba5307b8dea537ddf8c3a353e0e53815c2a3ef326ad0f1c570c28d4527f"
+      "source_sha256": "c61cf64ae3f7031460a74ae0ad311a4897ea428884e23e551181a11e3e95bdf7",
+      "sha256": "c61cf64ae3f7031460a74ae0ad311a4897ea428884e23e551181a11e3e95bdf7"
     },
     "includes/blocks/class-mobishop-product-carousel-block.php": {
       "source": "connectors/woocommerce/source/includes/blocks/class-mobishop-product-carousel-block.php",
