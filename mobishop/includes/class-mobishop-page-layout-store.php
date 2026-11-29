@@ -136,7 +136,7 @@ final class MobiShop_Page_Layout_Store {
 			self::field( 'cart_badge_size', __( 'Cart count size', 'mobishop' ), 'number', 18, array(), 12, 30 ),
 			self::field( 'cart_badge_background', __( 'Cart count background', 'mobishop' ), 'color', '#E94B5F' ),
 			self::field( 'cart_badge_text_color', __( 'Cart count text color', 'mobishop' ), 'color', '#FFFFFF' ),
-			self::field( 'cart_size', __( 'Cart icon size', 'mobishop' ), 'number', 28, array(), 16, 40 ),
+			self::field( 'cart_size', __( 'Cart icon size', 'mobishop' ), 'number', 28, array(), 16, 40, 'any' ),
 			self::field( 'cart_color', __( 'Cart icon color', 'mobishop' ), 'color', '#1F2933' ),
 			self::field( 'cart_background', __( 'Cart icon background', 'mobishop' ), 'color', '#FFFFFF' ),
 			self::field( 'cart_radius', __( 'Cart icon radius', 'mobishop' ), 'number', 12, array(), 0, 24 ),
@@ -882,7 +882,7 @@ final class MobiShop_Page_Layout_Store {
 	}
 
 	/** @return array<string,mixed> */
-	private static function field( string $key, string $label, string $type, $default, array $options = array(), float $min = 0, float $max = 100, float $step = 1 ): array {
+	private static function field( string $key, string $label, string $type, $default, array $options = array(), float $min = 0, float $max = 100, float|string $step = 1 ): array {
 		return compact( 'key', 'label', 'type', 'default', 'options', 'min', 'max', 'step' );
 	}
 

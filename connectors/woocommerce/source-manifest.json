@@ -2874,8 +2874,8 @@
     "includes/class-mobishop-page-layout-store.php": {
       "source": "connectors/woocommerce/source/includes/class-mobishop-page-layout-store.php",
       "newline": "binary",
-      "source_sha256": "3a982994572d63b08a7ce5cc877b7f580e2302ee0d238bed96d5a39dd430bc44",
-      "sha256": "3a982994572d63b08a7ce5cc877b7f580e2302ee0d238bed96d5a39dd430bc44"
+      "source_sha256": "d7564549f6d9a844fc48295fe2195283ed893900024d7f18fddd20cf556c1674",
+      "sha256": "d7564549f6d9a844fc48295fe2195283ed893900024d7f18fddd20cf556c1674"
     },
     "includes/class-mobishop-product-channel-visibility.php": {
       "source": "connectors/woocommerce/source/includes/class-mobishop-product-channel-visibility.php",
