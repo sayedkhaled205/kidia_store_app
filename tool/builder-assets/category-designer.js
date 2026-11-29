@@ -1,4 +1,4 @@
-/* category-designer-v5: curated layouts; merchant brand highlight default. */
+/* category-designer-v6: restore selected media by ID, never by stale catalog pixels. */
 (function (scope) {
   'use strict';
   const shared = {card_width_percent:100, card_height:0, show_arrow:1,
@@ -29,8 +29,34 @@
   ].map(([id,title,description,settings]) => ({id,title,description,settings:{...shared,...settings,category_layout:id}}));
   const q=(root,selector)=>root.querySelector(selector);
   const savedCategories=new WeakMap();
+  const artworkByRoot=new WeakMap();
   const el=(doc,tag,cls,text)=>{const item=doc.createElement(tag);if(cls)item.className=cls;if(text!=null)item.textContent=text;return item;};
   function imageUrl(value){try{const u=new URL(String(value||''));return ['https:','http:'].includes(u.protocol)?u.href:'';}catch(_){return '';}}
+  function receiveArtwork(root,store,artwork){
+    const owner=String(store?.public_id||'');
+    let state=artworkByRoot.get(root);
+    if(!state||state.owner!==owner){savedCategories.delete(root);state={owner,images:new Map()};artworkByRoot.set(root,state);}
+    for(const [key,value] of Object.entries(artwork||{})){
+      const id=Number(key),url=imageUrl(value?.image_url||value?.url||value);
+      if(Number.isSafeInteger(id)&&id>0&&url)state.images.set(id,url);
+    }
+  }
+  function rememberArtwork(root,id,url){
+    const state=artworkByRoot.get(root),key=Number(id),src=imageUrl(url);
+    if(state&&Number.isSafeInteger(key)&&key>0&&src)state.images.set(key,src);
+  }
+  function syncArtwork(root){
+    const state=artworkByRoot.get(root);
+    root.querySelectorAll('.mobishop-category-row').forEach(row=>{
+      const id=Number(q(row,'.mobishop-category-image-id')?.value)||0;
+      const box=q(row,'.mobishop-category-image');if(!box)return;
+      const src=id>0?state?.images.get(id):imageUrl(row.dataset.defaultImage);
+      // An unresolved selected ID must not masquerade as the website image.
+      box.dataset.artworkId=String(id);
+      if(src){const img=el(root.ownerDocument,'img');img.src=src;img.alt='';box.replaceChildren(img);box.removeAttribute('title');}
+      else {box.replaceChildren(el(root.ownerDocument,'span','dashicons dashicons-format-image'));if(id>0)box.title='Selected image could not be loaded. Choose it again or use the website image.';else box.removeAttribute('title');}
+    });
+  }
   function normalize(items) {
     const map=new Map();
     for(const item of Array.isArray(items)?items:[]){const id=Number(item?.id);if(!Number.isSafeInteger(id)||id<1)continue;
@@ -50,8 +76,9 @@
       refresh(root,event.data.store||{});
     });}
   }
-  function hydrate(root,store,settings,identity){
+  function hydrate(root,store,settings,identity,artwork){
     const area=q(root,'.mobishop-category-items');if(!area)return;
+    receiveArtwork(root,store,artwork||store.category_artwork);
     const colorName='category_general[name_highlight_color]';
     const brand=String(identity?.primary_color||'');
     if(settings&&/^#[0-9a-f]{6}$/i.test(brand)){
@@ -65,7 +92,7 @@
     if(!Array.isArray(store.category_items)&&area.querySelector('.mobishop-category-row'))return false;
     const items=normalize(store.category_items);
     const signature=JSON.stringify([store.public_id,items]);
-    if(area.dataset.catalogSignature===signature)return false;
+    if(area.dataset.catalogSignature===signature){syncArtwork(root);return false;}
     // Only the current connector's category IDs may have form controls. Never
     // clone captured merchant rows, even when the connector returns no records.
     area.querySelectorAll('.mobishop-category-list,.kidia-menu-layout,.kidia-menu-tools').forEach(n=>n.remove());
@@ -105,9 +132,10 @@
   }
   function refresh(root,store){
     if(!Array.isArray(store.category_items)||store.items_error&&!store.category_items.length)return;
+    const previousOwner=artworkByRoot.get(root)?.owner;
+    const sameStore=previousOwner==null||previousOwner===String(store.public_id||'');
     const hadRows=Boolean(q(root,'.mobishop-category-row'));
-    const draft=hadRows?Array.from(new scope.FormData(root.closest('form')||q(root,'form'))).filter(([name])=>name.startsWith('categories[')):(savedCategories.get(root)||[]);
-    const customImages=new Map();root.querySelectorAll('.mobishop-category-row').forEach(row=>{const image=q(row,'.mobishop-category-image img');const id=q(row,'.mobishop-category-image-id');if(image&&Number(id?.value)>0)customImages.set(row.dataset.termId,image.src);});
+    const draft=!sameStore?[]:hadRows?Array.from(new scope.FormData(root.closest('form')||q(root,'form'))).filter(([name])=>name.startsWith('categories[')):(savedCategories.get(root)||[]);
     const open=Boolean(q(root,'.kidia-category-appearance')?.open);
     if(!hydrate(root,store))return;
     scope.KidiaCategoryMenu?.init();
@@ -115,7 +143,7 @@
     for(const input of root.querySelectorAll('input[name]')){const values=groups.get(input.name);if(!values)continue;if(input.type==='checkbox'||input.type==='radio')input.checked=values.includes(input.value);else if(!(input.type==='hidden'&&input.name.endsWith('[hidden]')))input.value=values[values.length-1];}
     scope.KidiaCategoryMenu?.restore();
     root.querySelectorAll('.mobishop-category-name-input').forEach(input=>input.dispatchEvent(new Event('input',{bubbles:true})));
-    root.querySelectorAll('.mobishop-category-row').forEach(row=>{const src=customImages.get(row.dataset.termId);const box=q(row,'.mobishop-category-image');if(src&&box){const img=el(root.ownerDocument,'img');img.src=src;img.alt='';box.replaceChildren(img);}});
+    syncArtwork(root);
     const appearance=q(root,'.kidia-category-appearance');if(appearance)appearance.open=open;
     q(root,'.mobishop-category-name-input')?.dispatchEvent(new Event('change',{bubbles:true}));
   }
@@ -205,6 +233,6 @@
       label.append(select);general.append(label);
     }
   }
-  const api={designs,normalize,prepare,hydrate,refresh,installDesigns};scope.KidiaCategoryDesigner=api;
+  const api={designs,normalize,prepare,hydrate,refresh,installDesigns,syncArtwork,rememberArtwork};scope.KidiaCategoryDesigner=api;
   if(typeof module!=='undefined')module.exports=api;
 })(typeof window==='undefined'?globalThis:window);

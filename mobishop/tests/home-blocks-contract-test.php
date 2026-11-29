@@ -223,6 +223,22 @@ $quick_links_markup = (string) ob_get_clean();
 mobishop_home_assert( str_contains( $quick_links_markup, 'mobishop-add-repeatable-item' ), 'Quick Links must provide a repeatable item editor.' );
 mobishop_home_assert( str_contains( $quick_links_markup, 'mobishop-select-media' ), 'Quick Links images must use the WordPress media picker.' );
 
+// The save path normalizes block settings before the public API projects them.
+$translated_links = $quick_links->normalize_instance(
+	array( 'id' => 'translated-links', 'enabled' => true, 'settings' => array_merge(
+		$quick_links_settings,
+		array( 'title_ar' => 'تسوق حسب القسم', 'title_en' => 'Shop by category',
+			'subtitle_ar' => str_repeat( 'ب', 2001 ), 'subtitle_en' => array( 'invalid' ) )
+	) ), 1
+);
+$translated_links_api = $quick_links->build_api_block( $translated_links );
+mobishop_home_assert( 'تسوق حسب القسم' === $translated_links_api['data']['title_ar'], 'Arabic heading must survive normalization and API projection.' );
+mobishop_home_assert( 'Shop by category' === $translated_links_api['data']['title_en'], 'English heading must survive normalization and API projection.' );
+mobishop_home_assert( 'Shop by age' === $translated_links_api['data']['title'], 'The legacy heading remains the fallback.' );
+mobishop_home_assert( str_repeat( 'ب', 2000 ) === $translated_links_api['data']['subtitle_ar'], 'Unicode heading limit must preserve complete Arabic characters.' );
+mobishop_home_assert( ! isset( $translated_links_api['data']['subtitle_en'] ), 'Non-text translation must not reach the app.' );
+mobishop_home_assert( $quick_links_api['items'] === $translated_links_api['data']['items'], 'Translations must preserve quick link artwork and navigation.' );
+
 $banner_grid = new MobiShop_Banner_Grid_Block();
 $banner_grid_settings = array_merge(
 	$banner_grid->get_default_settings(),

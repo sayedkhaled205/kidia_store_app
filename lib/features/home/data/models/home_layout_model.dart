@@ -7,27 +7,32 @@ import 'package:mobishop_store_app/features/home/domain/entities/home_layout.dar
 abstract final class HomeLayoutModel {
   const HomeLayoutModel._();
 
-  static HomeLayout fromJson(Map<String, dynamic> json) {
+  static HomeLayout fromJson(Map<String, dynamic> json, {String? locale}) {
     final int version = _requiredPositiveInt(json, 'version');
 
     final String page = _requiredString(json, 'page');
 
-    final String locale = _requiredString(json, 'locale');
+    final String payloadLocale = _requiredString(json, 'locale');
+    final String selectedLocale = locale ?? payloadLocale;
 
     final DateTime updatedAt = _requiredDateTime(json, 'updated_at');
 
-    final List<HomeBlock> blocks = _parseBlocks(json, 'blocks');
+    final List<HomeBlock> blocks = _parseBlocks(json, 'blocks', selectedLocale);
 
     return HomeLayout(
       version: version,
       page: page,
-      locale: locale,
+      locale: selectedLocale,
       updatedAt: updatedAt,
       blocks: blocks,
     );
   }
 
-  static List<HomeBlock> _parseBlocks(Map<String, dynamic> json, String key) {
+  static List<HomeBlock> _parseBlocks(
+    Map<String, dynamic> json,
+    String key,
+    String locale,
+  ) {
     final dynamic value = json[key];
 
     if (value is! List) {
@@ -59,7 +64,7 @@ abstract final class HomeLayoutModel {
       }
 
       try {
-        final block = HomeBlockModel.fromJson(blockJson);
+        final block = HomeBlockModel.fromJson(blockJson, locale: locale);
         // Sections are addressed by ID/GlobalKey. Keep the first valid one.
         if (ids.add(block.id)) blocks.add(block);
       } on FormatException catch (error, stackTrace) {

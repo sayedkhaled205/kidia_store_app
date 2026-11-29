@@ -15,6 +15,50 @@ const catalog = [
   {id:43,name:'Newborn',parent:42},
   {id:44,name:'Home',parent:0},
 ];
+test('saved root and child images resolve by restored media ID, including unchanged catalogs', () => {
+  const s=setup(), store={public_id:'a',category_items:catalog};
+  const images={100:{image_url:'https://shop.example/new-root.webp'},101:{image_url:'https://shop.example/new-child.webp'}};
+  s.api.hydrate(s.root,store,{},null,images);
+  for(const [category,id] of [[41,100],[42,101]])s.root.querySelector(`[name="categories[${category}][image_id]"]`).value=String(id);
+  s.api.syncArtwork(s.root);
+  assert.equal(s.root.querySelector('[data-term-id="41"] .mobishop-category-image img').src,images[100].image_url);
+  assert.equal(s.root.querySelector('[data-term-id="42"] .mobishop-category-image img').src,images[101].image_url);
+  s.root.querySelector('[name="categories[41][image_id]"]').value='101';
+  assert.equal(s.api.hydrate(s.root,store,{},null,images),false);
+  assert.equal(s.root.querySelector('[data-term-id="41"] .mobishop-category-image img').src,images[101].image_url);
+  s.dom.window.close();
+});
+test('draft selections survive refresh, clearing restores website image, unresolved IDs do not fake custom art', () => {
+  const s=setup(),store={public_id:'a',category_items:catalog};s.api.hydrate(s.root,store);
+  s.api.rememberArtwork(s.root,200,'https://shop.example/draft.webp');
+  s.root.querySelector('[name="categories[41][image_id]"]').value='200';
+  s.api.refresh(s.root,{...store,category_items:[...catalog,{id:50,name:'Extra'}]});
+  assert.equal(s.root.querySelector('[data-term-id="41"] .mobishop-category-image img').src,'https://shop.example/draft.webp');
+  s.root.querySelector('[name="categories[41][image_id]"]').value='0';s.api.syncArtwork(s.root);
+  assert.equal(s.root.querySelector('[data-term-id="41"] .mobishop-category-image img').src,catalog[0].image);
+  s.root.querySelector('[name="categories[41][image_id]"]').value='999';s.api.syncArtwork(s.root);
+  assert.equal(s.root.querySelector('[data-term-id="41"] .mobishop-category-image img'),null);
+  s.dom.window.close();
+});
+test('artwork and unsaved category drafts never cross connected stores', () => {
+  const s=setup();s.api.hydrate(s.root,{public_id:'a',category_items:catalog},{},null,{200:'https://shop.example/a.webp'});
+  s.root.querySelector('[name="categories[41][image_id]"]').value='200';
+  s.root.querySelector('[name="categories[41][name]"]').value='Private draft';
+  s.api.refresh(s.root,{public_id:'b',category_items:catalog});
+  assert.equal(s.root.querySelector('[name="categories[41][image_id]"]').value,'0');
+  assert.equal(s.root.querySelector('[name="categories[41][name]"]').value,'');
+  s.root.querySelector('[name="categories[41][image_id]"]').value='200';s.api.syncArtwork(s.root);
+  assert.equal(s.root.querySelector('[data-term-id="41"] .mobishop-category-image img'),null);
+  s.dom.window.close();
+});
+test('a temporarily empty new store cannot revive previous-store saved entries', () => {
+  const s=setup();s.api.hydrate(s.root,{public_id:'a',category_items:catalog},{entries:[['categories[41][name]','Store A alias'],['categories[41][image_id]','111']]});
+  s.api.refresh(s.root,{public_id:'b',category_items:[]});
+  s.api.refresh(s.root,{public_id:'b',category_items:catalog});
+  assert.equal(s.root.querySelector('[name="categories[41][name]"]').value,'');
+  assert.equal(s.root.querySelector('[name="categories[41][image_id]"]').value,'0');
+  s.dom.window.close();
+});
 test('new category highlights use each merchant brand without replacing saved colors', () => {
   const s=setup();s.api.prepare(s.root);
   const key='category_general[name_highlight_color]';

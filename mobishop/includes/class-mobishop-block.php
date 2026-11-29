@@ -151,6 +151,7 @@ abstract class MobiShop_Block {
 
 		$settings = array_merge(
 			$this->sanitize_presentation_settings( $settings ),
+			$this->sanitize_heading_translations( $settings ),
 			wp_parse_args(
 				$this->sanitize_settings( $settings ),
 				$this->get_default_settings()
@@ -195,6 +196,8 @@ abstract class MobiShop_Block {
 		if ( null === $data ) {
 			return null;
 		}
+
+		$data = array_merge( $data, $this->sanitize_heading_translations( $settings ) );
 
 		$presentation = $this->sanitize_presentation_settings( $settings );
 		$data['presentation'] = array(
@@ -242,6 +245,47 @@ abstract class MobiShop_Block {
 			'block_radius'      => 0,
 			'content_scale'     => 100,
 		);
+	}
+
+	/** Keep optional language headings alongside legacy scalar defaults. */
+	protected function sanitize_heading_translations( array $settings ): array {
+		$result = array();
+		foreach ( array( 'title_ar', 'title_en', 'subtitle_ar', 'subtitle_en' ) as $key ) {
+			if ( isset( $settings[ $key ] ) && is_string( $settings[ $key ] ) ) {
+				$value = sanitize_text_field( $settings[ $key ] );
+				if ( function_exists( 'mb_substr' ) ) {
+					$value = mb_substr( $value, 0, 2000, 'UTF-8' );
+				} elseif ( preg_match( '/^.{0,2000}/us', $value, $match ) ) {
+					$value = $match[0];
+				} else {
+					$value = '';
+				}
+				$result[ $key ] = $value;
+			}
+		}
+		return $result;
+	}
+
+	/** Shared bilingual controls; saved presence preserves intentional empty values. */
+	public function render_heading_translations( int $index, array $settings ): void {
+		$defaults = $this->get_default_settings();
+		$labels = array( 'title' => __( 'Title', 'mobishop' ), 'subtitle' => __( 'Subtitle', 'mobishop' ) );
+		foreach ( $labels as $field => $label ) {
+			if ( ! array_key_exists( $field, $defaults ) ) {
+				continue;
+			}
+			foreach ( array( 'ar' => __( 'Arabic', 'mobishop' ), 'en' => __( 'English', 'mobishop' ) ) as $locale => $language ) {
+				$key = $field . '_' . $locale;
+				$name = 'blocks[' . $index . '][settings][' . $key . ']';
+				?>
+				<div class="mobishop-builder-field">
+					<label><?php echo esc_html( $label . ' — ' . $language ); ?>
+						<input type="text" maxlength="2000" dir="<?php echo 'ar' === $locale ? 'rtl' : 'ltr'; ?>" name="<?php echo esc_attr( $name ); ?>" data-kidia-heading-saved="<?php echo array_key_exists( $key, $settings ) ? '1' : '0'; ?>" value="<?php echo esc_attr( $settings[ $key ] ?? '' ); ?>">
+					</label>
+				</div>
+				<?php
+			}
+		}
 	}
 
 	/**

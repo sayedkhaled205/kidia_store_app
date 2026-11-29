@@ -128,7 +128,7 @@ Future<HomeLayout> hydrateSavedHome58(
   // Validate the complete selection before exposing any partial layout.
   for (var index = 0; index < rawBlocks.length; index++) {
     final json = Map<String, dynamic>.from(rawBlocks[index] as Map);
-    final block = HomeBlockModel.fromJson(json);
+    final block = HomeBlockModel.fromJson(json, locale: locale);
     if (block.enabled && json.containsKey('catalog_query')) {
       final query = Map<String, dynamic>.from(json['catalog_query'] as Map);
       validateCatalogQuery58(query, categories: block is CategoryGridBlock);

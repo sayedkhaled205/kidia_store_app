@@ -155,7 +155,7 @@ final homeLayoutProvider = FutureProvider.autoDispose.family<HomeLayout, String>
               await ref.watch(cmsPreviewHomeLayoutJsonProvider.future))
         : previewState.value;
     if (previewJson != null) {
-      return HomeLayoutModel.fromJson(previewJson);
+      return HomeLayoutModel.fromJson(previewJson, locale: locale);
     }
     // The embedded CMS owns the canonical WordPress preview payload.
     // Falling through to the public store endpoint starts a second, much

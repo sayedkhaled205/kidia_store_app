@@ -3007,10 +3007,22 @@ final class MobiShop_Admin {
 					);
 
 					wp_enqueue_script(
+						'mobishop-home-heading-localization',
+						MOBISHOP_URL . 'admin/assets/home-heading-localization.js',
+						array(),
+						MOBISHOP_VERSION . '-' . (string) filemtime( MOBISHOP_PATH . 'admin/assets/home-heading-localization.js' ),
+						true
+					);
+					wp_add_inline_script(
+						'mobishop-home-heading-localization',
+						"(function(){var form=document.getElementById('mobishop-home-builder-form');if(!form||!window.KidiaHomeHeadings)return;KidiaHomeHeadings.mount(form);form.addEventListener('submit',function(event){if(!KidiaHomeHeadings.validate(form)){event.preventDefault();event.stopImmediatePropagation();}},true);})();"
+					);
+
+					wp_enqueue_script(
 						'mobishop-home-builder',
 						MOBISHOP_URL .
 						'admin/assets/home-builder.js',
-						array(),
+						array( 'mobishop-home-heading-localization' ),
 						MOBISHOP_VERSION . '-' . (string) filemtime( MOBISHOP_PATH . 'admin/assets/home-builder.js' ),
 						true
 					);
