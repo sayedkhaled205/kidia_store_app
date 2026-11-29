@@ -1093,6 +1093,15 @@ class _CategoryBlockCard extends StatelessWidget {
   }
 }
 
+// Square artwork may include baked lettering beneath the product. Keep its full
+// vertical canvas while content scale trims only the horizontal canvas edges.
+double _quickArtworkScale(BuildContext context, QuickLinksBlock block) {
+  if (block.imageShape != 'square') return 1;
+  return (HomeResponsiveScope.of(context) / homeResponsiveScale(context))
+      .clamp(0.8, 1.2)
+      .toDouble();
+}
+
 class QuickLinksBlockWidget extends StatelessWidget {
   const QuickLinksBlockWidget({
     required this.block,
@@ -1105,9 +1114,12 @@ class QuickLinksBlockWidget extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final double responsive = HomeResponsiveScope.of(context);
-    final double itemSize = block.itemSize * responsive;
-    final double gap = block.gap * responsive;
+    final double itemSize =
+        block.itemSize *
+        (block.imageShape == 'square'
+            ? homeResponsiveScale(context)
+            : HomeResponsiveScope.of(context));
+    final double gap = block.gap * homeResponsiveScale(context);
     final Widget content = block.layout == 'service'
         ? _ServiceLinks(block: block, onAction: onAction)
         : block.layout == 'grid'
@@ -1135,7 +1147,9 @@ class QuickLinksBlockWidget extends StatelessWidget {
                     crossAxisCount: effectiveColumns,
                     crossAxisSpacing: gap,
                     mainAxisSpacing: gap,
-                    mainAxisExtent: gridItemSize + (block.showLabels ? 48 : 4),
+                    mainAxisExtent:
+                        gridItemSize * _quickArtworkScale(context, block) +
+                        (block.showLabels ? 48 : 4),
                   ),
                   itemBuilder: (BuildContext context, int index) {
                     return _QuickLinkCard(
@@ -1173,7 +1187,9 @@ class QuickLinksBlockWidget extends StatelessWidget {
                     ? itemSize
                     : itemWidth;
                 return SizedBox(
-                  height: rowItemSize + (block.showLabels ? 54 : 8),
+                  height:
+                      rowItemSize * _quickArtworkScale(context, block) +
+                      (block.showLabels ? 54 : 8),
                   child: ListView.separated(
                     padding: EdgeInsets.zero,
                     scrollDirection: Axis.horizontal,
@@ -1238,6 +1254,7 @@ class _QuickLinkCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final double artworkSize = itemSize * _quickArtworkScale(context, block);
     final BorderRadius radius = switch (block.imageShape) {
       'circle' => BorderRadius.circular(itemSize / 2),
       'square' => BorderRadius.zero,
@@ -1260,13 +1277,25 @@ class _QuickLinkCard extends StatelessWidget {
               borderRadius: radius,
               child: ColoredBox(
                 color: Theme.of(context).colorScheme.surfaceContainerHighest,
-                child: AppNetworkImage(
-                  decodeAtDisplaySize: true,
-                  imageUrl: item.imageUrl,
+                child: SizedBox(
                   width: itemSize,
-                  height: itemSize,
-                  fit: BoxFit.cover,
-                  semanticLabel: item.label,
+                  height: artworkSize,
+                  child: ClipRect(
+                    child: OverflowBox(
+                      minWidth: artworkSize,
+                      maxWidth: artworkSize,
+                      minHeight: artworkSize,
+                      maxHeight: artworkSize,
+                      child: AppNetworkImage(
+                        decodeAtDisplaySize: true,
+                        imageUrl: item.imageUrl,
+                        width: artworkSize,
+                        height: artworkSize,
+                        fit: BoxFit.cover,
+                        semanticLabel: item.label,
+                      ),
+                    ),
+                  ),
                 ),
               ),
             ),

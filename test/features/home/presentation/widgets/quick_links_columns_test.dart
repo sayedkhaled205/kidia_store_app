@@ -13,14 +13,17 @@ QuickLinksBlock _block({
   double itemSize = 112,
   double gap = 10,
   bool labels = false,
+  double contentScale = 1,
+  String imageShape = 'square',
 }) => QuickLinksBlock(
   id: 'links',
+  presentation: HomeBlockPresentation(contentScale: contentScale),
   enabled: true,
   title: null,
   subtitle: null,
   layout: layout,
   columns: columns,
-  imageShape: 'square',
+  imageShape: imageShape,
   itemSize: itemSize,
   gap: gap,
   showLabels: labels,
@@ -87,6 +90,73 @@ Future<void> _pump(
 }
 
 void main() {
+  for (final direction in TextDirection.values) {
+    for (final width in [320.0, 390.0, 430.0]) {
+      testWidgets('four full touch cards at118percent $direction $width', (
+        tester,
+      ) async {
+        await _pump(
+          tester,
+          _block(count: 4, gap: 4, contentScale: 1),
+          width: width,
+          direction: direction,
+        );
+        final base = tester.getSize(_image(1)).width;
+        await _pump(
+          tester,
+          _block(count: 4, gap: 4, contentScale: 1.18),
+          width: width,
+          direction: direction,
+        );
+        final viewport = tester.getRect(find.byType(ListView));
+        for (var i = 1; i <= 4; i++) {
+          final card = tester.getRect(_card(i));
+          final image = tester.getRect(_image(i));
+          final screenScale = (width / 390).clamp(.84, 1.18);
+          expect(card.width, closeTo((width - 32 - 12 * screenScale) / 4, .01));
+          expect(card.left, greaterThanOrEqualTo(viewport.left - .01));
+          expect(card.right, lessThanOrEqualTo(viewport.right + .01));
+          expect(image.width, closeTo(base * 1.18, .01));
+          expect(image.height, closeTo(image.width, .01));
+          expect(card.height, greaterThanOrEqualTo(image.height));
+          expect(_card(i).hitTestable(), findsOneWidget);
+        }
+        expect(tester.takeException(), isNull);
+      });
+    }
+  }
+
+  testWidgets('scaled grid preserves full image height between rows', (
+    tester,
+  ) async {
+    await _pump(
+      tester,
+      _block(layout: 'grid', columns: 3, contentScale: 1.18, gap: 4),
+    );
+    final first = tester.getRect(_image(1));
+    final nextRow = tester.getRect(_image(4));
+    expect(first.height, closeTo(112 * 1.18, .01));
+    expect(nextRow.top, greaterThanOrEqualTo(first.bottom + 4));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('scale can still shrink square artwork', (tester) async {
+    await _pump(tester, _block(contentScale: .8));
+    expect(tester.getSize(_image(1)).width, closeTo(82 * .8, .01));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('non-square images retain existing scale behavior', (
+    tester,
+  ) async {
+    await _pump(
+      tester,
+      _block(itemSize: 48, imageShape: 'circle', contentScale: 1.2),
+    );
+    expect(tester.getSize(_image(1)).width, closeTo(48 * 1.2, .01));
+    expect(tester.takeException(), isNull);
+  });
+
   for (final direction in TextDirection.values) {
     for (final columns in [2, 3, 4, 5, 6]) {
       final widths = columns == 4
