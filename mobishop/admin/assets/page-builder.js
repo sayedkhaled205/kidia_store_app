@@ -477,3 +477,74 @@
 	if ($ && $.fn && $.fn.sortable) { $(list).sortable({handle:".mobishop-page-drag",items:"> .mobishop-page-card",update:function(){updateIndexes();markDirty();schedulePreview();}}); }
 	updateIndexes(); applyWishlistAccessMode(); applyWishlistPreviewState(); renderPreview();
 }(window.jQuery));
+
+/* Candidate: non-Home wishlist recommendation actions only. Existing PHP vocabulary retained. */
+(function () {
+  'use strict';
+  var root = document.querySelector('.mobishop-page-builder');
+  if (!root) return;
+  var config = window.mobishopPageBuilder || {};
+  var choices = config.actionChoices || (window.mobishopHomeBuilder || {}).actionChoices || {};
+  function refresh(type, changed) {
+    var name = String(type.name || '').replace(/\[action_type\]$/, '[action_value]');
+    var current = Array.from(root.querySelectorAll('[name$="[action_value]"]')).find(function (f) { return f.name === name; });
+    if (!current) return;
+    var box = current.closest('.mobishop-page-field');
+    if (!box) return;
+    var kind = String(type.value || ''), value = changed ? '' : String(current.value || '');
+    if (!['product', 'category', 'url', 'none'].includes(kind)) return;
+    var field;
+    if (kind === 'category') {
+      field = document.createElement('select');
+      field.add(new Option('Choose category', ''));
+      (Array.isArray(choices[kind]) ? choices[kind] : []).forEach(function (choice) {
+        field.add(new Option(String(choice.label || choice.value), String(choice.value)));
+      });
+      if (value && !Array.from(field.options).some(function (o) { return o.value === value; })) {
+        field.add(new Option('Current destination: ' + value, value));
+      }
+    } else {
+      field = document.createElement('input');
+      field.type = kind === 'url' ? 'url' : 'hidden';
+      if (kind === 'url') field.placeholder = 'App page link';
+    }
+    field.name = current.name;
+    field.className = current.className;
+    field.value = kind === 'none' ? '' : value;
+    box.hidden = kind === 'none' || kind === 'product';
+    // Keep none's empty hidden value serializable; do not normalize it to Home's empty type.
+    field.disabled = false;
+    current.replaceWith(field);
+    validateUrl(type, field);
+    if (kind === 'url') { var hint = box.querySelector('.mobishop-action-url-hint'); if (!hint) { hint = document.createElement('small'); hint.className = 'mobishop-action-url-hint'; box.appendChild(hint); } hint.textContent = 'Use an app page link from this store.'; }
+    var hint = box.querySelector('.mobishop-action-url-hint'); if (hint) hint.hidden = kind !== 'url';
+  }
+  function validateUrl(type, field) {
+    if (type.value !== 'url') { field.setCustomValidity(''); return true; }
+    var store = (window.mobishopPageBuilder || {}).storeUrl;
+    var valid = false;
+    try {
+      var base = new URL(store), link = new URL(field.value), route = link.searchParams.get('mobishop_page');
+      if (base.hostname && link.protocol === 'https:' && !link.username && !link.password && link.hostname === base.hostname && link.port === base.port && link.pathname.replace(/\/+$/, '') === base.pathname.replace(/\/+$/, '') && route && route.length <= 1700 && !route.includes('\\')) {
+        var parsed = new URL(route, 'https://app-route.invalid');
+        valid = route[0] === '/' && route[1] !== '/' && !parsed.hash && /^\/(?:products|categories(?:\/[1-9][0-9]*)?|product\/[1-9][0-9]*|brand\/[1-9][0-9]*|brands|collection\/[a-zA-Z0-9_%\-]+|search|wishlist|cart|checkout|account)?$/.test(parsed.pathname) && Array.from(parsed.searchParams.keys()).every(function(k) { return ['q','name','collection','brand','view'].includes(k); });
+      }
+    } catch (_) {}
+    field.setCustomValidity(valid ? '' : store ? 'Enter an app page link from this store.' : 'Store connection is still loading. Try again.');
+    return valid;
+  }
+  function all(scope) { (scope || root).querySelectorAll('[name$="[action_type]"]').forEach(function (type) { refresh(type, false); }); }
+  document.addEventListener('mobishop:action-choices', function (event) { choices = event.detail || {}; all(); });
+  // Programmatic hydration changes must preserve the loaded value. Trusted user type changes clear cross-type IDs.
+  root.addEventListener('change', function (event) {
+    if (String(event.target.name || '').endsWith('[action_type]')) refresh(event.target, event.isTrusted);
+  });
+  root.addEventListener('input', function(event) { if (!String(event.target.name || '').endsWith('[action_value]')) return; var name=event.target.name.replace(/\[action_value\]$/, '[action_type]'); var type=Array.from(root.querySelectorAll('[name$="[action_type]"]')).find(function(f){return f.name===name;}); if(type)validateUrl(type,event.target); });
+  var form=root.querySelector('form'); if(form)form.addEventListener('submit', function(event){var valid=true;root.querySelectorAll('[name$="[action_type]"]').forEach(function(type){var name=type.name.replace(/\[action_type\]$/, '[action_value]');var field=Array.from(root.querySelectorAll('[name$="[action_value]"]')).find(function(f){return f.name===name;});if(field&&!validateUrl(type,field))valid=false;});if(!valid){event.preventDefault();event.stopImmediatePropagation();form.reportValidity();}},true);
+  new MutationObserver(function (records) {
+    records.forEach(function (record) { record.addedNodes.forEach(function (node) {
+      if (node.nodeType === 1 && node.matches('.mobishop-page-card')) all(node);
+    }); });
+  }).observe(root, { childList: true, subtree: true });
+  all();
+})();

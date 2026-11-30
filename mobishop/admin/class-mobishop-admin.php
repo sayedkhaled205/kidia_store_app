@@ -2992,6 +2992,8 @@ final class MobiShop_Admin {
 							array(
 								'page' => self::PAGE_BUILDER_SLUGS[ $page ],
 								'products' => $preview_products,
+								'actionChoices' => $this->get_action_choices( true ),
+								'storeUrl' => home_url( '/' ),
 								'labels' => array( 'hidden' => __( 'Hidden', 'mobishop' ), 'visible' => __( 'Visible', 'mobishop' ) ),
 							)
 						);
@@ -3087,7 +3089,7 @@ final class MobiShop_Admin {
 	 *
 	 * @return array<string,array<int,array<string,string>>>
 	 */
-	private function get_action_choices(): array {
+	private function get_action_choices( bool $categories_only = false ): array {
 		$choices = array(
 			'collection' => array(
 				array( 'value' => 'latest', 'label' => __( 'Latest products', 'mobishop' ) ),
@@ -3101,7 +3103,7 @@ final class MobiShop_Admin {
 			'brand'      => array(),
 		);
 
-		if ( post_type_exists( 'product' ) ) {
+		if ( ! $categories_only && post_type_exists( 'product' ) ) {
 			$product_ids = get_posts(
 				array(
 					'post_type'      => 'product',
@@ -3131,6 +3133,8 @@ final class MobiShop_Admin {
 				}
 			}
 		}
+
+		if ( $categories_only ) { return array( 'category' => $choices['category'] ); }
 
 		foreach ( array( 'product_brand', 'pwb-brand', 'yith_product_brand' ) as $taxonomy ) {
 			if ( ! taxonomy_exists( $taxonomy ) ) {

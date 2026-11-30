@@ -18,6 +18,7 @@
 	var previewContent = document.getElementById("mobishop-preview-content");
 	var phoneScreen = document.querySelector(".mobishop-preview__screen");
 	var actionChoices = config.actionChoices || {};
+	document.addEventListener('mobishop:action-choices', function (event) { actionChoices = event.detail || {}; refreshActionValueControls(builder); });
 	var draggedBlock = null;
 	var dragPreview = null;
 	var activeInsertionBlock = null;
@@ -60,7 +61,9 @@
 		return match;
 	}
 
-	function makeActionValueControl(typeField) {
+	var actionValueControls = new WeakSet();
+	function makeActionValueControl(typeField, explicitTypeChange) {
+		explicitTypeChange = explicitTypeChange === true;
 		var current = actionValueField(typeField);
 		var field = current ? current.closest(".mobishop-builder-field") : null;
 		var actionType = String(typeField && typeField.value || "");
@@ -73,7 +76,9 @@
 			return;
 		}
 
-		selectedValue = String(current.value || current.dataset.savedValue || "");
+		// Hydration sets the actual control value, including an intentional empty value.
+		selectedValue = explicitTypeChange ? "" : String(current.value || (!actionValueControls.has(current) ? current.dataset.savedValue : "") || "");
+		if (explicitTypeChange) { current.value = ""; current.dataset.savedValue = ""; }
 		if (actionType === "collection" && selectedValue === "on_sale") {
 			actionType = "on_sale";
 			typeField.value = "on_sale";
@@ -89,7 +94,7 @@
 			label.textContent = actionType === "product" ? (labels.productId || "Product ID") : (labels.actionValue || "Action Value");
 		}
 		field.hidden = actionType === "" || actionType === "brands" || actionType === "on_sale" || actionType === "support";
-		current.disabled = field.hidden;
+		current.disabled = field.hidden; actionValueControls.add(current);
 		if (field.hidden) {
 			current.dataset.savedValue = selectedValue;
 			return;
@@ -117,6 +122,7 @@
 		replacement.name = current.name;
 		replacement.className = current.className;
 		replacement.dataset.savedValue = selectedValue;
+		actionValueControls.add(replacement);
 		current.replaceWith(replacement);
 	}
 
@@ -1352,7 +1358,7 @@
 		}
 
 		if (/\[action_type\]$/.test(String(target.name || ""))) {
-			makeActionValueControl(target);
+			makeActionValueControl(target, event.isTrusted === true);
 		}
 		if (target.classList.contains("mobishop-promo-transition-toggle")) {
 			var promoBlock = target.closest(".mobishop-builder-block");
