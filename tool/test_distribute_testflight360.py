@@ -6,7 +6,9 @@ import os
 from pathlib import Path
 import plistlib
 import subprocess
+import sys
 import tempfile
+from types import ModuleType
 import unittest
 from unittest.mock import patch
 import zipfile
@@ -242,10 +244,27 @@ class DeliveryTests(unittest.TestCase):
         self.assertEqual(run.call_count, 1)
         command = run.call_args.args[0]
         self.assertEqual(command[command.index('--altool-retries') + 1], '1')
-        for flag in ('--testflight', '--app-store', '--beta-group', '--skip-package-upload'):
+        for flag in ('--testflight', '--app-store', '--beta-group', '--skip-package-upload',
+                     '--api-unauthorized-retries', '--api-server-error-retries'):
             self.assertNotIn(flag, command)
         self.assertNotIn('APP_STORE_CONNECT_WHATS_NEW', run.call_args.kwargs['env'])
         self.assertEqual(run.call_args.kwargs['env']['APP_STORE_CONNECT_PRIVATE_KEY'], 'fixture-memory-only')
+
+    def test_helper_sdk_retries_remain_zero_without_optional_timeout_keyword(self):
+        calls = []
+        class Client:
+            def __init__(self, *args, **kwargs):
+                calls.append(kwargs)
+        package = ModuleType('codemagic'); package.__path__ = []
+        apple = ModuleType('codemagic.apple'); apple.__path__ = []
+        sdk = ModuleType('codemagic.apple.app_store_connect'); sdk.AppStoreConnectApiClient = Client
+        with patch.dict(sys.modules, {'codemagic': package, 'codemagic.apple': apple,
+                                      'codemagic.apple.app_store_connect': sdk}), \
+             patch.dict(os.environ, {key: 'fixture-memory-only' for key in delivery.INTEGRATION_FIELDS}, clear=True), \
+             patch.object(delivery, 'build_opener', return_value=object()):
+            delivery.AppleAPI()
+        self.assertEqual(calls, [{'log_requests': False, 'unauthorized_request_retries': 0,
+                                 'server_error_retries': 0, 'enable_jwt_cache': False}])
 
     def test_yaml_has_one_uploader_and_existing_verification(self):
         root = Path(__file__).resolve().parents[1]

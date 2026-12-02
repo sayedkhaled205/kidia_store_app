@@ -26,8 +26,7 @@ GROUP_NAME = 'Kidia QA'
 API_ROOT = 'https://api.appstoreconnect.apple.com/v1'
 PUBLISH_COMMAND = ('app-store-connect', 'publish', '--path',
                    'build/verified-testflight/app.ipa', '--altool-retries', '1',
-                   '--disable-jwt-cache', '--api-unauthorized-retries', '0',
-                   '--api-server-error-retries', '0', '--silent')
+                   '--disable-jwt-cache', '--silent')
 INTEGRATION_FIELDS = ('APP_STORE_CONNECT_KEY_IDENTIFIER', 'APP_STORE_CONNECT_ISSUER_ID',
                       'APP_STORE_CONNECT_PRIVATE_KEY')
 
