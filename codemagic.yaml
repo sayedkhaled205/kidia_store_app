@@ -1135,3 +1135,21 @@ workflows:
       - build/ios/simulator-artifacts/customer-flow-tests.log
       - build/ios/simulator-artifacts/native-startup.log
       - build/ios/simulator-artifacts/native-stack.log
+
+  kidia-testflight363-inspect:
+    name: Inspect existing Kidia 363 only
+    instance_type: mac_mini_m2
+    max_build_duration: 10
+    integrations:
+      app_store_connect: Kidia TestFlight Build
+    environment:
+      xcode: 26.5
+    scripts:
+      - name: Read existing Apple build state without changes
+        script: |
+          set -euo pipefail
+          python3 tool/test_inspect_testflight363.py
+          python3 tool/test_run_testflight363.py
+          python3 tool/run_inspection363.py
+    artifacts:
+      - build/testflight363-inspection/*.json
