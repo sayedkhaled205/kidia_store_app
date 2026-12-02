@@ -1,0 +1,17 @@
+name: mobishop_measurement
+description: Typed, consent-gated measurement bridge for the existing Meta login SDK.
+version: 0.1.0
+publish_to: none
+environment:
+  sdk: '>=3.9.0 <4.0.0'
+dependencies:
+  flutter:
+    sdk: flutter
+flutter:
+  plugin:
+    platforms:
+      android:
+        package: app.woomobile.measurement
+        pluginClass: MeasurementPlugin
+      ios:
+        pluginClass: MeasurementPlugin

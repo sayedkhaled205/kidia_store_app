@@ -9,11 +9,37 @@ on:
       - 'lib/**'
       - 'pubspec.yaml'
       - 'pubspec.lock'
+      - 'packages/mobishop_measurement/**'
+      - 'integration_test/measurement_bootstrap_test.dart'
 
 permissions:
   contents: read
 
 jobs:
+  native-bootstrap:
+    name: Verify unconfigured iOS launch and named Auth
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.8'
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - name: Start an available iPhone simulator
+        run: |
+          set -euo pipefail
+          SIM_ID=$(xcrun simctl list devices available --json | python3 -c 'import json,sys; d=json.load(sys.stdin); print(next(x["udid"] for runtime, devices in d["devices"].items() if ".iOS-" in runtime for x in devices if x["name"].startswith("iPhone")))')
+          echo "MEASUREMENT_SIMULATOR=$SIM_ID" >> "$GITHUB_ENV"
+          xcrun simctl boot "$SIM_ID"
+          xcrun simctl bootstatus "$SIM_ID" -b
+      - name: Test native Firebase bootstrap without production credentials
+        run: flutter test integration_test/measurement_bootstrap_test.dart -d "$MEASUREMENT_SIMULATOR" --no-pub
+      - name: Stop fixture simulator
+        if: always() && env.MEASUREMENT_SIMULATOR != ''
+        run: xcrun simctl shutdown "$MEASUREMENT_SIMULATOR"
   ios:
     name: Compile unsigned iOS app
     runs-on: macos-latest
@@ -27,12 +53,38 @@ jobs:
           cache: true
       - name: Install dependencies
         run: flutter pub get
+      - name: Prepare synthetic Firebase plist for configured build
+        run: |
+          python3 - <<'PY'
+          import plistlib, sys
+          from pathlib import Path
+          sys.path.insert(0, 'tool')
+          from prepare_app_measurement import ios_document
+          options = {'apiKey':'AIzaSyAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',
+                     'projectId':'measurement-fixture', 'messagingSenderId':'123456789',
+                     'appId':'1:123456789:ios:abcdef1234567890'}
+          with Path('ios/Runner/GoogleService-Info.plist').open('xb') as file:
+              plistlib.dump(ios_document(options, 'com.example.mobishopStoreApp'), file)
+          PY
       - name: Compile iOS release without Apple credentials
         run: >-
           flutter build ios --release --no-codesign
           --dart-define=STORE_URL=https://example.com
           --dart-define=STORE_NAME=MobiShop
           --dart-define=STORE_LOCALE=ar
+      - name: Verify Firebase plist is packaged with collection disabled
+        run: |
+          python3 - <<'PY'
+          import plistlib
+          from pathlib import Path
+          app = Path('build/ios/iphoneos/Runner.app')
+          client = plistlib.loads((app/'GoogleService-Info.plist').read_bytes())
+          info = plistlib.loads((app/'Info.plist').read_bytes())
+          assert client['BUNDLE_ID'] == info['CFBundleIdentifier']
+          assert client['GOOGLE_APP_ID'] == '1:123456789:ios:abcdef1234567890'
+          assert client['IS_ANALYTICS_ENABLED'] is False
+          assert client['IS_ADS_ENABLED'] is False
+          PY
       - name: Preserve the unsigned build for inspection
         run: ditto -c -k --keepParent build/ios/iphoneos/Runner.app build/ios/ios-unsigned-check.zip
       - uses: actions/upload-artifact@v4

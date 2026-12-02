@@ -1,0 +1,9 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- FirebaseInitProvider uses 100. Reset persisted optional collection
+             immediately afterwards, including notification-only process starts. -->
+        <provider android:name="app.woomobile.measurement.MeasurementStartupProvider"
+            android:authorities="${applicationId}.measurement-startup"
+            android:exported="false" android:initOrder="99" />
+    </application>
+</manifest>

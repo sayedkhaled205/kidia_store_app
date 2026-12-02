@@ -46,6 +46,19 @@ jobs:
           keytool -genkeypair -noprompt -keystore "$RUNNER_TEMP/ci-test.jks" \
             -alias ci-test -storepass ci-test-password -keypass ci-test-password \
             -dname 'CN=MobiShop CI Test' -keyalg RSA -keysize 2048 -validity 2
+      - name: Prepare synthetic Firebase resources for configured build
+        run: |
+          python3 - <<'PY'
+          import json, sys
+          from pathlib import Path
+          sys.path.insert(0, 'tool')
+          from prepare_app_measurement import android_document
+          options = {'apiKey':'AIzaSyAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',
+                     'projectId':'measurement-fixture', 'messagingSenderId':'123456789',
+                     'appId':'1:123456789:android:abcdef1234567890'}
+          with Path('android/app/google-services.json').open('x') as file:
+              json.dump(android_document(options, 'com.mobishop.releasecheck'), file)
+          PY
       - name: Compile signed release fixture
         env:
           CM_KEYSTORE_PATH: ${{ runner.temp }}/ci-test.jks
@@ -86,6 +99,9 @@ jobs:
           "$TOOLS/aapt" dump badging "$APK" > "$RUNNER_TEMP/badging.txt"
           grep -F "package: name='com.mobishop.releasecheck' versionCode='123' versionName='1.2.3'" "$RUNNER_TEMP/badging.txt"
           grep -F "application-label:'كيديا اختبار'" "$RUNNER_TEMP/badging.txt"
+          # AGP's compact resource tables require the current aapt2 reader.
+          "$TOOLS/aapt2" dump resources "$APK" > "$RUNNER_TEMP/resources.txt"
+          grep -F '1:123456789:android:abcdef1234567890' "$RUNNER_TEMP/resources.txt"
           python3 - <<'PY'
           import io, os, zipfile
           from pathlib import Path

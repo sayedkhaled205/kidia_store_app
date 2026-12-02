@@ -236,6 +236,8 @@ def main():
     args = parser.parse_args()
     try:
         defines = native_defines(os.environ)
+        from prepare_app_measurement import build_defines
+        defines.update(build_defines(os.environ, Path(__file__).resolve().parent.parent))
         Path(args.output).write_text(json.dumps(defines, ensure_ascii=False), encoding="utf-8")
     except (ValueError, OSError) as error:
         # Configuration errors are fixed messages; never echo JSON/token inputs.

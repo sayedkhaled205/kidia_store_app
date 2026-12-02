@@ -38,6 +38,8 @@ migrate_working_dir/
 /config/store.local.json
 /ios/Flutter/Store.local.xcconfig
 /android/key.properties
+/android/app/google-services.json
+/ios/Runner/GoogleService-Info.plist
 *.jks
 *.keystore
 

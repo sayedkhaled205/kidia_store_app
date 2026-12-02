@@ -2,6 +2,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mobishop_store_app/core/live_updates/store_change_bus.dart';
 import 'package:mobishop_store_app/core/commerce/commerce_connection.dart';
 import 'package:mobishop_store_app/core/analytics/mobile_analytics.dart';
+import 'package:mobishop_store_app/core/analytics/telemetry_commerce.dart';
+import 'package:mobishop_store_app/core/analytics/telemetry_service.dart';
 import 'package:mobishop_store_app/core/config/app_config.dart';
 import 'package:mobishop_store_app/features/auth/presentation/providers/auth_providers.dart';
 import '../../../auth/presentation/providers/odoo_customer_providers51.dart';
@@ -278,6 +280,9 @@ class CartController extends AsyncNotifier<CartViewState> {
         return const CartActionResult.failure('The customer session changed.');
       }
       state = AsyncData<CartViewState>(CartViewState(cart: cart));
+      if (eventName == 'add_to_cart') {
+        ref.read(telemetryServiceProvider).track(telemetryAdded(current.cart, cart));
+      }
       final String token = _authToken;
       if (AppConfig.commercePlatform == CommercePlatform.wooCommerce) {
         ref
