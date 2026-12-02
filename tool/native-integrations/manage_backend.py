@@ -108,7 +108,7 @@ def main():
     cache_info = json.loads(checked([PHP, '-r',
         "require 'vendor/autoload.php'; $app=require 'bootstrap/app.php'; "
         "(new Illuminate\\Foundation\\Bootstrap\\LoadEnvironmentVariables)->bootstrap($app); "
-        "echo json_encode(['path'=>$app->getCachedRoutesPath(),'cached'=>$app->routesAreCached()]);"]))
+        "echo json_encode(['path'=>$app->getCachedRoutesPath(),'cached'=>is_file($app->getCachedRoutesPath())]);"]))
     cache = Path(cache_info['path'])
     if cache.is_symlink() or not cache.resolve().is_relative_to((ROOT / 'bootstrap/cache').resolve()):
         raise RuntimeError('Unexpected route cache path')
