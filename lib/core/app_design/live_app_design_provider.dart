@@ -41,6 +41,10 @@ class LiveDesignNotifier extends Notifier<AppDesignBundle58?> {
         platform: connection.platform,
         origin: connection.storeOrigin,
         embeddedBundle: AppConfig.appDesignBundle,
+        minimumRevision: const int.fromEnvironment(
+          'APP_DESIGN_MIN_REVISION',
+          defaultValue: 0,
+        ),
       );
       _engine = engine;
       engine.addListener(() {

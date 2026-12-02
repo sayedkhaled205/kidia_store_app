@@ -80,6 +80,7 @@ class CodemagicClient
                 "environment" => [
                     "variables" => array_filter([
                         ...NativeBuildRouting::environment($build, $snapshot),
+                        "APP_DESIGN_MIN_REVISION" => $this->nativeDesignMinimumRevision($build, $snapshot),
                         "STORE_NAME" => $build->app_name,
                         "IOS_BUNDLE_ID" => $dualBuild ? $signing['bundle_id'] : null,
                         "APPLE_TEAM_ID" => $dualBuild ? $signing['team_id'] : null,
@@ -315,6 +316,31 @@ class CodemagicClient
 
         return ": ".mb_substr(strip_tags(trim($details)), 0, 1000);
     }
+    private function nativeDesignMinimumRevision(ApkBuild $build, array $snapshot): ?string
+    {
+        if (($snapshot['builder_project'] ?? null) !== 'central-builder') return null;
+        $revision = $snapshot['native_design_revision'] ?? null;
+        $bundle = $snapshot['build']['dartDefines']['APP_DESIGN_BUNDLE'] ?? null;
+        $digest = is_array($revision) ? ($revision['sha256'] ?? null) : null;
+        if (!is_array($revision) || ($revision['producer'] ?? null) !== SavedBuilderNativeDesign::REVISION
+            || !is_string($revision['saved_at'] ?? null) || $revision['saved_at'] === ''
+            || !is_string($bundle) || $bundle === '' || !is_string($digest)
+            || !preg_match('/^[a-f0-9]{64}$/D', $digest) || !hash_equals($digest, hash('sha256', $bundle))) {
+            throw new RuntimeException('Invalid Native design revision snapshot.');
+        }
+        $published = LiveAppDesign::query($build->activation->license->store)
+            ->where('digest', $digest)->orderByDesc('id')->first();
+        // Saved-only designs have no published revision to use as a floor.
+        if ($published === null) return null;
+        $id = $published->id;
+        if ((!is_int($id) && !(is_string($id) && preg_match('/^[1-9][0-9]*$/D', $id))) || (int) $id <= 0
+            || !is_string($published->bundle) || !is_string($published->digest)
+            || !hash_equals($digest, $published->digest) || !hash_equals($digest, hash('sha256', $published->bundle))) {
+            throw new RuntimeException('Invalid published Native design revision.');
+        }
+        return (string) $id;
+    }
+
     private function nativeIdentityVariables(array $snapshot): array {
         $build = is_array($snapshot['build'] ?? null) ? $snapshot['build'] : [];
         $defines = is_array($build['dartDefines'] ?? null) ? $build['dartDefines'] : [];
