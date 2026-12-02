@@ -28,6 +28,8 @@ import 'package:mobishop_store_app/features/page_builder/domain/cms_footer_label
 import 'package:mobishop_store_app/features/page_builder/presentation/providers/cms_page_layout_providers.dart';
 import 'package:mobishop_store_app/features/page_builder/presentation/widgets/cms_page_chrome.dart';
 import 'package:mobishop_store_app/features/page_builder/presentation/widgets/preview_edit_region.dart';
+import 'package:mobishop_store_app/core/analytics/telemetry_commerce.dart';
+import 'package:mobishop_store_app/core/analytics/telemetry_service.dart';
 import 'package:mobishop_store_app/shared/widgets/common/app_network_image.dart';
 import 'package:mobishop_store_app/shared/widgets/common/cached_product_image_preview.dart';
 import 'package:mobishop_store_app/shared/widgets/product/product_badge.dart';
@@ -74,6 +76,7 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
   int _wishlistRevision = 0;
   bool _footerHidden = false;
   int _trackedProductId = 0;
+  VoidCallback _finishLoadMeasurement = () {};
   GlobalKey _galleryKey = GlobalKey();
 
   @override
@@ -104,6 +107,9 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
   }
 
   void _createController() {
+    _finishLoadMeasurement = ref
+        .read(telemetryServiceProvider)
+        .startDuration('product_load');
     _galleryKey = GlobalKey();
     _footerHidden = false;
     _controller = ProductDetailController(
@@ -116,7 +122,9 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
   void _onControllerChanged() {
     final CatalogProduct? product = _controller.product;
     if (product != null && _trackedProductId != product.id) {
+      _finishLoadMeasurement();
       _trackedProductId = product.id;
+      ref.read(telemetryServiceProvider).track(telemetryProduct(product));
       ref
           .read(mobileAnalyticsProvider)
           .trackInBackground(

@@ -18,6 +18,7 @@ import 'package:mobishop_store_app/features/page_builder/presentation/widgets/cm
 import 'app_language_tile.dart';
 import 'store_privacy_link.dart';
 import 'account_deletion_screen.dart';
+import '../../../core/analytics/telemetry_preferences_screen.dart';
 
 class AccountScreen extends ConsumerWidget {
   const AccountScreen({super.key});
@@ -174,6 +175,14 @@ class AccountScreen extends ConsumerWidget {
                 ),
               ),
             const SizedBox(height: 12),
+            if (!AppConfig.isCmsPreview)
+              TextButton.icon(
+                key: const Key('account-privacy-choices'),
+                onPressed: () => Navigator.of(context).push(MaterialPageRoute(
+                  builder: (_) => const TelemetryPreferencesScreen())),
+                icon: const Icon(Icons.tune),
+                label: Text(isArabic ? 'اختيارات الخصوصية' : 'Privacy choices'),
+              ),
             Row(
               children: [
                 const Expanded(child: StorePrivacyLink()),

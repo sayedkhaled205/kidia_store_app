@@ -8,12 +8,14 @@ import 'package:mobishop_store_app/features/page_builder/presentation/providers/
 class CheckoutPaymentContinuation298 extends ConsumerStatefulWidget {
   const CheckoutPaymentContinuation298({
     required this.orderId,
+    this.onPaid,
     this.onReviewOrders,
     this.onContinueShopping,
     this.onViewDetails,
     super.key,
   });
   final int orderId;
+  final VoidCallback? onPaid;
   final VoidCallback? onReviewOrders;
   final VoidCallback? onContinueShopping;
   final VoidCallback? onViewDetails;
@@ -27,6 +29,7 @@ class _CheckoutPaymentContinuation298State
     extends ConsumerState<CheckoutPaymentContinuation298>
     with WidgetsBindingObserver {
   CheckoutPaymentController298? _controller;
+  int? _reportedPaidOrder;
 
   @override
   void initState() {
@@ -40,6 +43,11 @@ class _CheckoutPaymentContinuation298State
   }
 
   void _changed() {
+    if (mounted && _controller?.state == CheckoutPaymentState298.paid &&
+        _reportedPaidOrder != widget.orderId) {
+      _reportedPaidOrder = widget.orderId;
+      widget.onPaid?.call();
+    }
     if (mounted) setState(() {});
   }
 

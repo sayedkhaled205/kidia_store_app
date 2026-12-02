@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../core/config/app_config.dart';
+import '../core/analytics/telemetry_host.dart';
 import '../core/localization/app_locale_provider.dart';
 import '../features/checkout/data/network/native_payment_client92.dart';
 import '../core/push/native_push_actions_host.dart';
@@ -87,7 +88,7 @@ class MobiShopApp extends ConsumerWidget {
             router: routerConfig,
             child: LiveAppDesignHost(
               router: routerConfig,
-              child: NativeLiveUpdatesHost(child: app),
+              child: NativeLiveUpdatesHost(child: TelemetryHost(child: app)),
             ),
           );
         }

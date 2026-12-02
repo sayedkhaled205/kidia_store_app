@@ -1,0 +1,446 @@
+{
+    "en": {
+        "stores": [
+            {
+                "id": 1,
+                "public_id": "11111111-1111-4111-8111-111111111111",
+                "name": "Fixture Store"
+            }
+        ],
+        "selectedStore": {
+            "id": 1,
+            "public_id": "11111111-1111-4111-8111-111111111111",
+            "name": "Fixture Store"
+        },
+        "ar": false,
+        "guides": {
+            "analytics": {
+                "title": "Google Analytics",
+                "description": "Connect your reporting account and check that its data belongs to your store app.",
+                "steps": [
+                    {
+                        "title": "Connect your Google account",
+                        "body": "Select Connect with Google and use an account that can administer your store Analytics. Choose an Analytics account from the list, then review the connection confirmation.",
+                        "url": "https://analytics.google.com/"
+                    },
+                    {
+                        "title": "Confirm the app connection",
+                        "body": "After you confirm, WooMobile uses the existing Firebase project. If it has no Analytics property, it creates an app property and grants the app setup service Editor access to complete the link. An existing app property is preserved.",
+                        "url": "https://firebase.google.com/docs/projects/api/workflow_set-up-and-manage-project"
+                    },
+                    {
+                        "title": "Prepare the app to send events",
+                        "body": "If the app does not include Analytics, it needs the Analytics component and an app update. Product views, cart actions and purchases also need their events configured.",
+                        "url": "https://firebase.google.com/docs/analytics/flutter/get-started"
+                    },
+                    {
+                        "title": "Check incoming data",
+                        "body": "In a test version with Analytics support, view a product and add it to the cart. Check Firebase DebugView before considering tracking ready."
+                    }
+                ],
+                "links": [
+                    {
+                        "label": "Open Google Analytics",
+                        "url": "https://analytics.google.com/"
+                    },
+                    {
+                        "label": "Store measurement guide",
+                        "url": "https://firebase.google.com/docs/analytics/measure-ecommerce"
+                    }
+                ],
+                "note": "Connecting the account provides access to reports; it does not enable app data collection by itself."
+            },
+            "google_ads": {
+                "title": "Google Ads",
+                "description": "Link your advertising account to app data to measure results.",
+                "steps": [
+                    {
+                        "title": "Check your account access",
+                        "body": "Use a Google account with Editor or Administrator access to the Analytics property and Administrator access to the Google Ads account.",
+                        "url": "https://support.google.com/analytics/answer/9379420"
+                    },
+                    {
+                        "title": "Link the advertising account",
+                        "body": "In Analytics, open Admin, Product links, then Google Ads links. Select Link, choose your advertising account, review the options and submit.",
+                        "url": "https://analytics.google.com/"
+                    },
+                    {
+                        "title": "Choose which results to measure",
+                        "body": "Once app events arrive, create Google Ads conversions from important Analytics events, such as purchases. For iOS, add the App Store ID in Firebase.",
+                        "url": "https://support.google.com/google-ads/answer/13823256"
+                    },
+                    {
+                        "title": "Check the link and conversions",
+                        "body": "Confirm that the advertising account appears in Analytics links, then review conversion status in Google Ads. The link alone does not prove purchase events are arriving."
+                    }
+                ],
+                "links": [
+                    {
+                        "label": "Google Ads linking guide",
+                        "url": "https://support.google.com/analytics/answer/9379420"
+                    },
+                    {
+                        "label": "App conversion guide",
+                        "url": "https://support.google.com/google-ads/answer/13823256"
+                    }
+                ],
+                "note": "Linking accounts does not create an advertising campaign or add tracking to the app."
+            },
+            "meta": {
+                "title": "Meta App Events",
+                "description": "Prepare app events to measure Facebook and Instagram advertising results.",
+                "steps": [
+                    {
+                        "title": "Choose your Meta app",
+                        "body": "Open or create your store app in Meta for Developers. Add Android and iOS with the correct app identifiers, then associate your advertising account and business portfolio.",
+                        "url": "https://developers.facebook.com/apps/"
+                    },
+                    {
+                        "title": "Locate the app setup details",
+                        "body": "Find App ID under App settings, then Basic, and Client Token under Advanced. The app setup team needs these when adding event support. There is no input for them on this page yet; do not share App Secret.",
+                        "url": "https://developers.facebook.com/documentation/app-events/getting-started-app-events-ios"
+                    },
+                    {
+                        "title": "Prepare an app version with events",
+                        "body": "If the app does not include Meta App Events, it needs that component and an app update. Store purchases need explicit purchase events, respecting user tracking choices.",
+                        "url": "https://developers.facebook.com/documentation/app-events/getting-started-app-events-android"
+                    },
+                    {
+                        "title": "Test an event from the app",
+                        "body": "Open App Ads Helper, choose your app and select event testing. Trigger an event in the test version and confirm it appears before considering setup ready.",
+                        "url": "https://developers.facebook.com/tools/app-ads-helper/"
+                    }
+                ],
+                "links": [
+                    {
+                        "label": "Meta Android guide",
+                        "url": "https://developers.facebook.com/documentation/app-events/getting-started-app-events-android"
+                    },
+                    {
+                        "label": "Meta iOS guide",
+                        "url": "https://developers.facebook.com/documentation/app-events/getting-started-app-events-ios"
+                    }
+                ],
+                "note": "Saving App ID and Client Token does not prove events are arriving or advertising is running."
+            },
+            "firebase": {
+                "title": "Firebase and app monitoring",
+                "description": "Check your app project and the setup for crash and performance reports.",
+                "steps": [
+                    {
+                        "title": "Use the existing project",
+                        "body": "Open the Firebase project already used by your app. If it supports sign-in or notifications, keep it rather than replacing it just to set up reports.",
+                        "url": "https://console.firebase.google.com/"
+                    },
+                    {
+                        "title": "Match the app details",
+                        "body": "In Project settings, check the Android package name and iOS bundle identifier. Use the correct registered app configuration files: google-services.json and GoogleService-Info.plist.",
+                        "url": "https://firebase.google.com/docs/flutter/setup"
+                    },
+                    {
+                        "title": "Prepare the monitoring components",
+                        "body": "Crashlytics provides crash reports and Performance measures app performance. They are separate components; each must be added and configured, with an app update if it is missing."
+                    },
+                    {
+                        "title": "Verify the reports",
+                        "body": "In a test version, the app team sends a test error to Crashlytics, then checks app startup and network requests in Performance. Confirm that each type of data reaches Firebase."
+                    }
+                ],
+                "links": [
+                    {
+                        "label": "Crash reporting guide",
+                        "url": "https://firebase.google.com/docs/crashlytics/flutter/get-started"
+                    },
+                    {
+                        "label": "Performance monitoring guide",
+                        "url": "https://firebase.google.com/docs/perf-mon/flutter/get-started"
+                    }
+                ],
+                "note": "Having Firebase or saving its configuration files does not mean crash and performance reporting is active."
+            }
+        },
+        "states": {
+            "analytics": {
+                "tone": "pending",
+                "label": "Not connected",
+                "description": "Choose your Google account. WooMobile guides you through linking the existing app project.",
+                "actions": [
+                    {
+                        "label": "Connect with Google",
+                        "url": "https://example.test/account/analytics/11111111-1111-4111-8111-111111111111",
+                        "external": false
+                    }
+                ],
+                "facts": [],
+                "notice": "Google connection is in Preview for approved testers while Google verification is pending."
+            },
+            "google_ads": {
+                "tone": "pending",
+                "label": "Link not checked",
+                "description": "Link Google Ads from your Analytics account, then check the connection here.",
+                "actions": [
+                    {
+                        "label": "Open Google Analytics",
+                        "url": "https://analytics.google.com/",
+                        "external": true
+                    }
+                ],
+                "notice": "A linked advertising account is separate from verified purchase conversions. No campaign is created by this page."
+            },
+            "meta": {
+                "tone": "pending",
+                "label": "App setup required",
+                "description": "Facebook and Instagram use one Meta App Events connection. Website Pixel or Facebook sign-in alone does not verify app events.",
+                "actions": [
+                    {
+                        "label": "Open Meta setup",
+                        "url": "https://developers.facebook.com/apps/",
+                        "external": true
+                    },
+                    {
+                        "label": "Test app events",
+                        "url": "https://developers.facebook.com/tools/app-ads-helper/",
+                        "external": true
+                    }
+                ],
+                "notice": "Direct Meta connection is not available in WooMobile yet. Follow the guide below; events require a supporting app update and user tracking choices."
+            },
+            "firebase": {
+                "tone": "pending",
+                "label": "App project needs setup",
+                "description": "Keep the Firebase project already used for app sign-in and notifications. Crashlytics and Performance need their own app support.",
+                "facts": [],
+                "actions": [
+                    {
+                        "label": "Open Firebase",
+                        "url": "https://console.firebase.google.com/",
+                        "external": true
+                    }
+                ],
+                "notice": "Crash and performance data are not verified here. A supporting app update and a QA test are required before reporting them as active."
+            }
+        }
+    },
+    "ar": {
+        "stores": [
+            {
+                "id": 1,
+                "public_id": "11111111-1111-4111-8111-111111111111",
+                "name": "Fixture Store"
+            }
+        ],
+        "selectedStore": {
+            "id": 1,
+            "public_id": "11111111-1111-4111-8111-111111111111",
+            "name": "Fixture Store"
+        },
+        "ar": true,
+        "guides": {
+            "analytics": {
+                "title": "Google Analytics",
+                "description": "اربط حساب التقارير وتأكد أن بياناته تخص تطبيق متجرك.",
+                "steps": [
+                    {
+                        "title": "اربط حساب Google",
+                        "body": "اضغط ربط حساب Google واستخدم حسابًا لديه صلاحية إدارة Analytics الخاص بمتجرك. اختَر حساب Analytics من القائمة ثم راجع خطوة تأكيد الربط.",
+                        "url": "https://analytics.google.com/"
+                    },
+                    {
+                        "title": "أكد ربط مشروع تطبيقك",
+                        "body": "بعد تأكيدك، يستخدم WooMobile مشروع Firebase الحالي. إذا لم يكن له ملف Analytics، ينشئ ملفًا للتطبيق ويمنح خدمة إعداد التطبيق صلاحية محرر عليه لإتمام الربط. إذا كان مربوطًا بالفعل، يحافظ على الربط الحالي.",
+                        "url": "https://firebase.google.com/docs/projects/api/workflow_set-up-and-manage-project"
+                    },
+                    {
+                        "title": "جهّز التطبيق لجمع الأحداث",
+                        "body": "إذا كانت أداة Analytics غير مضافة للتطبيق، يلزم إضافتها وإصدار تحديث. قياس مشاهدة المنتجات والسلة والشراء يحتاج إعداد هذه الأحداث أيضًا.",
+                        "url": "https://firebase.google.com/docs/analytics/flutter/get-started"
+                    },
+                    {
+                        "title": "اختبر وصول البيانات",
+                        "body": "في نسخة اختبار تدعم Analytics، نفّذ مشاهدة منتج وإضافة للسلة. راجع DebugView في Firebase قبل اعتبار التتبع جاهزًا."
+                    }
+                ],
+                "links": [
+                    {
+                        "label": "فتح Google Analytics",
+                        "url": "https://analytics.google.com/"
+                    },
+                    {
+                        "label": "دليل قياس المتجر",
+                        "url": "https://firebase.google.com/docs/analytics/measure-ecommerce"
+                    }
+                ],
+                "note": "ربط الحساب يتيح الوصول للتقارير ولا يفعّل جمع بيانات التطبيق وحده."
+            },
+            "google_ads": {
+                "title": "Google Ads",
+                "description": "اربط حساب الإعلانات ببيانات التطبيق لقياس النتائج.",
+                "steps": [
+                    {
+                        "title": "راجع صلاحيات حسابك",
+                        "body": "استخدم حساب Google لديه صلاحية محرر أو مسؤول في موقع Analytics، وصلاحية مسؤول في حساب Google Ads.",
+                        "url": "https://support.google.com/analytics/answer/9379420"
+                    },
+                    {
+                        "title": "اربط حساب الإعلانات",
+                        "body": "في Analytics افتح Admin ثم Product links ثم Google Ads links. اضغط Link واختر حساب الإعلانات وراجع الخيارات ثم أرسل الربط.",
+                        "url": "https://analytics.google.com/"
+                    },
+                    {
+                        "title": "اختر النتائج التي تريد قياسها",
+                        "body": "بعد وصول أحداث التطبيق، أنشئ إجراءات إحالة ناجحة في Google Ads من أحداث Analytics المهمة، مثل الشراء. لتطبيق iOS، أضف App Store ID في Firebase.",
+                        "url": "https://support.google.com/google-ads/answer/13823256"
+                    },
+                    {
+                        "title": "راجع الربط وقياس النتائج",
+                        "body": "تأكد أن حساب الإعلانات ظاهر ضمن روابط Analytics، ثم راجع حالة إجراءات الإحالة الناجحة في Google Ads. ظهور الربط وحده لا يثبت وصول أحداث الشراء."
+                    }
+                ],
+                "links": [
+                    {
+                        "label": "دليل ربط Google Ads",
+                        "url": "https://support.google.com/analytics/answer/9379420"
+                    },
+                    {
+                        "label": "دليل قياس نتائج التطبيق",
+                        "url": "https://support.google.com/google-ads/answer/13823256"
+                    }
+                ],
+                "note": "ربط الحسابين لا ينشئ حملة إعلانية ولا يضيف التتبع للتطبيق."
+            },
+            "meta": {
+                "title": "Meta App Events",
+                "description": "جهّز أحداث التطبيق لقياس نتائج إعلانات Facebook وInstagram.",
+                "steps": [
+                    {
+                        "title": "اختر تطبيق Meta",
+                        "body": "افتح تطبيق متجرك في Meta for Developers أو أنشئه. أضف Android وiOS بمعرّفات التطبيق الصحيحة، ثم اربط حساب الإعلانات وملف النشاط التجاري.",
+                        "url": "https://developers.facebook.com/apps/"
+                    },
+                    {
+                        "title": "حدّد بيانات إعداد التطبيق",
+                        "body": "ستجد App ID في App settings ثم Basic، وClient Token في Advanced. هذه بيانات يحتاجها فريق إعداد التطبيق عند إضافة دعم الأحداث. لا توجد خانة لإدخالها هنا حاليًا، ولا تحتاج مشاركة App Secret.",
+                        "url": "https://developers.facebook.com/documentation/app-events/getting-started-app-events-ios"
+                    },
+                    {
+                        "title": "جهّز إصدارًا يدعم الأحداث",
+                        "body": "إذا لم تكن أداة Meta للأحداث موجودة في التطبيق، يلزم إضافتها وإصدار تحديث. مشتريات المتجر تحتاج أحداث شراء مخصصة، مع مراعاة اختيارات المستخدم بشأن التتبع.",
+                        "url": "https://developers.facebook.com/documentation/app-events/getting-started-app-events-android"
+                    },
+                    {
+                        "title": "اختبر حدثًا من التطبيق",
+                        "body": "افتح App Ads Helper، واختر تطبيقك ثم اختبار الأحداث. نفّذ حدثًا في نسخة الاختبار وتأكد من ظهوره قبل اعتبار الإعداد جاهزًا.",
+                        "url": "https://developers.facebook.com/tools/app-ads-helper/"
+                    }
+                ],
+                "links": [
+                    {
+                        "label": "دليل Meta لتطبيق Android",
+                        "url": "https://developers.facebook.com/documentation/app-events/getting-started-app-events-android"
+                    },
+                    {
+                        "label": "دليل Meta لتطبيق iOS",
+                        "url": "https://developers.facebook.com/documentation/app-events/getting-started-app-events-ios"
+                    }
+                ],
+                "note": "حفظ App ID وClient Token لا يثبت وصول الأحداث أو تشغيل الإعلانات."
+            },
+            "firebase": {
+                "title": "Firebase ومراقبة التطبيق",
+                "description": "راجع مشروع التطبيق وإعدادات تقارير الأعطال والأداء.",
+                "steps": [
+                    {
+                        "title": "استخدم المشروع الحالي",
+                        "body": "افتح مشروع Firebase المستخدم بالفعل في تطبيقك. إذا كان يخدم تسجيل الدخول أو الإشعارات، حافظ عليه ولا تستبدله لمجرد إعداد التقارير.",
+                        "url": "https://console.firebase.google.com/"
+                    },
+                    {
+                        "title": "طابق بيانات التطبيق",
+                        "body": "من إعدادات المشروع، راجع اسم حزمة Android ومعرّف تطبيق iOS. استخدم ملفات إعداد التطبيق المسجل الصحيح: google-services.json وGoogleService-Info.plist.",
+                        "url": "https://firebase.google.com/docs/flutter/setup"
+                    },
+                    {
+                        "title": "جهّز أدوات المراقبة",
+                        "body": "Crashlytics لتقارير الأعطال وPerformance لقياس الأداء أداتان منفصلتان. كل أداة تحتاج إضافتها إلى التطبيق وإعدادها وإصدار تحديث إذا لم تكن موجودة."
+                    },
+                    {
+                        "title": "تحقق من التقارير",
+                        "body": "في نسخة اختبار، يرسل فريق التطبيق خطأ تجريبيًا إلى Crashlytics، ثم يقيس بدء التطبيق وطلبات الشبكة في Performance. راجع وصول كل نوع من البيانات في Firebase."
+                    }
+                ],
+                "links": [
+                    {
+                        "label": "دليل تقارير الأعطال",
+                        "url": "https://firebase.google.com/docs/crashlytics/flutter/get-started"
+                    },
+                    {
+                        "label": "دليل مراقبة الأداء",
+                        "url": "https://firebase.google.com/docs/perf-mon/flutter/get-started"
+                    }
+                ],
+                "note": "وجود Firebase أو حفظ ملفاته لا يعني أن تقارير الأعطال والأداء تعمل."
+            }
+        },
+        "states": {
+            "analytics": {
+                "tone": "pending",
+                "label": "غير مربوط",
+                "description": "اختَر حساب Google، وWooMobile يساعدك في ربط مشروع تطبيقك الحالي.",
+                "actions": [
+                    {
+                        "label": "ربط حساب Google",
+                        "url": "https://example.test/account/analytics/11111111-1111-4111-8111-111111111111",
+                        "external": false
+                    }
+                ],
+                "facts": [],
+                "notice": "الربط بجوجل حاليًا تجريبي للمستخدمين المعتمدين، لحين إكمال مراجعة Google."
+            },
+            "google_ads": {
+                "tone": "pending",
+                "label": "الربط لم يُفحص",
+                "description": "اربط Google Ads من حساب Analytics، ثم افحص الربط من هنا.",
+                "actions": [
+                    {
+                        "label": "فتح Google Analytics",
+                        "url": "https://analytics.google.com/",
+                        "external": true
+                    }
+                ],
+                "notice": "ربط حساب الإعلانات يختلف عن التحقق من قياس المشتريات. هذه الصفحة لا تنشئ حملات إعلانية."
+            },
+            "meta": {
+                "tone": "pending",
+                "label": "يلزم إعداد التطبيق",
+                "description": "فيسبوك وإنستجرام يستخدمان ربط Meta App Events واحدًا. بيكسل الموقع أو تسجيل الدخول بفيسبوك وحده لا يؤكد عمل أحداث التطبيق.",
+                "actions": [
+                    {
+                        "label": "فتح إعدادات Meta",
+                        "url": "https://developers.facebook.com/apps/",
+                        "external": true
+                    },
+                    {
+                        "label": "اختبار أحداث التطبيق",
+                        "url": "https://developers.facebook.com/tools/app-ads-helper/",
+                        "external": true
+                    }
+                ],
+                "notice": "الربط المباشر بـMeta غير متاح في WooMobile بعد. اتبع الدليل أدناه؛ إرسال الأحداث يحتاج تحديثًا داعمًا للتطبيق ومراعاة اختيارات المستخدم للتتبع."
+            },
+            "firebase": {
+                "tone": "pending",
+                "label": "مشروع التطبيق يحتاج إعدادًا",
+                "description": "حافظ على مشروع Firebase المستخدم للدخول والإشعارات. تقارير الأعطال والأداء تحتاج دعمًا منفصلًا داخل التطبيق.",
+                "facts": [],
+                "actions": [
+                    {
+                        "label": "فتح Firebase",
+                        "url": "https://console.firebase.google.com/",
+                        "external": true
+                    }
+                ],
+                "notice": "بيانات الأعطال والأداء غير متحقق منها هنا. يلزم تحديث داعم للتطبيق واختبار قبل اعتبارها تعمل."
+            }
+        }
+    }
+}

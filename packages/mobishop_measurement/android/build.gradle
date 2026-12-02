@@ -1,0 +1,20 @@
+group = 'app.woomobile.measurement'
+version = '1.0'
+apply plugin: 'com.android.library'
+android {
+    namespace = 'app.woomobile.measurement'
+    compileSdk = 36
+    defaultConfig { minSdk = 23 }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+}
+dependencies {
+    // Exact same BOM resolved by the pinned firebase_core 4.15.0.
+    implementation platform('com.google.firebase:firebase-bom:34.19.0')
+    implementation 'com.google.firebase:firebase-analytics'
+    implementation 'com.google.firebase:firebase-perf'
+    // Same SDK as flutter_facebook_auth 7.3.2; do not change login/Graph versions.
+    implementation 'com.facebook.android:facebook-core:18.1.3'
+}

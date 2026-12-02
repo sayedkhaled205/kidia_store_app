@@ -6,6 +6,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:kashier_flutter_sdk/kashier_flutter_sdk.dart';
 import 'package:mobishop_store_app/core/analytics/mobile_analytics.dart';
+import 'package:mobishop_store_app/core/analytics/telemetry_commerce.dart';
+import 'package:mobishop_store_app/core/analytics/telemetry_service.dart';
 import 'package:mobishop_store_app/features/auth/presentation/providers/auth_providers.dart';
 import 'package:mobishop_store_app/features/cart/domain/entities/cart.dart';
 import 'package:mobishop_store_app/features/cart/domain/entities/cart_totals.dart';
@@ -56,6 +58,8 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
   final _inlineCard = KashierInlineCardController();
   bool _payingInline = false;
   CheckoutOrderResult? _paidResult;
+  Cart? _measurementCart;
+  int? _measurementOrderId;
 
   bool get _usesInlineCard =>
       _controller.needsPayment &&
@@ -78,6 +82,8 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
       _controller.dispose();
       _inlineCard.clear();
       _paidResult = null;
+      _measurementCart = null;
+      _measurementOrderId = null;
       _payingInline = false;
       _checkoutTracked = false;
       _createController();
@@ -105,6 +111,9 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
         (_controller.status == CheckoutStatus.ready ||
             _controller.status == CheckoutStatus.submitting)) {
       _checkoutTracked = true;
+      _providerContainer
+          ?.read(telemetryServiceProvider)
+          .track(telemetryCart('begin_checkout', cart));
       _analytics?.trackInBackground(
         'begin_checkout',
         value: _cartValue(cart),
@@ -175,11 +184,15 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
             surfaceTintColor: Colors.transparent,
             automaticallyImplyLeading: !_payingInline,
           ),
-          body: PreviewEditRegion(page: 'checkout', target: 'checkout', child: _InlineCheckoutCardScope(
-            card: _inlineCard,
-            processing: _payingInline,
-            child: _buildBody(copy),
-          )),
+          body: PreviewEditRegion(
+            page: 'checkout',
+            target: 'checkout',
+            child: _InlineCheckoutCardScope(
+              card: _inlineCard,
+              processing: _payingInline,
+              child: _buildBody(copy),
+            ),
+          ),
         ),
       ),
     );
@@ -212,6 +225,12 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
             result.paymentStatus != 'success') {
           return CheckoutPaymentContinuation298(
             orderId: result.orderId,
+            onPaid: () {
+              if (_measurementOrderId == result.orderId &&
+                  _measurementCart != null) {
+                _recordVerifiedPurchase(result.orderId, _measurementCart!);
+              }
+            },
             onContinueShopping: widget.onContinueShopping,
             onViewDetails: widget.onViewOrderDetails == null
                 ? null
@@ -309,6 +328,8 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
     try {
       result = await controller.submit();
       if (!isCurrent() || result == null) return;
+      _measurementCart = confirmedCart;
+      _measurementOrderId = result.orderId;
       if (inline &&
           (result.paymentStatus != 'success' ||
               result.status == 'pending' ||
@@ -351,6 +372,11 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
     widget.onOrderSuccess?.call(result);
     if (result.paymentStatus != 'success' || result.requiresRedirect) return;
     final Cart? cart = confirmedCart;
+    if (cart != null && !widget.isPreview) {
+      _providerContainer
+          ?.read(telemetryServiceProvider)
+          .track(telemetryOrder(result, cart, controller.paymentMethodId));
+    }
     final MobileAnalytics? analytics = _analytics;
     final String authToken = _authToken;
     analytics?.trackInBackground(
@@ -373,6 +399,14 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
           authToken: authToken,
         );
       }
+    }
+  }
+
+  void _recordVerifiedPurchase(int orderId, Cart cart) {
+    if (!widget.isPreview) {
+      _providerContainer
+          ?.read(telemetryServiceProvider)
+          .track(telemetryCart('purchase', cart, orderId: orderId));
     }
   }
 
@@ -896,11 +930,15 @@ class _DynamicFieldList extends StatelessWidget {
     return Column(
       children: <Widget>[
         for (int index = 0; index < fields.length; index++) ...<Widget>[
-          PreviewEditRegion(page: 'checkout', target: 'field:${fields[index].key}', child: _DynamicCheckoutField(
-            field: fields[index],
-            controller: controller,
-            enabled: enabled,
-          )),
+          PreviewEditRegion(
+            page: 'checkout',
+            target: 'field:${fields[index].key}',
+            child: _DynamicCheckoutField(
+              field: fields[index],
+              controller: controller,
+              enabled: enabled,
+            ),
+          ),
           if (index != fields.length - 1) const SizedBox(height: 12),
         ],
       ],

@@ -63,6 +63,7 @@ workflows:
           python3 tool/verify_ios_signing.py --profile "${REGISTERED_IOS_PROFILE:?}"
           python3 tool/test_configure_ios_store.py
           python3 tool/configure_ios_store.py
+          python3 tool/prepare_app_measurement.py
           flutter pub get
       - name: Generate Kidia native icons
         script: |
@@ -112,8 +113,11 @@ workflows:
           IPA_FILES=(build/ios/ipa/*.ipa)
           test "${#IPA_FILES[@]}" = 1
           python3 tool/verify_ios_signing.py --ipa "${IPA_FILES[0]}"
+          python3 tool/upload_measurement_symbols.py
     artifacts:
       - build/ios/ipa/*.ipa
+      - build/measurement/ios-dSYMs.zip
+      - build/measurement/ios-symbols-verification.json
     publishing:
       app_store_connect:
         auth: integration
@@ -146,6 +150,11 @@ workflows:
         PUSH_CONFIG_URL: https://staging.kidiastore.com/wp-json/mobishop/v1/push/config
         APP_ICON_URL: https://staging.kidiastore.com/wp-content/uploads/2025/05/cropped-cropped-2-6-1.png
     scripts:
+      - name: Freeze build version before native configuration
+        script: |
+          set -euo pipefail
+          BUILD_VERSION_CODE="${BUILD_VERSION_CODE:-$(( ${PROJECT_BUILD_NUMBER:?} + 100 ))}"
+          printf 'BUILD_VERSION_CODE=%s\n' "$BUILD_VERSION_CODE" >> "${CM_ENV:?}"
       - name: Freeze public iOS sign-in configuration
         script: |
           set -euo pipefail
@@ -157,6 +166,7 @@ workflows:
           python3 tool/verify_ios_signing.py --profile "${REGISTERED_IOS_PROFILE:?}"
           python3 tool/test_configure_ios_store.py
           python3 tool/configure_ios_store.py
+          python3 tool/prepare_app_measurement.py
           flutter pub get
       - name: Generate Kidia native icons
         script: |
@@ -192,7 +202,7 @@ workflows:
           set -euo pipefail
           python3 tool/native_build_defines81.py --output "${CM_BUILD_DIR:?}/.mobishop-native-defines.json"
           flutter build ipa --release \
-            --build-name=1.46.69 --build-number="$(( ${PROJECT_BUILD_NUMBER:?} + 100 ))" \
+            --build-name=1.46.69 --build-number="${BUILD_VERSION_CODE:?}" \
             --export-options-plist="$HOME/export_options.plist" \
             --dart-define-from-file="${CM_BUILD_DIR:?}/.mobishop-native-defines.json" \
             --dart-define="STORE_URL=$STORE_URL" \
@@ -212,8 +222,11 @@ workflows:
           IPA_FILES=(build/ios/ipa/*.ipa)
           test "${#IPA_FILES[@]}" = 1
           python3 tool/verify_ios_signing.py --ipa "${IPA_FILES[0]}"
+          python3 tool/upload_measurement_symbols.py
     artifacts:
       - build/ios/ipa/*.ipa
+      - build/measurement/ios-dSYMs.zip
+      - build/measurement/ios-symbols-verification.json
     publishing:
       app_store_connect:
         auth: integration
@@ -245,6 +258,11 @@ workflows:
         - $HOME/Library/Caches/CocoaPods
         - $HOME/.gradle/caches
     scripts:
+      - name: Freeze build version before native configuration
+        script: |
+          set -euo pipefail
+          BUILD_VERSION_CODE="${BUILD_VERSION_CODE:-$(( ${PROJECT_BUILD_NUMBER:?} + 100 ))}"
+          printf 'BUILD_VERSION_CODE=%s\n' "$BUILD_VERSION_CODE" >> "${CM_ENV:?}"
       - name: Freeze public iOS sign-in configuration
         script: |
           set -euo pipefail
@@ -282,7 +300,10 @@ workflows:
           python3 tool/test_configure_ios_store.py
           python3 tool/configure_ios_store.py
       - name: Install Flutter dependencies
-        script: flutter pub get
+        script: |
+          set -euo pipefail
+          python3 tool/prepare_app_measurement.py
+          flutter pub get
       - name: Generate selected store app icons
         script: |
           set -euo pipefail
@@ -343,7 +364,7 @@ workflows:
           set -euo pipefail
           python3 tool/native_build_defines81.py --output "${CM_BUILD_DIR:?}/.mobishop-native-defines.json"
           flutter build ipa --release \
-            --build-name="$BUILD_VERSION_NAME" --build-number="$(( ${PROJECT_BUILD_NUMBER:?} + 100 ))" \
+            --build-name="$BUILD_VERSION_NAME" --build-number="${BUILD_VERSION_CODE:?}" \
             --export-options-plist="$HOME/export_options.plist" \
             --dart-define-from-file="${CM_BUILD_DIR:?}/.mobishop-native-defines.json" \
             --dart-define="STORE_URL=$STORE_URL" \
@@ -363,6 +384,7 @@ workflows:
           IPA_FILES=(build/ios/ipa/*.ipa)
           test "${#IPA_FILES[@]}" = 1
           python3 tool/verify_ios_signing.py --ipa "${IPA_FILES[0]}"
+          python3 tool/upload_measurement_symbols.py
       - name: Package application build files
         script: |
           set -euo pipefail
@@ -459,6 +481,11 @@ workflows:
         - $HOME/Library/Caches/CocoaPods
         - $HOME/.gradle/caches
     scripts:
+      - name: Freeze build version before native configuration
+        script: |
+          set -euo pipefail
+          BUILD_VERSION_CODE="${BUILD_VERSION_CODE:-$(( ${PROJECT_BUILD_NUMBER:?} + 100 ))}"
+          printf 'BUILD_VERSION_CODE=%s\n' "$BUILD_VERSION_CODE" >> "${CM_ENV:?}"
       - name: Freeze public iOS sign-in configuration
         script: |
           set -euo pipefail
@@ -496,7 +523,10 @@ workflows:
           python3 tool/verify_ios_signing.py --install
           python3 tool/configure_ios_store.py
       - name: Install Flutter dependencies
-        script: flutter pub get
+        script: |
+          set -euo pipefail
+          python3 tool/prepare_app_measurement.py
+          flutter pub get
       - name: Generate selected store app icons
         script: |
           set -euo pipefail
@@ -557,7 +587,7 @@ workflows:
           set -euo pipefail
           python3 tool/native_build_defines81.py --output "${CM_BUILD_DIR:?}/.mobishop-native-defines.json"
           flutter build ipa --release \
-            --build-name="$BUILD_VERSION_NAME" --build-number="$(( ${PROJECT_BUILD_NUMBER:?} + 100 ))" \
+            --build-name="$BUILD_VERSION_NAME" --build-number="${BUILD_VERSION_CODE:?}" \
             --export-options-plist="$HOME/export_options.plist" \
             --dart-define-from-file="${CM_BUILD_DIR:?}/.mobishop-native-defines.json" \
             --dart-define="STORE_URL=$STORE_URL" \
@@ -570,6 +600,7 @@ workflows:
           IPA_FILES=(build/ios/ipa/*.ipa)
           test "${#IPA_FILES[@]}" = 1
           python3 tool/verify_ios_signing.py --ipa "${IPA_FILES[0]}"
+          python3 tool/upload_measurement_symbols.py
       - name: Package application build files
         script: |
           set -euo pipefail
@@ -713,7 +744,10 @@ workflows:
           python3 tool/verify_ios_signing.py --profile "${REGISTERED_IOS_PROFILE:?}"
           python3 tool/configure_ios_store.py
       - name: Install Flutter dependencies
-        script: flutter pub get
+        script: |
+          set -euo pipefail
+          python3 tool/prepare_app_measurement.py
+          flutter pub get
       - name: Generate selected store app icons
         script: |
           set -euo pipefail
@@ -799,6 +833,7 @@ workflows:
           IPA_FILES=(build/ios/ipa/*.ipa)
           test "${#IPA_FILES[@]}" = 1
           python3 tool/verify_ios_signing.py --ipa "${IPA_FILES[0]}"
+          python3 tool/upload_measurement_symbols.py
       - name: Package application build files
         script: |
           set -euo pipefail
@@ -834,6 +869,8 @@ workflows:
       - build/app/outputs/flutter-apk/*.apk
       - build/app/outputs/bundle/release/*.aab
       - build/ios/ipa/*.ipa
+      - build/measurement/ios-dSYMs.zip
+      - build/measurement/ios-symbols-verification.json
       - build/android-build-verification.json
     publishing:
       scripts:
@@ -924,7 +961,10 @@ workflows:
           set -euo pipefail
           python3 tool/prepare_native_auth_build.py --output "${CM_BUILD_DIR:?}/.mobishop-native-auth.json" --env-file "${CM_ENV:?}"
       - name: Install Flutter dependencies
-        script: flutter pub get
+        script: |
+          set -euo pipefail
+          python3 tool/prepare_app_measurement.py
+          flutter pub get
       - name: Generate selected store app icons
         script: |
           set -euo pipefail
@@ -1075,6 +1115,7 @@ workflows:
       - name: Prepare Flutter and selected app icon
         script: |
           set -euo pipefail
+          python3 tool/prepare_app_measurement.py
           flutter pub get
           python3 -m venv "$CM_BUILD_DIR/.icon-tools"
           "$CM_BUILD_DIR/.icon-tools/bin/pip" install -r tool/requirements-build.txt

@@ -1,5 +1,5 @@
-import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
+import '../firebase/default_firebase.dart';
 
 import 'push_bootstrap_config.dart';
 
@@ -17,28 +17,7 @@ abstract interface class PushMessagingClient {
 final class FirebasePushMessagingClient implements PushMessagingClient {
   @override
   Future<void> configure(FirebaseClientOptions options) async {
-    // Merchant sign-in can initialize its own named Firebase app first. Push
-    // still needs the default app, regardless of other projects being present.
-    if (!Firebase.apps.any((app) => app.name == defaultFirebaseAppName)) {
-      await Firebase.initializeApp(
-        options: FirebaseOptions(
-          apiKey: options.apiKey,
-          appId: options.appId,
-          messagingSenderId: options.messagingSenderId,
-          projectId: options.projectId,
-          storageBucket: options.storageBucket,
-          iosBundleId: options.iosBundleId,
-        ),
-      );
-    }
-    final current = Firebase.app().options;
-    if (current.projectId != options.projectId ||
-        current.appId != options.appId ||
-        current.messagingSenderId != options.messagingSenderId) {
-      throw StateError(
-        'The installed app and push configuration do not match.',
-      );
-    }
+    await ensureDefaultFirebase(options);
     if (options.supportsPlatform('ios')) {
       await FirebaseMessaging.instance
           .setForegroundNotificationPresentationOptions(

@@ -71,6 +71,12 @@ jobs:
         run: |
           python3 -m pip install PyYAML==6.0.2
           python3 tool/test_unified_workflow.py
+      - name: Validate optional app measurement and public settings
+        run: |
+          python3 -m unittest discover -s tool -p 'test_*measurement*.py'
+          php tool/native-integrations/test_policy.php
+          php tool/native-integrations/test_public_config.php
+          find tool/native-integrations/backend -type f -name '*.php' -print0 | xargs -0 -n1 php -l
       - name: Run Builder browser contract tests
         run: npm run test:builders
       - name: Check Publish save-all and available product options
