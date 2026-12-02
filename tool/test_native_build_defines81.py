@@ -4,6 +4,7 @@ import copy
 import json
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -22,6 +23,16 @@ def foreign(platform="odoo"):
     bundle.update(platform=platform, store_origin=store)
     encoded = base64.b64encode(json.dumps(bundle, ensure_ascii=False).encode()).decode()
     return {"STORE_PLATFORM": platform, "STORE_URL": store, "STORE_LOCALE": "ar", "APP_DESIGN_BUNDLE": encoded}, bundle
+
+
+def isolated_cli(directory):
+    # The production CLI resolves prepared resources relative to __file__, not
+    # cwd. Copy its unchanged modules so fixtures cannot read a customer build.
+    tool = Path(directory) / "tool"
+    tool.mkdir(parents=True)
+    for name in ("native_build_defines81.py", "native_auth_build.py", "prepare_app_measurement.py"):
+        shutil.copyfile(ROOT / "tool" / name, tool / name)
+    return [sys.executable, str(tool / "native_build_defines81.py")]
 
 
 class NativeBuildDefines81Tests(unittest.TestCase):
@@ -173,11 +184,12 @@ class NativeBuildDefines81Tests(unittest.TestCase):
         environment["SHOPIFY_PUBLIC_STOREFRONT_TOKEN"] = 'public"fixture'
         with tempfile.TemporaryDirectory() as directory:
             output = Path(directory) / "defines.json"
-            success = subprocess.run([sys.executable, str(ROOT / "tool/native_build_defines81.py"), "--output", str(output)],
+            command = isolated_cli(directory) + ["--output", str(output)]
+            success = subprocess.run(command, cwd=directory,
                                      env=environment, capture_output=True, text=True)
             self.assertEqual(success.returncode, 0, success.stderr)
             self.assertEqual(json.loads(output.read_text(encoding="utf-8")), native_defines(environment))
-            failure = subprocess.run([sys.executable, str(ROOT / "tool/native_build_defines81.py"), "--output", str(output)],
+            failure = subprocess.run(command, cwd=directory,
                                      env=environment | {"APP_DESIGN_BUNDLE": "private-input-sentinel"}, capture_output=True, text=True)
             self.assertNotEqual(failure.returncode, 0)
             self.assertNotIn("private-input-sentinel", failure.stdout + failure.stderr)
@@ -188,17 +200,43 @@ class NativeBuildDefines81Tests(unittest.TestCase):
                         "APP_DESIGN_MIN_REVISION": "120"}
         with tempfile.TemporaryDirectory() as directory:
             output = Path(directory) / "defines.json"
-            command = [sys.executable, str(ROOT / "tool/native_build_defines81.py"), "--output", str(output)]
-            success = subprocess.run(command, env=environment, capture_output=True, text=True)
+            command = isolated_cli(directory) + ["--output", str(output)]
+            success = subprocess.run(command, cwd=directory, env=environment, capture_output=True, text=True)
             self.assertEqual(success.returncode, 0, success.stderr)
             actual = json.loads(output.read_text(encoding="utf-8"))
             self.assertEqual(actual["APP_DESIGN_MIN_REVISION"], 120)
             self.assertIs(type(actual["APP_DESIGN_MIN_REVISION"]), int)
             self.assertEqual(actual, native_defines(environment))
             failure = subprocess.run(command, env=environment | {"APP_DESIGN_MIN_REVISION": "private-floor-sentinel"},
-                                     capture_output=True, text=True)
+                                     cwd=directory, capture_output=True, text=True)
             self.assertNotEqual(failure.returncode, 0)
             self.assertNotIn("private-floor-sentinel", failure.stdout + failure.stderr)
+
+    def test_cli_isolates_caller_resources_but_rejects_foreign_identity_in_its_own_root(self):
+        environment, _ = foreign()
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            isolated = root / "isolated"
+            output = isolated / "defines.json"
+            command = isolated_cli(isolated) + ["--output", str(output)]
+            caller_identity = root / "build/measurement/identity.json"
+            caller_identity.parent.mkdir(parents=True)
+            prepared = json.dumps({"schema_version": 1, "prepared": True,
+                                  "store": "https://other.example.invalid", "build_version_code": "fixture"})
+            caller_identity.write_text(prepared, encoding="utf-8")
+            success = subprocess.run(command, cwd=root, env=environment, capture_output=True, text=True)
+            self.assertEqual(success.returncode, 0, success.stderr)
+            self.assertEqual(json.loads(output.read_text(encoding="utf-8")), native_defines(environment))
+            owned_identity = isolated / "build/measurement/identity.json"
+            owned_identity.parent.mkdir(parents=True)
+            owned_identity.write_text(prepared, encoding="utf-8")
+            output.unlink()
+            failure = subprocess.run(command, cwd=root, env=environment, capture_output=True, text=True)
+            self.assertNotEqual(failure.returncode, 0)
+            self.assertIn("Prepared measurement identity does not match this build.", failure.stderr)
+            self.assertFalse(output.exists())
+            self.assertEqual(caller_identity.read_text(encoding="utf-8"), prepared)
+            self.assertEqual(owned_identity.read_text(encoding="utf-8"), prepared)
 
     def test_every_native_build_uses_the_same_preflight_and_json_file(self):
         workflow = (ROOT / "codemagic.yaml").read_text(encoding="utf-8")
