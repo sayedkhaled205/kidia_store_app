@@ -57,9 +57,19 @@ jobs:
       - name: Verify tested WordPress version and active plugin
         id: verify-activation
         run: |
-          wp-env run cli wp eval 'global $wp_version; if ( version_compare( $wp_version, "7.1", "<" ) ) { throw new RuntimeException( "WordPress 7.1 or newer is required for this validation." ); }'
-          wp-env run cli wp plugin is-active woocommerce
-          wp-env run cli wp plugin is-active mobishop
+          set -euo pipefail
+          fixture_wp() {
+            # WP-CLI 3's auto/admin context can exit during Woo's onboarding redirect.
+            # Allow 256M for the loaded Plugin Check, WooCommerce, and WP-CLI 3 fixture.
+            wp-env run cli wp --context=cli --exec='ini_set("memory_limit", "256M");' "$@"
+          }
+          fixture_wp eval 'global $wp_version; if ( version_compare( $wp_version, "7.1", "<" ) ) { throw new RuntimeException( "WordPress 7.1 or newer is required for this validation." ); }'
+          fixture_wp plugin activate woocommerce mobishop
+          # Check persisted activation in a separate process; exit 0 alone is insufficient.
+          fixture_wp eval 'foreach ( array( "woocommerce/woocommerce.php", "mobishop/mobishop.php" ) as $plugin ) { if ( ! in_array( $plugin, (array) get_option( "active_plugins" ), true ) ) { WP_CLI::error( "Required plugin is not persistently active: " . $plugin ); } } WP_CLI::success( "MobiShop and WooCommerce are persistently active." );' | tee "$RUNNER_TEMP/active-plugins.txt"
+          grep -F 'Success: MobiShop and WooCommerce are persistently active.' "$RUNNER_TEMP/active-plugins.txt"
+          fixture_wp plugin is-active woocommerce
+          fixture_wp plugin is-active mobishop
       - name: Diagnose failed fixture activation without relaxing the gate
         if: failure() && steps.verify-activation.outcome == 'failure'
         run: python3 tool/diagnose_wp_activation.py
