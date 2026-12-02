@@ -175,6 +175,15 @@ class RuntimeTests(unittest.TestCase):
         self.assertEqual(calls[0][1][:2], ['fixture-python', '-B'])
         self.assertTrue(calls[0][1][-1].endswith('distribute_testflight360.py'))
 
+    def test_existing_build_mode_only_executes_existing_build_helper(self):
+        calls = []
+        with patch.object(runtime.Path, 'is_file', return_value=True), redirect_stdout(io.StringIO()):
+            runtime.main(['--existing-build'], lambda: ('fixture-python', {'current_sdk_available': True}),
+                         lambda *args: calls.append(args))
+        self.assertEqual(len(calls), 1)
+        self.assertTrue(calls[0][1][-1].endswith('resume_testflight360.py'))
+        self.assertFalse(calls[0][1][-1].endswith('distribute_testflight360.py'))
+
 
 if __name__ == '__main__':
     unittest.main()

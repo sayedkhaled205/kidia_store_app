@@ -114,12 +114,13 @@ def select_runtime(current=sys.executable, probe_call=probe, resolver=cli_python
 
 
 def main(arguments, select=select_runtime, execute=os.execv):
-    need(arguments in ([], ['--probe-only']), 'invalid_launcher_arguments')
+    need(arguments in ([], ['--probe-only'], ['--existing-build']), 'invalid_launcher_arguments')
     interpreter, metadata = select()
     print(json.dumps({'runtime_probe': metadata}, sort_keys=True), flush=True)
     if arguments == ['--probe-only']:
         return
-    helper = Path(__file__).with_name('distribute_testflight360.py')
+    helper = Path(__file__).with_name('resume_testflight360.py' if arguments == ['--existing-build']
+                                    else 'distribute_testflight360.py')
     need(helper.is_file(), 'delivery_helper_missing')
     execute(interpreter, [interpreter, '-B', str(helper)])
 

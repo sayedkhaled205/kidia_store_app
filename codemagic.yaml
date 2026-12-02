@@ -1135,3 +1135,21 @@ workflows:
       - build/ios/simulator-artifacts/customer-flow-tests.log
       - build/ios/simulator-artifacts/native-startup.log
       - build/ios/simulator-artifacts/native-stack.log
+
+  kidia-testflight-existing360-resume:
+    name: Kidia existing 360 inspection and internal QA
+    instance_type: mac_mini_m2
+    max_build_duration: 30
+    integrations:
+      app_store_connect: Kidia TestFlight Build
+    environment:
+      xcode: 26.5
+    scripts:
+      - name: Inspect the existing Apple build without uploading
+        script: |
+          set -euo pipefail
+          python3 tool/test_resume_testflight360.py
+          python3 tool/test_run_testflight360.py
+          python3 tool/run_testflight360.py --existing-build
+    artifacts:
+      - build/existing-testflight360/*.json
