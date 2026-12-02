@@ -236,7 +236,7 @@ class DeliveryTests(unittest.TestCase):
 
     def test_cli_one_attempt_no_review_flags_and_ignores_inherited_options(self):
         with patch.dict(os.environ, {'APP_STORE_CONNECT_WHATS_NEW': 'unexpected',
-                                     'APP_STORE_CONNECT_PRIVATE_KEY': 'fixture-memory-only'}):
+                                     'APP_STORE_CONNECT_PRIVATE_KEY': 'fixture-memory-only'}, clear=True):
             with patch.object(subprocess, 'run', return_value=subprocess.CompletedProcess([], 0)) as run:
                 delivery.cli_publish()
         self.assertEqual(run.call_count, 1)
