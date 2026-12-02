@@ -6,7 +6,7 @@ import os
 from pathlib import Path
 import subprocess
 import tempfile
-from types import ModuleType
+from types import ModuleType, SimpleNamespace
 import unittest
 from unittest.mock import patch
 import run_testflight360 as runtime
@@ -129,8 +129,19 @@ class RuntimeTests(unittest.TestCase):
         package = ModuleType('codemagic'); package.__path__ = []
         apple = ModuleType('codemagic.apple'); apple.__path__ = []
         sdk = ModuleType('codemagic.apple.app_store_connect'); sdk.AppStoreConnectApiClient = SDK
+        tools = ModuleType('codemagic.tools'); tools.__path__ = []
+        tool = ModuleType('codemagic.tools.app_store_connect'); tool.__path__ = []
+        arguments = ModuleType('codemagic.tools.app_store_connect.arguments')
+        class Argument:
+            @classmethod
+            def from_environment_variable_default(cls):
+                raise AssertionError('Import probe must not read or resolve credentials')
+        arguments.Types = SimpleNamespace(KeyIdentifierArgument=Argument, IssuerIdArgument=Argument,
+                                          PrivateKeyArgument=Argument)
         with patch.dict(runtime.sys.modules, {'codemagic': package, 'codemagic.apple': apple,
-                                             'codemagic.apple.app_store_connect': sdk}), \
+                                             'codemagic.apple.app_store_connect': sdk, 'codemagic.tools': tools,
+                                             'codemagic.tools.app_store_connect': tool,
+                                             'codemagic.tools.app_store_connect.arguments': arguments}), \
              redirect_stdout(io.StringIO()) as output:
             exec(runtime.PROBE, {})
         self.assertEqual(json.loads(output.getvalue()), {'available': True})

@@ -78,16 +78,29 @@ class NoRedirect(HTTPRedirectHandler):
         raise DeliveryError('apple_redirect_refused')
 
 
+def sdk_credentials():
+    try:
+        from codemagic.tools.app_store_connect.arguments import Types
+        arguments = (Types.KeyIdentifierArgument, Types.IssuerIdArgument, Types.PrivateKeyArgument)
+        resolved = [argument.from_environment_variable_default() for argument in arguments]
+        require(all(value is not None and isinstance(value.value, str) and value.value for value in resolved),
+                'integration_credentials_missing')
+        return tuple(value.value for value in resolved)
+    except Exception as error:
+        raise DeliveryError('integration_key_resolution_failed_' + type(error).__name__) from None
+
+
 class AppleAPI:
     """Use the installed vendor JWT implementation without HTTP/file logging."""
-    def __init__(self):
-        from codemagic.apple.app_store_connect import AppStoreConnectApiClient
-        require(all(os.environ.get(key) for key in INTEGRATION_FIELDS), 'integration_credentials_missing')
-        self.client = AppStoreConnectApiClient(
-            *(os.environ[key] for key in INTEGRATION_FIELDS), log_requests=False,
-            unauthorized_request_retries=0, server_error_retries=0,
-            enable_jwt_cache=False)
-        self.opener = build_opener(NoRedirect())
+    def __init__(self, credentials):
+        try:
+            from codemagic.apple.app_store_connect import AppStoreConnectApiClient
+            self.client = AppStoreConnectApiClient(
+                *credentials, log_requests=False, unauthorized_request_retries=0,
+                server_error_retries=0, enable_jwt_cache=False)
+            self.opener = build_opener(NoRedirect())
+        except Exception as error:
+            raise DeliveryError('sdk_client_init_failed_' + type(error).__name__) from None
 
     def request(self, method, path, parameters=None, body=None):
         require(method in ('GET', 'POST') and path.startswith('/')
@@ -96,7 +109,10 @@ class AppleAPI:
             require(path == '/betaGroups/' + GROUP + '/relationships/builds',
                     'write_endpoint_refused')
         suffix = '?' + urlencode(parameters) if parameters else ''
-        headers = self.client.generate_auth_headers()
+        try:
+            headers = self.client.generate_auth_headers()
+        except Exception as error:
+            raise DeliveryError('sdk_auth_headers_failed_' + type(error).__name__) from None
         headers['Accept'] = 'application/json'
         data = None if body is None else json.dumps(body).encode()
         if data is not None:
@@ -191,10 +207,11 @@ def beta_state(api, build_id):
     return state
 
 
-def cli_publish():
+def cli_publish(credentials):
     # Do not let inherited CLI option variables enable extra publishing actions.
     environment = {key: value for key, value in os.environ.items()
                    if not key.startswith('APP_STORE_CONNECT_') or key in INTEGRATION_FIELDS}
+    environment.update(zip(INTEGRATION_FIELDS, credentials))
     try:
         result = subprocess.run(PUBLISH_COMMAND, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                 timeout=900, check=False, env=environment)
@@ -203,7 +220,7 @@ def cli_publish():
     require(result.returncode == 0, 'upload_attempt_failed_inspect_only')
 
 
-def deliver(environment, directory, api, publisher=cli_publish,
+def deliver(environment, directory, api, publisher,
             clock=time.monotonic, sleep=time.sleep):
     checksum = prepared_identity(environment, directory / 'app.ipa')
     require(not any(directory.glob('distribution-*.json')), 'previous_attempt_inspect_only')
@@ -259,9 +276,15 @@ def deliver(environment, directory, api, publisher=cli_publish,
         raise DeliveryError(code) from None
 
 
+def main():
+    credentials = sdk_credentials()
+    return deliver(os.environ, Path('build/verified-testflight'), AppleAPI(credentials),
+                   publisher=lambda: cli_publish(credentials))
+
+
 if __name__ == '__main__':
     try:
-        result = deliver(os.environ, Path('build/verified-testflight'), AppleAPI())
+        result = main()
         print(json.dumps(result, sort_keys=True))
     except Exception as error:
         code = str(error) if isinstance(error, DeliveryError) else 'unexpected_' + type(error).__name__

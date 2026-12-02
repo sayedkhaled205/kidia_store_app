@@ -16,7 +16,9 @@ import sys
 PROBE = '''import inspect,json,re
 try:
  from codemagic.apple.app_store_connect import AppStoreConnectApiClient
+ from codemagic.tools.app_store_connect.arguments import Types
  assert callable(getattr(AppStoreConnectApiClient,"generate_auth_headers",None))
+ assert all(callable(getattr(argument,"from_environment_variable_default",None)) for argument in (Types.KeyIdentifierArgument,Types.IssuerIdArgument,Types.PrivateKeyArgument))
  parameters=inspect.signature(AppStoreConnectApiClient).parameters
  assert all(name in parameters for name in ("key_identifier","issuer_id","private_key","log_requests","unauthorized_request_retries","server_error_retries","enable_jwt_cache"))
  print(json.dumps({"available":True}))

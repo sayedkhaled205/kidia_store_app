@@ -8,7 +8,7 @@ import plistlib
 import subprocess
 import sys
 import tempfile
-from types import ModuleType
+from types import ModuleType, SimpleNamespace
 import unittest
 from unittest.mock import patch
 import zipfile
@@ -17,6 +17,26 @@ import distribute_testflight360 as delivery
 
 
 APPLE_BUILD = 'a87c724d-274a-4033-b4ba-f68f84ec0360'
+
+
+def vendor_modules(client, resolutions, resolved=('normalized-key-id', 'normalized-issuer-id', 'normalized-private-key'), fail=False):
+    modules = {}
+    for name in ('codemagic', 'codemagic.apple', 'codemagic.tools', 'codemagic.tools.app_store_connect'):
+        modules[name] = ModuleType(name); modules[name].__path__ = []
+    sdk = ModuleType('codemagic.apple.app_store_connect'); sdk.AppStoreConnectApiClient = client
+    arguments = ModuleType('codemagic.tools.app_store_connect.arguments')
+    def resolve(cls):
+        resolutions.append(cls.label)
+        if fail and cls.label == 'PrivateKeyArgument':
+            raise ValueError('private-key-fixture-must-not-leak')
+        return SimpleNamespace(value=cls.result)
+    names = ('KeyIdentifierArgument', 'IssuerIdArgument', 'PrivateKeyArgument')
+    arguments.Types = SimpleNamespace(**{name: type(name, (), {
+        'label': name, 'result': value, 'from_environment_variable_default': classmethod(resolve),
+    }) for name, value in zip(names, resolved)})
+    modules.update({'codemagic.apple.app_store_connect': sdk,
+                    'codemagic.tools.app_store_connect.arguments': arguments})
+    return modules
 
 
 class FakeAPI:
@@ -237,10 +257,12 @@ class DeliveryTests(unittest.TestCase):
             delivery.group_contains(self.api, APPLE_BUILD)
 
     def test_cli_one_attempt_no_review_flags_and_ignores_inherited_options(self):
+        resolved = ('normalized-key-id', 'normalized-issuer-id', 'normalized-private-key')
         with patch.dict(os.environ, {'APP_STORE_CONNECT_WHATS_NEW': 'unexpected',
-                                     'APP_STORE_CONNECT_PRIVATE_KEY': 'fixture-memory-only'}, clear=True):
+                                     'APP_STORE_CONNECT_PRIVATE_KEY': '@env:APP_STORE_CONNECT_REFERENCE_KEY',
+                                     'APP_STORE_CONNECT_REFERENCE_KEY': 'fixture-memory-only'}, clear=True):
             with patch.object(subprocess, 'run', return_value=subprocess.CompletedProcess([], 0)) as run:
-                delivery.cli_publish()
+                delivery.cli_publish(resolved)
         self.assertEqual(run.call_count, 1)
         command = run.call_args.args[0]
         self.assertEqual(command[command.index('--altool-retries') + 1], '1')
@@ -248,23 +270,88 @@ class DeliveryTests(unittest.TestCase):
                      '--api-unauthorized-retries', '--api-server-error-retries'):
             self.assertNotIn(flag, command)
         self.assertNotIn('APP_STORE_CONNECT_WHATS_NEW', run.call_args.kwargs['env'])
-        self.assertEqual(run.call_args.kwargs['env']['APP_STORE_CONNECT_PRIVATE_KEY'], 'fixture-memory-only')
+        self.assertEqual({key: run.call_args.kwargs['env'][key] for key in delivery.INTEGRATION_FIELDS},
+                         dict(zip(delivery.INTEGRATION_FIELDS, resolved)))
+        self.assertNotIn('APP_STORE_CONNECT_REFERENCE_KEY', run.call_args.kwargs['env'])
 
     def test_helper_sdk_retries_remain_zero_without_optional_timeout_keyword(self):
+        calls = []; resolutions = []
+        class Client:
+            def __init__(self, *args, **kwargs):
+                calls.append((args, kwargs))
+        with patch.dict(sys.modules, vendor_modules(Client, resolutions)), \
+             patch.dict(os.environ, {key: '@env:RAW_FIXTURE' for key in delivery.INTEGRATION_FIELDS}, clear=True), \
+             patch.object(delivery, 'build_opener', return_value=object()):
+            delivery.AppleAPI(delivery.sdk_credentials())
+        self.assertEqual(resolutions, ['KeyIdentifierArgument', 'IssuerIdArgument', 'PrivateKeyArgument'])
+        self.assertEqual(calls, [(('normalized-key-id', 'normalized-issuer-id', 'normalized-private-key'),
+                                 {'log_requests': False, 'unauthorized_request_retries': 0,
+                                  'server_error_retries': 0, 'enable_jwt_cache': False})])
+
+    def test_vendor_resolved_plain_env_and_file_wrapper_values_are_used(self):
+        for raw in ('literal-fixture', '@env:FIXTURE_KEY', '@file:fixture-private-key.p8'):
+            calls = []
+            class Client:
+                def __init__(self, *args, **kwargs):
+                    calls.append(args)
+            with self.subTest(mode=raw.split(':')[0]), \
+                 patch.dict(sys.modules, vendor_modules(Client, [])), \
+                 patch.dict(os.environ, {key: raw for key in delivery.INTEGRATION_FIELDS}, clear=True), \
+                 patch.object(delivery, 'build_opener', return_value=object()):
+                delivery.AppleAPI(delivery.sdk_credentials())
+            self.assertEqual(calls[0][2], 'normalized-private-key')
+            self.assertNotEqual(calls[0][2], raw)
+
+    def test_key_resolution_failure_redacted_before_client_or_publish(self):
         calls = []
         class Client:
             def __init__(self, *args, **kwargs):
-                calls.append(kwargs)
-        package = ModuleType('codemagic'); package.__path__ = []
-        apple = ModuleType('codemagic.apple'); apple.__path__ = []
-        sdk = ModuleType('codemagic.apple.app_store_connect'); sdk.AppStoreConnectApiClient = Client
-        with patch.dict(sys.modules, {'codemagic': package, 'codemagic.apple': apple,
-                                      'codemagic.apple.app_store_connect': sdk}), \
-             patch.dict(os.environ, {key: 'fixture-memory-only' for key in delivery.INTEGRATION_FIELDS}, clear=True), \
+                calls.append(args)
+        with patch.dict(sys.modules, vendor_modules(Client, [], fail=True)), \
+             patch.object(delivery, 'deliver') as deliver, patch.object(delivery, 'cli_publish') as publish:
+            with self.assertRaises(delivery.DeliveryError) as caught:
+                delivery.main()
+        self.assertEqual(str(caught.exception), 'integration_key_resolution_failed_ValueError')
+        self.assertEqual(calls, [])
+        deliver.assert_not_called(); publish.assert_not_called()
+        self.assertFalse((self.directory / 'distribution-attempt.json').exists())
+
+    def test_client_init_failure_redacted(self):
+        class Client:
+            def __init__(self, *args, **kwargs):
+                raise ValueError('private-key-fixture-must-not-leak')
+        with patch.dict(sys.modules, vendor_modules(Client, [])):
+            with self.assertRaises(delivery.DeliveryError) as caught:
+                delivery.AppleAPI(delivery.sdk_credentials())
+        self.assertEqual(str(caught.exception), 'sdk_client_init_failed_ValueError')
+
+    def test_auth_header_failure_redacted_before_http(self):
+        class Client:
+            def __init__(self, *args, **kwargs):
+                pass
+            def generate_auth_headers(self):
+                raise ValueError('private-key-fixture-must-not-leak')
+        with patch.dict(sys.modules, vendor_modules(Client, [])), \
              patch.object(delivery, 'build_opener', return_value=object()):
-            delivery.AppleAPI()
-        self.assertEqual(calls, [{'log_requests': False, 'unauthorized_request_retries': 0,
-                                 'server_error_retries': 0, 'enable_jwt_cache': False}])
+            api = delivery.AppleAPI(delivery.sdk_credentials())
+        with self.assertRaises(delivery.DeliveryError) as caught:
+            api.request('GET', '/apps/' + delivery.APP)
+        self.assertEqual(str(caught.exception), 'sdk_auth_headers_failed_ValueError')
+
+    def test_main_resolves_credentials_once_and_shares_with_client_and_publisher(self):
+        credentials = ('normalized-key-id', 'normalized-issuer-id', 'normalized-private-key')
+        def deliver(environment, directory, api, publisher):
+            publisher()
+            return {'verified': True}
+        with patch.dict(os.environ, {}, clear=True), \
+             patch.object(delivery, 'sdk_credentials', return_value=credentials) as resolve, \
+             patch.object(delivery, 'AppleAPI', return_value=object()) as client, \
+             patch.object(delivery, 'cli_publish') as publish, \
+             patch.object(delivery, 'deliver', side_effect=deliver):
+            self.assertEqual(delivery.main(), {'verified': True})
+        resolve.assert_called_once_with()
+        client.assert_called_once_with(credentials)
+        publish.assert_called_once_with(credentials)
 
     def test_yaml_has_one_uploader_and_existing_verification(self):
         root = Path(__file__).resolve().parents[1]
