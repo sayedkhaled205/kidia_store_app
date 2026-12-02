@@ -21,7 +21,9 @@ class NoRedirect(HTTPRedirectHandler):
 
 
 def read_public(url):
-    with build_opener(NoRedirect).open(Request(url, headers={"Accept": "application/json"}), timeout=20) as response:
+    request = Request(url, headers={"Accept": "application/json",
+                                    "User-Agent": "WooMobile-Native-Build/1.0"})
+    with build_opener(NoRedirect).open(request, timeout=20) as response:
         body = response.read(131073)
     if len(body) > 131072:
         raise ValueError("Public app configuration is too large.")
