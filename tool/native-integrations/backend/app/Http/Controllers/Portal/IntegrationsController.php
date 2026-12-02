@@ -100,7 +100,7 @@ final class IntegrationsController extends Controller
                 'tone' => 'pending', 'label' => $t('App setup required', 'يلزم إعداد التطبيق'),
                 'description' => $t('Facebook and Instagram use one Meta App Events connection. Website Pixel or Facebook sign-in alone does not verify app events.', 'فيسبوك وإنستجرام يستخدمان ربط Meta App Events واحدًا. بيكسل الموقع أو تسجيل الدخول بفيسبوك وحده لا يؤكد عمل أحداث التطبيق.'),
                 'actions' => [$action($t('Open Meta setup', 'فتح إعدادات Meta'), 'https://developers.facebook.com/apps/', true), $action($t('Test app events', 'اختبار أحداث التطبيق'), 'https://developers.facebook.com/tools/app-ads-helper/', true)],
-                'notice' => $t('Direct Meta connection is not available in WooMobile yet. Follow the guide below; events require a supporting app update and user tracking choices.', 'الربط المباشر بـMeta غير متاح في WooMobile بعد. اتبع الدليل أدناه؛ إرسال الأحداث يحتاج تحديثًا داعمًا للتطبيق ومراعاة اختيارات المستخدم للتتبع.'),
+                'notice' => $t('Save your Meta App ID and preferences above, then follow the guide to test events from a supporting app version. Saved preferences do not confirm event delivery.', 'احفظ App ID واختيارات Meta بالأعلى، ثم اتبع الدليل لاختبار الأحداث من نسخة التطبيق الداعمة. حفظ الاختيارات لا يؤكد وصول الأحداث.'),
             ];
             $ready = $project && $project->status === 'ready';
             $projectId = (string) ($project?->google_project_id ?? '');
