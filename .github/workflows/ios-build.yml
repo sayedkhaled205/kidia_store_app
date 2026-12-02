@@ -53,12 +53,38 @@ jobs:
           cache: true
       - name: Install dependencies
         run: flutter pub get
+      - name: Prepare synthetic Firebase plist for configured build
+        run: |
+          python3 - <<'PY'
+          import plistlib, sys
+          from pathlib import Path
+          sys.path.insert(0, 'tool')
+          from prepare_app_measurement import ios_document
+          options = {'apiKey':'AIzaSyAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',
+                     'projectId':'measurement-fixture', 'messagingSenderId':'123456789',
+                     'appId':'1:123456789:ios:abcdef1234567890'}
+          with Path('ios/Runner/GoogleService-Info.plist').open('xb') as file:
+              plistlib.dump(ios_document(options, 'com.example.mobishopStoreApp'), file)
+          PY
       - name: Compile iOS release without Apple credentials
         run: >-
           flutter build ios --release --no-codesign
           --dart-define=STORE_URL=https://example.com
           --dart-define=STORE_NAME=MobiShop
           --dart-define=STORE_LOCALE=ar
+      - name: Verify Firebase plist is packaged with collection disabled
+        run: |
+          python3 - <<'PY'
+          import plistlib
+          from pathlib import Path
+          app = Path('build/ios/iphoneos/Runner.app')
+          client = plistlib.loads((app/'GoogleService-Info.plist').read_bytes())
+          info = plistlib.loads((app/'Info.plist').read_bytes())
+          assert client['BUNDLE_ID'] == info['CFBundleIdentifier']
+          assert client['GOOGLE_APP_ID'] == '1:123456789:ios:abcdef1234567890'
+          assert client['IS_ANALYTICS_ENABLED'] is False
+          assert client['IS_ADS_ENABLED'] is False
+          PY
       - name: Preserve the unsigned build for inspection
         run: ditto -c -k --keepParent build/ios/iphoneos/Runner.app build/ios/ios-unsigned-check.zip
       - uses: actions/upload-artifact@v4
