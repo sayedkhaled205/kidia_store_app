@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "profile": "kidia-ios-363-reviewed-2026-12-02",
+  "store_origin": "https://kidiastore.com",
+  "bundle_id": "app.mobishop.d983d98ad8afd98ad8a7d8b3d8aad988d8b1",
+  "team_id": "AC7BML9GL6",
+  "uses_non_exempt_encryption": false,
+  "approved_source": "e96aa1609b9bcdd27671a703ffc4359a7ad84f1d",
+  "approval": "Owner explicitly confirmed false for build363 and future unchanged encryption use on2026-12-02.",
+  "review_required_when": "Any change to encryption use anywhere in the application or native dependencies requires review of this profile. Pins cover known dependency/security inputs, not every future crypto call. Do not refresh hashes automatically.",
+  "pins": {
+    "pubspec.yaml": "42a8662afa84661d6e12dc1dd6ed49aa5961d257434356325193c9919dd9bc07",
+    "pubspec.lock": "eeb26406d6da655b22ba1e6387b0b33f0c60808c1aa9c43212f79053a5b7f3ac",
+    "ios/Runner/AppDelegate.swift": "014fc1e6ea425820006fff91f3cc0fd9066b742b0d79452d8417ce58aa3fc429",
+    "packages/mobishop_measurement/pubspec.yaml": "e4998aad6c0f9f9fed3b2e43f208df3bf221dc71630cff7ae9c49cef4493a1fe",
+    "packages/mobishop_measurement/ios/mobishop_measurement.podspec": "7300511d6df395a94ea66473ff99bb68df0678216114549b3f343a935261110b",
+    "packages/mobishop_measurement/ios/mobishop_measurement/Package.swift": "9585000bcb42804ed183002f92a7edfbaf857f0ed7fa77ea4c75e0c78e0e2e36",
+    "packages/mobishop_measurement/ios/mobishop_measurement/Sources/mobishop_measurement/MeasurementPlugin.swift": "6783850a8f0b04e633eef999adb4f27f52c8c59d376c6b4eae7c6987ee3c13ef",
+    "packages/kashier_flutter_sdk/pubspec.yaml": "828b7ccbad0ca29428cf66e7d4258e5561e00157c734afa94b53b20a1f63aea2",
+    "packages/kashier_flutter_sdk/ios/kashier_flutter_sdk.podspec": "7cb3489722a3b01bf6d2b06e620f66e3f23a9d98ee90a1d14bdc91759730694d",
+    "packages/kashier_flutter_sdk/ios/Classes/KashierFlutterSdkPlugin.swift": "2fc148779d2d804bdb8c384ed7a7232f9af592ad7c895fde70dfbe2663ccc904",
+    "packages/kashier_flutter_sdk/ios/Classes/payment/applepay/KashierApplePayHandler.swift": "07096b9ab3cbf6fd5a1e5b60d35550a700dc3a71369831ae3c829329c345f2c1",
+    "lib/core/analytics/telemetry_sdk.dart": "69b5bace6b6d4d60f1a4317c663e07566e0e3b76b11f8d65ac78e1f75c9f2659",
+    "lib/core/analytics/telemetry_service.dart": "657e5fb12f33d7f529ba0cc03327cc44f48a6587a46891d8c381fb5dac0bc959",
+    "lib/core/firebase/default_firebase.dart": "dae4c91b99d983dcab880db583df79cb9bc41fb22f04fbc9114ae0e8c33e18e5",
+    "tool/prepare_app_measurement.py": "decb760b4310927dc49966215b37ce02f153fb422e87bbdeb18c53ac97af9959"
+  }
+}

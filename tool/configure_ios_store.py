@@ -1,5 +1,6 @@
 """Apply public store identity to an isolated iOS build checkout."""
 import argparse
+import hashlib
 import json
 import os
 import plistlib
@@ -118,7 +119,39 @@ def _apply_firebase_auth_callback(info, native_auth):
                         'CFBundleURLSchemes': [scheme]})
 
 
-def configure(root, bundle, team, name, signing_required=True, native_auth=None, google_services_plist=None):
+def _apply_kidia_export_declaration(info, root, bundle, team, store_url):
+    # Owner-approved build363 profile only. A missing/changed profile leaves
+    # Apple disclosure unset; it must never block another merchant's build.
+    if "ITSAppUsesNonExemptEncryption" in info or "ITSEncryptionExportComplianceCode" in info:
+        return
+    if (store_url, bundle, team) != ("https://kidiastore.com",
+            "app.mobishop.d983d98ad8afd98ad8a7d8b3d8aad988d8b1", "AC7BML9GL6"):
+        return
+    try:
+        approval = json.loads((root / "tool/kidia_ios_export_approval.json").read_text(encoding="utf-8"))
+        if (not isinstance(approval, dict) or type(approval.get("schema_version")) is not int
+                or approval["schema_version"] != 1
+                or approval.get("profile") != "kidia-ios-363-reviewed-2026-12-02"
+                or (approval.get("store_origin"), approval.get("bundle_id"), approval.get("team_id")) != (store_url, bundle, team)
+                or approval.get("uses_non_exempt_encryption") is not False):
+            return
+        pins = approval.get("pins")
+        if not isinstance(pins, dict) or not pins or not {"pubspec.yaml", "pubspec.lock"} <= set(pins):
+            return
+        for relative, expected in pins.items():
+            if not isinstance(relative, str) or not isinstance(expected, str) or not re.fullmatch(r"[a-f0-9]{64}", expected):
+                return
+            path = root / relative
+            if root.resolve() not in path.resolve().parents or path.is_symlink():
+                return
+            if hashlib.sha256(path.read_bytes()).hexdigest() != expected:
+                return
+    except (OSError, ValueError):
+        return
+    info["ITSAppUsesNonExemptEncryption"] = False
+
+
+def configure(root, bundle, team, name, signing_required=True, native_auth=None, google_services_plist=None, store_url=None):
     apple = apple_required(native_auth)
     if not re.fullmatch(r"[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+", bundle):
         raise ValueError("Invalid iOS bundle identifier")
@@ -140,6 +173,8 @@ def configure(root, bundle, team, name, signing_required=True, native_auth=None,
     ).replace("com.example.mobishopStoreApp.RunnerTests;", f"{bundle}.RunnerTests;")
     info_path = root / "ios/Runner/Info.plist"
     info = plistlib.loads(info_path.read_bytes())
+    if signing_required:
+        _apply_kidia_export_declaration(info, root, bundle, team, store_url)
     info["CFBundleDisplayName"] = name
     info["CFBundleName"] = name
     _apply_google_auth(info, _google_auth_settings(bundle, native_auth, google_services_plist))
@@ -197,4 +232,5 @@ if __name__ == "__main__":
     configure(Path.cwd(), os.environ["IOS_BUNDLE_ID"],
               None if args.simulator else os.environ["APPLE_TEAM_ID"],
               os.environ["STORE_NAME"], signing_required=not args.simulator,
-              native_auth=native_auth, google_services_plist=google_services_plist)
+              native_auth=native_auth, google_services_plist=google_services_plist,
+              store_url=os.environ.get("STORE_URL"))
