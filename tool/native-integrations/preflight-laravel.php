@@ -79,9 +79,11 @@ $app->instance(App\Services\NativeSigningRegistry::class, new class {
 });
 $stores = [];
 for ($n = 1; $n <= 2; $n++) {
-    $store = Store::create(['public_id'=>sprintf('00000000-0000-4000-8000-%012d', $n), 'user_id'=>$n,
+    // Fixture insertion must not start the production Store.created onboarding
+    // listener. The later controller updates retain the real update listeners.
+    $store = Store::withoutEvents(fn () => Store::create(['public_id'=>sprintf('00000000-0000-4000-8000-%012d', $n), 'user_id'=>$n,
         'name'=>'Fixture '.$n, 'site_url'=>'https://fixture'.$n.'.invalid', 'connection_status'=>'connected',
-        'settings'=>['unrelated'=>['keep'=>'fixture']]]);
+        'settings'=>['unrelated'=>['keep'=>'fixture']]]));
     $bundle = 'app.example.store'.$n; $project = 'fixture-project'.$n; $sender = '123'.$n;
     $options = ['apiKey'=>'public_fixture_key_123456789', 'projectId'=>$project, 'messagingSenderId'=>$sender];
     Storage::disk('local')->put('android'.$n.'.json', json_encode([
@@ -153,12 +155,12 @@ foreach ([['platform'=>'android'],['platform'=>'wrong']] as $query) {
     check($response->headers->getCookies() === [], 'Public GET sets no session cookie');
     $kernel->terminate($request,$response);
 }
-$stores[1]->connection_status='disconnected'; $stores[1]->save();
+$stores[1]->connection_status='disconnected'; $stores[1]->saveQuietly();
 $request=Illuminate\Http\Request::create('/v1/app-integrations/'.$stores[1]->public_id.'?platform=android','GET');
 $response=$kernel->handle($request);
 check($response->getStatusCode()===404, 'Disconnected store is unavailable');
 $kernel->terminate($request,$response);
-$stores[1]->connection_status='connected'; $stores[1]->save();
+$stores[1]->connection_status='connected'; $stores[1]->saveQuietly();
 
 $owner=(new User)->forceFill(['id'=>1,'email'=>'fixture@example.invalid']);
 $other=(new User)->forceFill(['id'=>2,'email'=>'other@example.invalid']);

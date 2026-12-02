@@ -48,6 +48,17 @@ def main():
         if not baseline.is_file():
             raise SystemExit('Missing reviewed dependency: ' + relative)
         dependencies.append({'path': relative, 'sha256': sha(baseline)})
+    # Audited via the server terminal: provider boot must only register listeners.
+    # Pin those exact bytes too, so later bootstrap changes invalidate deployment.
+    provider_review = json.loads((args.baseline / 'provider-review.json').read_text(encoding='utf-8'))
+    provider_paths = {'bootstrap/providers.php', 'app/Providers/AppServiceProvider.php'}
+    if not provider_review.get('reviewed') or {p['path'] for p in provider_review['files']} != provider_paths:
+        raise SystemExit('Missing reviewed application provider inventory.')
+    for entry in provider_review['files']:
+        digest = entry['sha256']
+        if len(digest) != 64 or any(c not in '0123456789abcdef' for c in digest):
+            raise SystemExit('Invalid reviewed provider hash.')
+        dependencies.append({'path': entry['path'], 'sha256': digest})
     manifest = {'files': files, 'dependencies': dependencies}
     (output / 'manifest.json').write_text(json.dumps(manifest, indent=2), encoding='utf-8')
     for name in ['preflight-laravel.php', 'view-fixtures.json', 'manage_backend.py']:
