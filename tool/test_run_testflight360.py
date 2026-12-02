@@ -184,6 +184,14 @@ class RuntimeTests(unittest.TestCase):
         self.assertTrue(calls[0][1][-1].endswith('resume_testflight360.py'))
         self.assertFalse(calls[0][1][-1].endswith('distribute_testflight360.py'))
 
+    def test_export_mode_only_executes_approval_gated_helper(self):
+        calls = []
+        with patch.object(runtime.Path, 'is_file', return_value=True), redirect_stdout(io.StringIO()):
+            runtime.main(['--export-compliance'], lambda: ('fixture-python', {'current_sdk_available': True}),
+                         lambda *args: calls.append(args))
+        self.assertEqual(len(calls), 1)
+        self.assertTrue(calls[0][1][-1].endswith('export_compliance360.py'))
+
 
 if __name__ == '__main__':
     unittest.main()
