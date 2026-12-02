@@ -142,7 +142,7 @@ void main() {
 
   testWidgets('scale can still shrink square artwork', (tester) async {
     await _pump(tester, _block(contentScale: .8));
-    expect(tester.getSize(_image(1)).width, closeTo(82 * .8, .01));
+    expect(tester.getSize(_image(1)).width, closeTo(112 * .8, .01));
     expect(tester.takeException(), isNull);
   });
 
@@ -178,7 +178,16 @@ void main() {
               expect(card.width, closeTo(expectedSlot, 0.01));
               expect(card.left, greaterThanOrEqualTo(viewport.left - 0.01));
               expect(card.right, lessThanOrEqualTo(viewport.right + 0.01));
-              expect(image.width, lessThanOrEqualTo(card.width + 0.01));
+              expect(image.width, closeTo(112 * scale, 0.01));
+              final clip = tester.getRect(
+                find
+                    .ancestor(
+                      of: _image(index),
+                      matching: find.byType(ClipRect),
+                    )
+                    .first,
+              );
+              expect(clip.width, lessThanOrEqualTo(card.width + .01));
               expect(image.width, closeTo(image.height, 0.01));
             }
             expect(tester.takeException(), isNull);
@@ -262,7 +271,9 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('grid sizing and wrapping remain unchanged', (tester) async {
+  testWidgets('grid touch sizing and wrapping remain unchanged', (
+    tester,
+  ) async {
     await _pump(tester, _block(layout: 'grid'));
     expect(find.byType(ListView), findsNothing);
     final grid = tester.widget<GridView>(find.byType(GridView));
@@ -271,7 +282,7 @@ void main() {
           .crossAxisCount,
       4,
     );
-    expect(tester.getSize(_image(1)).width, closeTo(82, 0.01));
+    expect(tester.getSize(_image(1)).width, closeTo(112, 0.01));
     expect(
       tester.getTopLeft(_image(5)).dy,
       greaterThan(tester.getTopLeft(_image(1)).dy),
