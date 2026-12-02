@@ -15,7 +15,8 @@ workflows:
           python3 tool/test_prepare_app_store_upload.py
           python3 tool/prepare_app_store_upload.py
           python3 tool/test_distribute_testflight360.py
-          python3 tool/distribute_testflight360.py
+          python3 tool/test_run_testflight360.py
+          python3 tool/run_testflight360.py
     artifacts:
       - build/verified-testflight/app.ipa
       - build/verified-testflight/distribution-*.json

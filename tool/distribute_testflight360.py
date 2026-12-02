@@ -87,7 +87,7 @@ class AppleAPI:
         self.client = AppStoreConnectApiClient(
             *(os.environ[key] for key in INTEGRATION_FIELDS), log_requests=False,
             unauthorized_request_retries=0, server_error_retries=0,
-            enable_jwt_cache=False, request_timeout=30)
+            enable_jwt_cache=False)
         self.opener = build_opener(NoRedirect())
 
     def request(self, method, path, parameters=None, body=None):

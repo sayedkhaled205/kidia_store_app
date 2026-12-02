@@ -252,7 +252,7 @@ class DeliveryTests(unittest.TestCase):
         source = (root / 'codemagic.yaml').read_text()
         first = source.split('  kidia-ios-release:', 1)[0]
         self.assertNotIn('publishing:', first)
-        self.assertEqual(first.count('python3 tool/distribute_testflight360.py'), 1)
+        self.assertEqual(first.count('python3 tool/run_testflight360.py'), 1)
         self.assertIn('app_store_connect: Kidia TestFlight Build', first)
         self.assertIn('python3 tool/test_verify_ios_signing.py', first)
         self.assertIn('python3 tool/test_prepare_app_store_upload.py', first)
