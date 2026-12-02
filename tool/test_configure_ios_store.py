@@ -1,9 +1,13 @@
 import plistlib
+import copy
+import hashlib
+import json
 import tempfile
 import unittest
 from pathlib import Path
 from configure_ios_store import configure, _google_auth_settings, _apply_google_auth, _apply_firebase_auth_callback
 from native_auth_build import apple_required, from_environment
+from configure_ios_store import _apply_kidia_export_declaration
 
 
 class StoreIdentityTest(unittest.TestCase):
@@ -175,6 +179,116 @@ class StoreIdentityTest(unittest.TestCase):
                 configure(root, "com.customer.store", "AB12345678", "Store", native_auth={"google": {"ios_client_id": "invalid"}})
             self.assertEqual(project.read_bytes(), before_project)
             self.assertEqual(info.read_bytes(), before_info)
+
+
+class KidiaExportDeclarationTest(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name)
+        self.approval = json.loads((Path(__file__).parent / "kidia_ios_export_approval.json").read_text())
+        self.approval["pins"] = {}
+        for relative in ("pubspec.yaml", "pubspec.lock", "packages/fixture/ios/fixture.podspec"):
+            path = self.root / relative
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(b"reviewed fixture dependency\n")
+            self.approval["pins"][relative] = hashlib.sha256(path.read_bytes()).hexdigest()
+        self.record = self.root / "tool/kidia_ios_export_approval.json"
+        self.record.parent.mkdir()
+        self.save_approval()
+        self.project = self.root / "ios/Runner.xcodeproj/project.pbxproj"
+        self.project.parent.mkdir(parents=True)
+        self.project.write_text("PRODUCT_BUNDLE_IDENTIFIER = com.example.mobishopStoreApp;\n" * 3)
+        self.plist = self.root / "ios/Runner/Info.plist"
+        self.plist.parent.mkdir()
+        self.info = {"UIBackgroundModes": ["remote-notification"], "CFBundleVersion": "$(FLUTTER_BUILD_NUMBER)",
+                     "CFBundleURLTypes": [{"CFBundleURLSchemes": ["existing-auth-callback"]}]}
+        self.plist.write_bytes(plistlib.dumps(self.info))
+
+    def save_approval(self):
+        self.record.write_text(json.dumps(self.approval), encoding="utf-8")
+
+    def apply(self, info, **changes):
+        identity = {"bundle": self.approval["bundle_id"], "team": self.approval["team_id"],
+                    "store_url": self.approval["store_origin"]} | changes
+        _apply_kidia_export_declaration(info, self.root, **identity)
+
+    def configure(self, **changes):
+        args = {"bundle": self.approval["bundle_id"], "team": self.approval["team_id"],
+                "store_url": self.approval["store_origin"]} | changes
+        configure(self.root, name="Kidia", **args)
+        return plistlib.loads(self.plist.read_bytes())
+
+    def test_approved_kidia_profile_sets_boolean_and_preserves_other_fields(self):
+        info = copy.deepcopy(self.info)
+        self.apply(info)
+        self.assertIs(info.pop("ITSAppUsesNonExemptEncryption"), False)
+        self.assertEqual(info, self.info)
+        result = self.configure()
+        self.assertIs(result["ITSAppUsesNonExemptEncryption"], False)
+        for key, value in self.info.items():
+            self.assertEqual(result[key], value)
+
+    def test_other_or_missing_store_bundle_team_never_gets_declaration(self):
+        for changes in ({"store_url": None}, {"store_url": "https://other.example"},
+                        {"store_url": "https://kidiastore.com/"}, {"store_url": "https://kidiastore.com?other"},
+                        {"bundle": "com.other.store"}, {"team": "AB12345678"}):
+            with self.subTest(changes=changes):
+                info = copy.deepcopy(self.info)
+                self.apply(info, **changes)
+                self.assertEqual(info, self.info)
+
+    def test_existing_declaration_or_code_is_never_overwritten(self):
+        for value in (True, False, "true", 1):
+            info = self.info | {"ITSAppUsesNonExemptEncryption": value}
+            expected = copy.deepcopy(info)
+            self.apply(info)
+            self.assertEqual(info, expected)
+        info = self.info | {"ITSEncryptionExportComplianceCode": "existing-code"}
+        self.apply(info)
+        self.assertNotIn("ITSAppUsesNonExemptEncryption", info)
+
+    def test_missing_approval_does_not_fail_configuration(self):
+        self.record.unlink()
+        self.assertNotIn("ITSAppUsesNonExemptEncryption", self.configure())
+
+    def test_changed_native_dependency_does_not_fail_configuration(self):
+        (self.root / "packages/fixture/ios/fixture.podspec").write_text("changed SDK")
+        self.assertNotIn("ITSAppUsesNonExemptEncryption", self.configure())
+
+    def test_missing_dependency_never_carries_previous_approval(self):
+        (self.root / "pubspec.lock").unlink()
+        info = copy.deepcopy(self.info)
+        self.apply(info)
+        self.assertEqual(info, self.info)
+
+    def test_simulator_does_not_receive_signed_app_declaration(self):
+        self.assertNotIn("ITSAppUsesNonExemptEncryption", self.configure(team=None, signing_required=False))
+
+    def test_malformed_or_differently_scoped_approval_is_ignored(self):
+        approved = copy.deepcopy(self.approval)
+        for patch in ({"uses_non_exempt_encryption": True}, {"uses_non_exempt_encryption": 0},
+                      {"schema_version": True}, {"profile": "other"}, {"store_origin": "https://other.example"},
+                      {"pins": {}}, {"pins": {"pubspec.lock": "0" * 64}},
+                      {"pins": {"pubspec.yaml": "bad", "pubspec.lock": "0" * 64}}):
+            with self.subTest(patch=patch):
+                self.approval = approved | patch
+                self.save_approval()
+                info = copy.deepcopy(self.info)
+                _apply_kidia_export_declaration(info, self.root, approved["bundle_id"], approved["team_id"], approved["store_origin"])
+                self.assertEqual(info, self.info)
+        self.record.write_text("invalid json")
+        self.approval = approved
+        info = copy.deepcopy(self.info)
+        self.apply(info)
+        self.assertEqual(info, self.info)
+
+    def test_profile_cannot_read_outside_build_root(self):
+        self.approval["pins"]["../outside"] = "0" * 64
+        self.save_approval()
+        info = copy.deepcopy(self.info)
+        self.apply(info)
+        self.assertEqual(info, self.info)
 
 
 if __name__ == "__main__":
