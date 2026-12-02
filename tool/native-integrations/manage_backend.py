@@ -63,6 +63,24 @@ def write(path, data, metadata):
     os.replace(temporary, path)
 
 
+def verify_completed_activation():
+    receipt_path = PACKAGE / 'deployment.json'
+    before_path = BACKUP / 'before.json'
+    if not receipt_path.is_file() or not before_path.is_file():
+        raise RuntimeError('Source is after but activation is unconfirmed; inspect the interrupted deployment.')
+    receipt = json.loads(receipt_path.read_text())
+    before = json.loads(before_path.read_text())
+    cache = Path(before['cache']['path'])
+    if cache.is_symlink() or not cache.resolve().is_relative_to((ROOT / 'bootstrap/cache').resolve()):
+        raise RuntimeError('Unexpected completed route cache path')
+    expected_routes = {'portal.integrations.measurement', 'api.app-integrations.config'}
+    if (receipt.get('deployed') is not True or receipt.get('state') != 'after'
+            or before['manifest'] != MANIFEST
+            or sha(cache) != receipt.get('route_cache_sha256')
+            or not expected_routes.issubset({r.get('name') for r in receipt.get('routes', [])})):
+        raise RuntimeError('Completed activation changed; inspect before retrying.')
+
+
 def main():
     mode = sys.argv[1] if len(sys.argv) > 1 else 'status'
     if mode not in ('status', 'preflight', 'apply'):
@@ -81,6 +99,8 @@ def main():
     result = json.loads((PACKAGE / 'preflight-output/result.json').read_text())
     if result.get('passed') is not True:
         raise RuntimeError('Preflight did not pass')
+    if current == 'after' and mode == 'apply':
+        verify_completed_activation()
     if mode == 'preflight' or current == 'after':
         print(json.dumps({'preflight': True, 'checks': len(result['checks']), 'state': current}))
         return

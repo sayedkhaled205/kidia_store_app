@@ -113,6 +113,22 @@ class BackendDeploymentTest(unittest.TestCase):
         self.assertEqual(self.source.read_bytes(),b'other-chat-source')
         self.assertFalse(self.module.BACKUP.exists())
 
+    def test_after_source_without_activation_receipt_is_not_complete(self):
+        self.run_apply()
+        (self.package/'deployment.json').unlink()
+        self.cache.write_bytes(b'old-routes')
+        with self.assertRaisesRegex(RuntimeError, 'activation is unconfirmed'):
+            self.run_apply()
+        self.assertEqual(self.cache.read_bytes(), b'old-routes')
+
+    def test_completed_apply_checks_the_recorded_cache_before_returning(self):
+        self.run_apply()
+        self.run_apply()
+        self.cache.write_bytes(b'other-chat-cache')
+        with self.assertRaisesRegex(RuntimeError, 'Completed activation changed'):
+            self.run_apply()
+        self.assertEqual(self.cache.read_bytes(), b'other-chat-cache')
+
 
 if __name__ == '__main__':
     unittest.main()
