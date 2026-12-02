@@ -200,4 +200,151 @@ void main() {
       expect(engine.revision, 12);
     },
   );
+
+  test(
+    'revision floor ignores cached119 offline and retains embedded fallback',
+    () async {
+      engine.dispose();
+      final embedded = release(120);
+      final legacy = release(119, color: '#112233');
+      cache.value = legacy;
+      transport.fail = true;
+      engine = LiveAppDesign(
+        transport: transport,
+        cache: cache,
+        platform: CommercePlatform.odoo,
+        origin: Uri.parse(appDesignOrigin58),
+        embeddedBundle: (jsonDecode(embedded) as Map)['bundle'] as String,
+        minimumRevision: 120,
+        interval: const Duration(hours: 1),
+      );
+      var notifications = 0;
+      engine.addListener(() => notifications++);
+      engine.configure(active: true, safeToApply: true);
+      await settle();
+      expect(engine.minimumRevision, 120);
+      expect(engine.design, isNull);
+      expect(engine.revision, isNull);
+      expect(transport.etag, isNull);
+      expect(cache.value, legacy);
+      expect(notifications, 0);
+    },
+  );
+
+  test(
+    'revision floor ignores network119 before assignment or cache write',
+    () async {
+      engine.dispose();
+      engine = LiveAppDesign(
+        transport: transport,
+        cache: cache,
+        platform: CommercePlatform.odoo,
+        origin: Uri.parse(appDesignOrigin58),
+        minimumRevision: 120,
+        interval: const Duration(hours: 1),
+      );
+      var notifications = 0;
+      engine.addListener(() => notifications++);
+      transport.next = release(119);
+      engine.configure(active: true, safeToApply: true);
+      await settle();
+      expect(engine.revision, isNull);
+      expect(engine.design, isNull);
+      expect(cache.value, isNull);
+      expect(transport.etag, isNull);
+      expect(notifications, 0);
+      transport.next = release(120);
+      await engine.refresh();
+      expect(engine.revision, 120);
+      expect((jsonDecode(cache.value!) as Map)['revision'], 120);
+      expect(notifications, 1);
+      final accepted = cache.value;
+      transport.next = release(119, color: '#112233');
+      await engine.refresh();
+      expect(engine.revision, 120);
+      expect(cache.value, accepted);
+      expect(notifications, 1);
+      transport.next = release(121, color: '#112233');
+      await engine.refresh();
+      expect(engine.revision, 121);
+      expect(engine.design!.identity['primary_color'], '#112233');
+      expect(notifications, 2);
+    },
+  );
+
+  test('floor accepts120 cache but keeps unsafe routes deferred', () async {
+    engine.dispose();
+    cache.value = release(120);
+    transport.fail = true;
+    engine = LiveAppDesign(
+      transport: transport,
+      cache: cache,
+      platform: CommercePlatform.odoo,
+      origin: Uri.parse(appDesignOrigin58),
+      minimumRevision: 120,
+      interval: const Duration(hours: 1),
+    );
+    engine.configure(active: true, safeToApply: false);
+    await settle();
+    expect(engine.design, isNull);
+    expect(transport.etag, startsWith('"120-'));
+    engine.configure(active: true, safeToApply: true);
+    expect(engine.revision, 120);
+  });
+
+  test('floor retains matching embedded no-notification semantics', () async {
+    engine.dispose();
+    final raw = release(120);
+    engine = LiveAppDesign(
+      transport: transport,
+      cache: cache,
+      platform: CommercePlatform.odoo,
+      origin: Uri.parse(appDesignOrigin58),
+      embeddedBundle: (jsonDecode(raw) as Map)['bundle'] as String,
+      minimumRevision: 120,
+      interval: const Duration(hours: 1),
+    );
+    var notifications = 0;
+    engine.addListener(() => notifications++);
+    transport.next = raw;
+    engine.configure(active: true, safeToApply: true);
+    await settle();
+    expect(engine.revision, 120);
+    expect(notifications, 0);
+    expect(jsonDecode(cache.value!), jsonDecode(raw));
+  });
+
+  test('default revision floor preserves existing119 cache behavior', () async {
+    cache.value = release(119);
+    transport.fail = true;
+    engine.configure(active: true, safeToApply: true);
+    await settle();
+    expect(engine.minimumRevision, 0);
+    expect(engine.revision, 119);
+  });
+
+  test('floor does not bypass checksum or store validation', () async {
+    engine.dispose();
+    final bad = jsonDecode(release(120)) as Map;
+    bad['sha256'] = '0' * 64;
+    cache.value = jsonEncode(bad);
+    engine = LiveAppDesign(
+      transport: transport,
+      cache: cache,
+      platform: CommercePlatform.odoo,
+      origin: Uri.parse(appDesignOrigin58),
+      minimumRevision: 120,
+      interval: const Duration(hours: 1),
+    );
+    transport.next = jsonEncode(bad);
+    engine.configure(active: true, safeToApply: true);
+    await settle();
+    expect(engine.revision, isNull);
+    transport.next = release(120, origin: 'https://foreign.invalid');
+    await engine.refresh();
+    expect(engine.revision, isNull);
+    transport.next = release(121);
+    await engine.refresh();
+    expect(engine.revision, 121);
+  });
 }

@@ -135,11 +135,13 @@ class LiveAppDesign extends ChangeNotifier {
     required this.platform,
     required this.origin,
     String? embeddedBundle,
+    this.minimumRevision = 0,
     this.interval = const Duration(seconds: 30),
   }) : _embeddedDigest = embeddedBundle == null || embeddedBundle.isEmpty
            ? null
            : sha256.convert(utf8.encode(embeddedBundle)).toString();
   final String? _embeddedDigest;
+  final int minimumRevision;
   final LiveDesignTransport transport;
   final LiveDesignCache cache;
   final CommercePlatform platform;
@@ -158,7 +160,9 @@ class LiveAppDesign extends ChangeNotifier {
     try {
       final raw = await cache.read();
       if (raw != null && !_disposed) {
-        _downloaded = PublishedAppDesign.parse(raw, platform, origin);
+        final next = PublishedAppDesign.parse(raw, platform, origin);
+        if (next.revision < minimumRevision) return;
+        _downloaded = next;
         _apply();
       }
     } catch (_) {
@@ -189,6 +193,7 @@ class LiveAppDesign extends ChangeNotifier {
       final raw = await transport.fetch(_downloaded?.etag);
       if (raw == null || _disposed) return;
       final next = PublishedAppDesign.parse(raw, platform, origin);
+      if (next.revision < minimumRevision) return;
       if (_downloaded != null && next.revision <= _downloaded!.revision) return;
       _downloaded = next;
       // Cache the validated complete revision, not a partial response. The

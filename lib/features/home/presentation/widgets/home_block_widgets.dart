@@ -1139,6 +1139,9 @@ class QuickLinksBlockWidget extends StatelessWidget {
                     ? availableItemWidth
                     : itemSize;
 
+                final double artworkItemSize = block.imageShape == 'square'
+                    ? itemSize
+                    : gridItemSize;
                 return GridView.builder(
                   shrinkWrap: true,
                   physics: const NeverScrollableScrollPhysics(),
@@ -1148,7 +1151,7 @@ class QuickLinksBlockWidget extends StatelessWidget {
                     crossAxisSpacing: gap,
                     mainAxisSpacing: gap,
                     mainAxisExtent:
-                        gridItemSize * _quickArtworkScale(context, block) +
+                        artworkItemSize * _quickArtworkScale(context, block) +
                         (block.showLabels ? 48 : 4),
                   ),
                   itemBuilder: (BuildContext context, int index) {
@@ -1156,6 +1159,7 @@ class QuickLinksBlockWidget extends StatelessWidget {
                       item: block.items[index],
                       block: block,
                       itemSize: gridItemSize,
+                      artworkItemSize: artworkItemSize,
                       onAction: onAction,
                     );
                   },
@@ -1182,13 +1186,16 @@ class QuickLinksBlockWidget extends StatelessWidget {
                             effectiveColumns)
                         .clamp(0, double.infinity)
                         .toDouble();
-                // Columns set visible slots; artwork can be smaller, never wider.
+                // Columns bound visual and touch slots; square artwork keeps its requested canvas.
                 final double rowItemSize = itemSize < itemWidth
                     ? itemSize
                     : itemWidth;
+                final double artworkItemSize = block.imageShape == 'square'
+                    ? itemSize
+                    : rowItemSize;
                 return SizedBox(
                   height:
-                      rowItemSize * _quickArtworkScale(context, block) +
+                      artworkItemSize * _quickArtworkScale(context, block) +
                       (block.showLabels ? 54 : 8),
                   child: ListView.separated(
                     padding: EdgeInsets.zero,
@@ -1202,6 +1209,7 @@ class QuickLinksBlockWidget extends StatelessWidget {
                           item: block.items[index],
                           block: block,
                           itemSize: rowItemSize,
+                          artworkItemSize: artworkItemSize,
                           onAction: onAction,
                         ),
                       );
@@ -1245,16 +1253,21 @@ class _QuickLinkCard extends StatelessWidget {
     required this.block,
     required this.itemSize,
     required this.onAction,
+    required this.artworkItemSize,
   });
 
   final QuickLinkItem item;
   final QuickLinksBlock block;
   final double itemSize;
+  final double artworkItemSize;
   final ValueChanged<HomeAction> onAction;
 
   @override
   Widget build(BuildContext context) {
-    final double artworkSize = itemSize * _quickArtworkScale(context, block);
+    // Square assets keep their requested canvas scale. Only their outside
+    // horizontal canvas is clipped to the column-sized visual and touch slot.
+    final double artworkSize =
+        artworkItemSize * _quickArtworkScale(context, block);
     final BorderRadius radius = switch (block.imageShape) {
       'circle' => BorderRadius.circular(itemSize / 2),
       'square' => BorderRadius.zero,

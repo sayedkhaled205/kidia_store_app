@@ -38,6 +38,41 @@ class NativeBuildDefines81Tests(unittest.TestCase):
         with self.assertRaises(ValueError):
             native_defines({"STORE_URL": "https://woo.example", "APP_DESIGN_UPDATE_URL": endpoint})
 
+    def test_optional_revision_floor_preserves_other_defines_and_exact_bundle(self):
+        endpoint = "https://api.woomobile.app/v1/app-design/063df377-fcf0-4256-a104-1977b6b117b7"
+        for platform in ("woocommerce", "shopify", "odoo"):
+            environment, _ = foreign(platform)
+            environment["APP_DESIGN_UPDATE_URL"] = endpoint
+            expected = native_defines(environment)
+            self.assertNotIn("APP_DESIGN_MIN_REVISION", expected)
+            for floor in ("0", "120", "121"):
+                with self.subTest(platform=platform, floor=floor):
+                    actual = native_defines(environment | {"APP_DESIGN_MIN_REVISION": floor})
+                    self.assertEqual(actual, expected | {"APP_DESIGN_MIN_REVISION": int(floor)})
+                    self.assertIs(type(actual["APP_DESIGN_MIN_REVISION"]), int)
+                    self.assertEqual(actual["APP_DESIGN_BUNDLE"], environment["APP_DESIGN_BUNDLE"])
+
+    def test_revision_floor_rejects_non_integer_inputs_without_echoing_them(self):
+        environment, _ = foreign()
+        environment["APP_DESIGN_UPDATE_URL"] = "https://api.woomobile.app/v1/app-design/063df377-fcf0-4256-a104-1977b6b117b7"
+        for floor in ("", "-1", "+1", "1.0", "1.5", "1e2", " 120", "120 ", "120\n", "ط¸طŒط¸آ¢ط¸آ ", "private-floor-sentinel", 120, 1.5, True, None):
+            with self.subTest(kind=type(floor).__name__):
+                with self.assertRaises(ValueError) as failure:
+                    native_defines(environment | {"APP_DESIGN_MIN_REVISION": floor})
+                self.assertNotIn("private-floor-sentinel", str(failure.exception))
+
+    def test_explicit_revision_floor_requires_saved_bundle_and_live_endpoint(self):
+        environment, _ = foreign()
+        endpoint = "https://api.woomobile.app/v1/app-design/063df377-fcf0-4256-a104-1977b6b117b7"
+        for floor in ("0", "120"):
+            for missing in ("APP_DESIGN_BUNDLE", "APP_DESIGN_UPDATE_URL"):
+                changed = environment | {"APP_DESIGN_UPDATE_URL": endpoint, "APP_DESIGN_MIN_REVISION": floor}
+                changed.pop(missing)
+                with self.subTest(floor=floor, missing=missing), self.assertRaises(ValueError):
+                    native_defines(changed)
+            with self.assertRaises(ValueError):
+                native_defines({"STORE_URL": "https://woo.example", "APP_DESIGN_MIN_REVISION": floor})
+
     def test_only_explicit_qa_artifacts_join_test_notification_audience(self):
         environment = {"STORE_URL": "https://woo.example/"}
         self.assertIs(native_defines(environment | {"MOBISHOP_ANDROID_BUILD_MODE": "qa"})["APP_TEST_BUILD"], True)
@@ -146,6 +181,24 @@ class NativeBuildDefines81Tests(unittest.TestCase):
                                      env=environment | {"APP_DESIGN_BUNDLE": "private-input-sentinel"}, capture_output=True, text=True)
             self.assertNotEqual(failure.returncode, 0)
             self.assertNotIn("private-input-sentinel", failure.stdout + failure.stderr)
+
+    def test_cli_packages_integer_revision_floor_and_redacts_invalid_input(self):
+        environment, _ = foreign()
+        environment |= {"APP_DESIGN_UPDATE_URL": "https://api.woomobile.app/v1/app-design/063df377-fcf0-4256-a104-1977b6b117b7",
+                        "APP_DESIGN_MIN_REVISION": "120"}
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / "defines.json"
+            command = [sys.executable, str(ROOT / "tool/native_build_defines81.py"), "--output", str(output)]
+            success = subprocess.run(command, env=environment, capture_output=True, text=True)
+            self.assertEqual(success.returncode, 0, success.stderr)
+            actual = json.loads(output.read_text(encoding="utf-8"))
+            self.assertEqual(actual["APP_DESIGN_MIN_REVISION"], 120)
+            self.assertIs(type(actual["APP_DESIGN_MIN_REVISION"]), int)
+            self.assertEqual(actual, native_defines(environment))
+            failure = subprocess.run(command, env=environment | {"APP_DESIGN_MIN_REVISION": "private-floor-sentinel"},
+                                     capture_output=True, text=True)
+            self.assertNotEqual(failure.returncode, 0)
+            self.assertNotIn("private-floor-sentinel", failure.stdout + failure.stderr)
 
     def test_every_native_build_uses_the_same_preflight_and_json_file(self):
         workflow = (ROOT / "codemagic.yaml").read_text(encoding="utf-8")
