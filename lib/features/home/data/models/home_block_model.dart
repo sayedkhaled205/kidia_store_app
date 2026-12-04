@@ -587,7 +587,11 @@ abstract final class HomeBlockModel {
       loadAll: data['limit'] == 'all',
       catalogSettings: data['catalog_settings'] is Map
           ? Map<String, dynamic>.unmodifiable(
-              Map<String, dynamic>.from(data['catalog_settings'] as Map),
+              <String, dynamic>{
+                ...Map<String, dynamic>.from(data['catalog_settings'] as Map),
+                for (final key in const ['show_arrows', 'arrow_style', 'arrow_position', 'arrow_size', 'arrow_color', 'arrow_background'])
+                  if (data.containsKey(key)) key: data[key],
+              },
             )
           : null,
       productLimit: data['limit'] == 'all'

@@ -102,7 +102,7 @@
 				var productMatch = productInput && productInput.name.match(/\[settings\]\[([^\]]+)\]/);
 				var productKey = productMatch ? productMatch[1] : "";
 				if (/^(title|subtitle|source|limit|category_id|product_ids)$/.test(productKey)) { section = "content_data"; }
-				else if (/^(show_view_all|view_all_label|action_type|action_value)$/.test(productKey)) { section = "carousel_actions"; }
+				else if (/^(show_view_all|view_all_label|action_type|action_value|show_arrows|arrow_style|arrow_position|arrow_size|arrow_color|arrow_background)$/.test(productKey)) { section = "carousel_actions"; }
 				else if (/^(card_style|item_width|columns|gap|image_ratio|card_radius|enable_image_swipe)$/.test(productKey)) { section = "card_layout"; }
 				else if (/^(show_name|show_price|show_regular_price|show_badge|show_rating)$/.test(productKey)) { section = "carousel_visibility"; }
 				else if (/^quick_add_/.test(productKey)) { section = "quick_add"; }

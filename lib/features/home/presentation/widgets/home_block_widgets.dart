@@ -1910,15 +1910,32 @@ class ProductGridBlockWidget extends ConsumerWidget {
   final ValueChanged<HomeAction> onAction;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context, WidgetRef ref) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      _buildProducts(context, ref),
+      if (block.showViewAll)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+          child: Center(child: TextButton(
+            key: ValueKey('home-products-more-${block.id}'),
+            onPressed: block.viewAllAction == null ? null : () => onAction(block.viewAllAction!),
+            child: Text(block.viewAllLabel ??
+              (Localizations.localeOf(context).languageCode == 'ar' ? 'عرض الكل' : 'View all')),
+          )),
+        ),
+    ],
+  );
+
+  Widget _buildProducts(BuildContext context, WidgetRef ref) {
     final catalogSettings = block.catalogSettings;
     if (catalogSettings != null) {
       return Column(
         children: [
-          if (block.title != null || block.showViewAll)
+          if (block.title != null)
             HomeBlockTitle(
               title: block.title ?? '',
-              showAction: block.showViewAll,
+              showAction: false,
               actionLabel:
                   block.viewAllLabel ??
                   (Localizations.localeOf(context).languageCode == 'ar'
@@ -1964,7 +1981,7 @@ class ProductGridBlockWidget extends ConsumerWidget {
         block: ProductCarouselBlock(
           id: block.id, enabled: block.enabled, presentation: block.presentation,
           title: block.title, subtitle: block.subtitle, items: block.items,
-          showViewAll: block.showViewAll, viewAllLabel: block.viewAllLabel,
+          showViewAll: false, viewAllLabel: block.viewAllLabel,
           viewAllAction: block.viewAllAction, cardStyle: block.cardStyle,
           itemWidth: block.itemWidth, imageRatio: block.imageRatio,
           cardRadius: block.cardRadius, showName: block.showName,
@@ -2000,7 +2017,7 @@ class ProductGridBlockWidget extends ConsumerWidget {
         onAction: onAction,
         title: block.title,
         subtitle: block.subtitle,
-        showViewAll: block.showViewAll,
+        showViewAll: false,
         viewAllAction: block.viewAllAction,
         viewAllLabel: block.viewAllLabel,
         columns: block.columns,
@@ -2014,10 +2031,10 @@ class ProductGridBlockWidget extends ConsumerWidget {
       ),
       child: Column(
         children: [
-          if (block.title != null || block.showViewAll)
+          if (block.title != null)
             HomeBlockTitle(
               title: block.title ?? '',
-              showAction: block.showViewAll,
+              showAction: false,
               actionLabel:
                   block.viewAllLabel ??
                   (Localizations.localeOf(context).languageCode == 'ar'

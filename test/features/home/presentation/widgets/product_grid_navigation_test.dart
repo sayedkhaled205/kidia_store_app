@@ -1,0 +1,366 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:mobishop_store_app/features/home/data/models/home_block_model.dart';
+import 'package:mobishop_store_app/features/home/domain/entities/home_block.dart';
+import 'package:mobishop_store_app/features/home/presentation/widgets/home_block_widgets.dart';
+import 'package:mobishop_store_app/shared/widgets/product/shared_product_card_provider.dart';
+import 'package:mobishop_store_app/features/catalog/presentation/widgets/catalog_product_grid.dart';
+import 'package:mobishop_store_app/features/page_builder/domain/cms_page_layout.dart';
+import 'package:mobishop_store_app/shared/widgets/product/store_product_card_data.dart';
+
+final _items = List.generate(
+  8,
+  (i) => StoreProductCardData(
+    id: i + 1,
+    name: 'Product $i',
+    images: const [],
+    currentPrice: '10 EGP',
+    regularPrice: '',
+    isDiscounted: false,
+    isInStock: true,
+    isOnSale: false,
+    averageRating: 0,
+    reviewCount: 0,
+  ),
+);
+Finder _button(String direction) =>
+    find.byKey(ValueKey('product-carousel-$direction'));
+Future<void> _pump(
+  WidgetTester tester, {
+  TextDirection direction = TextDirection.ltr,
+  Map<String, dynamic> settings = const {},
+  ScrollController? controller,
+  int count = 8,
+  bool reduced = false,
+}) async {
+  tester.view.physicalSize = const Size(390, 900);
+  tester.view.devicePixelRatio = 1;
+  await tester.pumpWidget(
+    MaterialApp(
+      home: MediaQuery(
+        data: MediaQueryData(
+          size: const Size(390, 900),
+          disableAnimations: reduced,
+        ),
+        child: Directionality(
+          textDirection: direction,
+          child: Scaffold(
+            body: CatalogProductGrid(
+              sliver: false,
+              horizontal: true,
+              itemWidth: 164,
+              scrollController: controller,
+              items: _items.take(count).toList(),
+              settings: CmsPageComponent(
+                id: 'products',
+                type: 'product_grid',
+                enabled: true,
+                settings: {
+                  'show_name': false,
+                  'quick_add_enabled': false,
+                  'show_wishlist': false,
+                  ...settings,
+                },
+              ),
+              onTap: (_) => null,
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+  for (var i = 0; i < 4; i++) {
+    await tester.pump();
+  }
+}
+
+void main() {
+  test(
+    'Home-only arrow fields merge into local catalog settings without losing appearance',
+    () {
+      final block =
+          HomeBlockModel.fromJson({
+                'id': 'p',
+                'type': 'product_grid',
+                'enabled': true,
+                'data': {
+                  'items': <dynamic>[],
+                  'catalog_settings': {'card_radius': 6},
+                  'show_arrows': true,
+                  'arrow_style': 'plain',
+                  'arrow_position': 'bottom',
+                  'arrow_size': 25,
+                  'arrow_color': '#123456',
+                  'arrow_background': '#ABCDEF',
+                },
+              })
+              as ProductGridBlock;
+      expect(block.catalogSettings!['card_radius'], 6);
+      expect(block.catalogSettings!['show_arrows'], true);
+      expect(block.catalogSettings!['arrow_position'], 'bottom');
+    },
+  );
+  for (final unified in [true, false]) {
+    for (final layout in ['grid', 'carousel']) {
+      testWidgets(
+        'Home MORE below products keeps action and title $unified $layout',
+        (tester) async {
+          HomeAction? action;
+          final block = ProductGridBlock(
+            id: 'more',
+            enabled: true,
+            title: 'Section title',
+            subtitle: null,
+            items: const [
+              HomeProductItem(
+                id: 1,
+                name: 'Outfit',
+                imageUrl: '',
+                price: '10',
+                regularPrice: null,
+                currencyCode: 'EGP',
+                currencySymbol: 'EGP',
+                inStock: true,
+                badge: null,
+                rating: 0,
+                reviewCount: 0,
+                discountPercent: 0,
+                action: HomeAction(type: 'product', value: '1'),
+              ),
+            ],
+            columns: 2,
+            layout: layout,
+            itemWidth: 164,
+            showViewAll: true,
+            viewAllLabel: 'MORE',
+            viewAllAction: const HomeAction(type: 'category', value: '84'),
+            cardStyle: 'outlined',
+            imageRatio: 1,
+            cardRadius: 6,
+            showName: false,
+            showPrice: true,
+            showRegularPrice: false,
+            showBadge: false,
+            showRating: false,
+            quickAddEnabled: false,
+            catalogSettings: unified
+                ? const {
+                    'show_name': false,
+                    'quick_add_enabled': false,
+                    'show_wishlist': false,
+                    'show_price': true,
+                  }
+                : null,
+          );
+          await tester.pumpWidget(
+            ProviderScope(
+              overrides: [sharedProductCardProvider.overrideWithValue(null)],
+              child: MaterialApp(
+                home: Scaffold(
+                  body: ProductGridBlockWidget(
+                    block: block,
+                    onAction: (a) => action = a,
+                  ),
+                ),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+          final more = find.byKey(const ValueKey('home-products-more-more'));
+          expect(find.text('MORE'), findsOneWidget);
+          expect(
+            tester.getTopLeft(more).dy,
+            greaterThan(tester.getBottomLeft(find.text('10 EGP').first).dy),
+          );
+          expect(
+            tester.getBottomLeft(find.text('Section title')).dy,
+            lessThan(tester.getTopLeft(more).dy),
+          );
+          await tester.tap(more);
+          expect(action?.type, 'category');
+          expect(action?.value, '84');
+          expect(tester.takeException(), isNull);
+        },
+      );
+    }
+  }
+  for (final direction in TextDirection.values) {
+    testWidgets(
+      'arrows scroll logical next/previous and endpoints $direction',
+      (tester) async {
+        final controller = ScrollController();
+        addTearDown(controller.dispose);
+        await _pump(
+          tester,
+          direction: direction,
+          controller: controller,
+          settings: {'show_arrows': true},
+        );
+        expect(
+          tester.widget<IconButton>(_button('previous')).onPressed,
+          isNull,
+        );
+        expect(tester.widget<IconButton>(_button('next')).onPressed, isNotNull);
+        final viewport = tester.getRect(find.byType(ListView));
+        final previous = tester.getRect(_button('previous'));
+        final next = tester.getRect(_button('next'));
+        expect(previous.center.dy, closeTo(viewport.center.dy, .1));
+        expect(next.center.dy, closeTo(viewport.center.dy, .1));
+        expect(
+          direction == TextDirection.ltr ? previous.left : next.left,
+          greaterThanOrEqualTo(viewport.left),
+        );
+        await tester.tap(_button('next'));
+        await tester.pumpAndSettle();
+        expect(controller.offset, greaterThan(0));
+        await tester.tap(_button('previous'));
+        await tester.pumpAndSettle();
+        expect(controller.offset, closeTo(0, .1));
+        controller.jumpTo(controller.position.maxScrollExtent);
+        await tester.pump();
+        expect(tester.widget<IconButton>(_button('next')).onPressed, isNull);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+  testWidgets('old data arrows off and empty or non-overflow has none', (
+    tester,
+  ) async {
+    await _pump(tester);
+    expect(_button('next'), findsNothing);
+    for (final count in [0, 1, 2]) {
+      await _pump(tester, count: count, settings: {'show_arrows': true});
+      expect(_button('next'), findsNothing);
+    }
+    expect(tester.takeException(), isNull);
+  });
+  testWidgets('styles size clamp colors bottom position and reduced motion', (
+    tester,
+  ) async {
+    final controller = ScrollController();
+    addTearDown(controller.dispose);
+    for (final style in ['circle', 'rounded', 'plain']) {
+      await _pump(
+        tester,
+        controller: controller,
+        reduced: true,
+        settings: {
+          'show_arrows': true,
+          'arrow_style': style,
+          'arrow_position': 'bottom',
+          'arrow_size': 99,
+          'arrow_color': '#123456',
+          'arrow_background': '#ABCDEF',
+        },
+      );
+      final button = tester.widget<IconButton>(_button('next'));
+      expect(button.iconSize, 36);
+      expect(button.color, const Color(0xFF123456));
+      expect(
+        button.style!.backgroundColor!.resolve({}),
+        style == 'plain' ? Colors.transparent : const Color(0xFFABCDEF),
+      );
+      expect(
+        tester.getTopLeft(_button('next')).dy,
+        greaterThanOrEqualTo(tester.getBottomLeft(find.byType(ListView)).dy),
+      );
+      controller.jumpTo(0);
+      await tester.pump();
+      await tester.tap(_button('next'));
+      await tester.pump();
+      expect(controller.offset, closeTo(176, .1));
+    }
+    expect(tester.takeException(), isNull);
+  });
+  testWidgets('three-digit saved arrow colors expand to their RGB values', (
+    tester,
+  ) async {
+    await _pump(
+      tester,
+      settings: {
+        'show_arrows': true,
+        'arrow_color': '#aBc',
+        'arrow_background': '#1F9',
+      },
+    );
+    final button = tester.widget<IconButton>(_button('next'));
+    expect(button.color, const Color(0xFFAABBCC));
+    expect(
+      button.style!.backgroundColor!.resolve({}),
+      const Color(0xFF11FF99),
+    );
+    expect(tester.takeException(), isNull);
+  });
+  testWidgets(
+    'external controller replacement detaches listeners and ownership remains external',
+    (tester) async {
+      final first = ScrollController(), second = ScrollController();
+      await _pump(tester, controller: first, settings: {'show_arrows': true});
+      expect(first.hasClients, true);
+      await _pump(tester, controller: second, settings: {'show_arrows': true});
+      expect(first.hasClients, false);
+      expect(second.hasClients, true);
+      await tester.pumpWidget(const SizedBox());
+      first.addListener(() {});
+      second.addListener(() {});
+      first.dispose();
+      second.dispose();
+      expect(tester.takeException(), isNull);
+    },
+  );
+  testWidgets(
+    'arrow visibility changes preserve card viewport geometry and internal controller',
+    (tester) async {
+      await _pump(tester, settings: {'show_arrows': true});
+      final before = tester.getRect(find.byType(ListView));
+      expect(_button('next'), findsOneWidget);
+      await _pump(tester, settings: {'show_arrows': false});
+      expect(_button('next'), findsNothing);
+      expect(tester.getRect(find.byType(ListView)), before);
+      await _pump(tester, settings: {'show_arrows': true, 'arrow_size': 1});
+      expect(tester.widget<IconButton>(_button('next')).iconSize, 16);
+      expect(tester.takeException(), isNull);
+    },
+  );
+  testWidgets(
+    'MORE uses legacy fallback and null action is disabled; hidden stays absent',
+    (tester) async {
+      for (final visible in [true, false]) {
+        final block =
+            HomeBlockModel.fromJson({
+                  'id': 'fallback',
+                  'type': 'product_grid',
+                  'enabled': true,
+                  'data': {
+                    'items': <dynamic>[],
+                    'show_view_all': visible,
+                    'catalog_settings': {'show_name': false},
+                  },
+                })
+                as ProductGridBlock;
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [sharedProductCardProvider.overrideWithValue(null)],
+            child: MaterialApp(
+              home: Scaffold(
+                body: ProductGridBlockWidget(
+                  block: block,
+                  onAction: (_) => fail('No action may run'),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final more = find.byKey(const ValueKey('home-products-more-fallback'));
+        expect(more, visible ? findsOneWidget : findsNothing);
+        if (visible) {
+          expect(find.text('View all'), findsOneWidget);
+          expect(tester.widget<TextButton>(more).onPressed, isNull);
+        }
+        expect(tester.takeException(), isNull);
+      }
+    },
+  );
+}
