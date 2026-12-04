@@ -48,7 +48,7 @@ async function harness(t,editorSource=editor) {
   const migrationEnd=frame.indexOf("})(typeof window === 'undefined' ? globalThis : window);",migrationStart)+"})(typeof window === 'undefined' ? globalThis : window);".length;
   assert.ok(migrationStart>0&&migrationEnd>migrationStart);w.eval(frame.slice(migrationStart,migrationEnd));
   w.KidiaActionValueRequired.prepare(root);w.KidiaHomeHeadings.prepare(root);w.KidiaProductOutline.prepare(root);
-  w.mobishopHomeBuilder={actionChoices:{category:[{value:'84',label:'Chairs'}],product:[{value:'42',label:'Item42'},{value:'17',label:'Item17'}],brand:[],collection:[]}};
+  w.mobishopHomeBuilder={actionChoices:{category:[{value:'10',label:'Baby essentials',parent:0},{value:'84',label:'Chairs',parent:10},{value:'83',label:'Clothes',parent:0}],product:[{value:'42',label:'Item42'},{value:'17',label:'Item17'}],brand:[],collection:[]}};
   w.eval(editorSource);
   async function settle(){await new Promise(resolve=>w.setTimeout(resolve,15));}
   const form=root.querySelector('#mobishop-home-builder-form');
@@ -117,4 +117,22 @@ test('pinned live editor is byte-identical outside the intended Product Grid hel
   const strip=s=>s.replace(declaration(s,'refreshUnifiedProducts','\t'),'<PRODUCT_GRID_HELPER>');
   assert.equal(strip(editor),strip(original));
   assert.ok(editor.includes('window.MobiShopSerializeHomeBlocks = serializeBlocks;'));
+});
+
+test('named category and subcategory choices survive actual ordinary save and full hydration',async t=>{
+  const h=await harness(t);await h.hydrate(payload([block(settings({source:'category',category_id:84}))]));
+  const source=h.root.querySelector('[data-grid-source-choice]');
+  const category=h.root.querySelector('[data-grid-category-choice]');
+  assert.equal(source.value,'subcategory');assert.equal(category.selectedOptions[0].textContent,'Baby essentials / Chairs');
+  source.value='category';source.dispatchEvent(new h.w.Event('change',{bubbles:true}));
+  assert.equal(h.field('source').value,'category');assert.equal(h.field('category_id').value,'');assert.equal(category.checkValidity(),false);
+  category.value='83';category.dispatchEvent(new h.w.Event('change',{bubbles:true}));await h.settle();
+  const entries=h.ordinarySave(),saved=decode(entries)[0];assert.equal(saved.settings.source,'category');assert.equal(saved.settings.category_id,'83');
+  assert.equal(Object.keys(saved.settings).some(key=>/choice|subcategory/.test(key)),false);
+  const reload=await harness(t);await reload.hydrate({...payload([]),settings:{entries}});
+  assert.equal(reload.root.querySelector('[data-grid-source-choice]').value,'category');assert.equal(reload.root.querySelector('[data-grid-category-choice]').value,'83');
+  const nextSource=reload.root.querySelector('[data-grid-source-choice]');nextSource.value='subcategory';nextSource.dispatchEvent(new reload.w.Event('change',{bubbles:true}));
+  const nextCategory=reload.root.querySelector('[data-grid-category-choice]');nextCategory.value='84';nextCategory.dispatchEvent(new reload.w.Event('change',{bubbles:true}));await reload.settle();
+  const next=reload.ordinarySave();assert.equal(decode(next)[0].settings.category_id,'84');assert.equal(decode(next)[0].settings.source,'category');
+  await reload.readback(next);assert.equal(nextSource.value,'subcategory');assert.equal(nextCategory.value,'84');assert.deepEqual(reload.invalid(),[]);assert.deepEqual(h.errors.concat(reload.errors),[]);
 });

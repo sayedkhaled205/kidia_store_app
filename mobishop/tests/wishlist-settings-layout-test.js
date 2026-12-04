@@ -66,3 +66,27 @@ const relatedDocument = relatedDom.window.document;
 assert.equal(relatedDocument.querySelectorAll(".mobishop-settings-section-title--related_products").length, 1, "Related Products must merge every content section into one.");
 assert.equal(relatedDocument.querySelectorAll(".mobishop-section-layout-panel").length, 1, "Related Products must keep one isolated standard Section Layout Settings panel.");
 assert.equal(relatedDocument.querySelectorAll(".mobishop-section-layout-panel .mobishop-page-field").length, 5, "The standard Related Products layout panel must contain only the five canonical layout fields.");
+
+// Captured Catalog HTML already carries the sectioned marker in production.
+for (const element of ['product_grid', 'wishlist_grid']) {
+  for (const sectioned of [false, true]) {
+    const prefixDom = new JSDOM(`<form><section data-element="${element}"><div class="mobishop-page-fields" ${sectioned ? 'data-mobishop-sectioned="1"' : ''}>
+      <div class="mobishop-settings-section-title mobishop-settings-section-title--general">General Settings</div>${field('price_prefix')}
+      <div class="mobishop-settings-section-title mobishop-settings-section-title--text">Text</div>${field('title')}
+    </div></section></form>`, {runScripts:'outside-only'});
+    const w = prefixDom.window;
+    const input = w.document.querySelector('[name$="[price_prefix]"]');
+    input.value = '555';
+    w.eval(script);
+    w.document.dispatchEvent(new w.Event('DOMContentLoaded'));
+    w.document.dispatchEvent(new w.Event('mobishop:cms-page-ready'));
+    assert.equal(input.type, 'hidden', element + ' removes the visible prefix even from pre-sectioned HTML');
+    assert.equal(input.closest('.mobishop-page-field'), null);
+    assert.equal(w.document.querySelectorAll('.mobishop-settings-section-title--general').length, 0);
+    assert.equal(new w.FormData(w.document.querySelector('form')).get(input.name), '555', 'Unrelated saves preserve the existing value');
+    assert.equal(w.document.querySelectorAll('[name$="[price_prefix]"]').length, 1, 'Repeated setup does not duplicate the value');
+    assert.ok(w.document.querySelector('[name$="[title]"]').closest('.mobishop-page-field'));
+    w.close();
+  }
+}
+console.log('Captured Catalog/Wishlist prefix cleanup: 4 scenarios passed');

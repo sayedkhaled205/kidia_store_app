@@ -3128,6 +3128,7 @@ final class MobiShop_Admin {
 				foreach ( $terms as $term ) {
 					$choices['category'][] = array(
 						'value' => (string) $term->term_id,
+						'parent' => (int) $term->parent,
 						'label' => sprintf( '%s — #%d', $term->name, $term->term_id ),
 					);
 				}

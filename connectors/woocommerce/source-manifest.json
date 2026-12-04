@@ -3132,8 +3132,8 @@
     "admin/partials/page-builder-fields.php": {
       "source": "mobishop/admin/partials/page-builder-fields.php",
       "newline": "lf",
-      "source_sha256": "dfcb6a5789ba14f3fba7c8522d67ab64bd7a23649c9c9ba9e82cdb674013e45c",
-      "sha256": "dfcb6a5789ba14f3fba7c8522d67ab64bd7a23649c9c9ba9e82cdb674013e45c"
+      "source_sha256": "4375dc3816683d94ace65a4f1aa51da7bc7ecf1bd0638375e744980f8360ce32",
+      "sha256": "4375dc3816683d94ace65a4f1aa51da7bc7ecf1bd0638375e744980f8360ce32"
     }
   },
   "baseline_release": {

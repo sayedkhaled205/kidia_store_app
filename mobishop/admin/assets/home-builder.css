@@ -1576,10 +1576,20 @@ body.mobishop-modal-open {
 
 .mobishop-product-icon-panel > .mobishop-settings-section-title .mobishop-product-icon-field {
 	display: flex;
-	width: auto;
-	margin-inline-start: auto;
+	flex: 0 0 auto !important;
+	flex-direction: row;
+	width: auto !important;
+	min-width: 0;
+	margin: 0;
+	order: 1;
 	align-items: center;
 }
+
+.mobishop-product-icon-panel > .mobishop-settings-section-title .mobishop-product-icon-field > label:not(.mobishop-page-toggle) { display: none; }
+.mobishop-product-icon-panel > .mobishop-settings-section-title .mobishop-page-toggle { width: auto !important; margin: 0; }
+.mobishop-product-icon-panel > .mobishop-settings-section-title .mobishop-product-apply-all { order: 2; }
+.mobishop-product-icon-panel > .mobishop-settings-section-title .mobishop-product-apply-all-status { order: 3; }
+.mobishop-product-icon-panel > .mobishop-settings-section-title .mobishop-product-apply-all-status:empty { display: none; }
 
 .mobishop-product-icon-panel > .mobishop-settings-section-title .mobishop-product-icon-field > label {
 	display: inline-flex;

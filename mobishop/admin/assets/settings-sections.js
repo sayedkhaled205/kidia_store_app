@@ -56,18 +56,36 @@
 	}
 
 	function addHeadings(container) {
-		if (!container || container.dataset.mobishopSectioned === "1") { return; }
-		Array.prototype.forEach.call(container.querySelectorAll(":scope > .mobishop-settings-section-title"), function (heading) { heading.remove(); });
+		if (!container) { return; }
 		var homeBlock = container.closest("[data-type]");
 		var pageElement = container.closest("[data-element]");
 		var productType = homeBlock && /^(product_carousel|product_grid)$/.test(homeBlock.dataset.type) ? homeBlock.dataset.type : "";
 		if (!productType && pageElement && /^(product_grid|wishlist_grid)$/.test(pageElement.dataset.element)) { productType = pageElement.dataset.element; }
 		if (productType) {
-			Array.prototype.forEach.call(container.querySelectorAll(":scope > .mobishop-builder-grid"), function (grid) {
-				Array.prototype.slice.call(grid.children).forEach(function (field) { container.insertBefore(field, grid); });
-				grid.remove();
+			if (container.dataset.mobishopSectioned !== "1") {
+				Array.prototype.forEach.call(container.querySelectorAll(":scope > .mobishop-builder-grid"), function (grid) {
+					Array.prototype.slice.call(grid.children).forEach(function (field) { container.insertBefore(field, grid); });
+					grid.remove();
+				});
+			}
+			// Captured Catalog fields may already be sectioned before this script runs.
+			container.querySelectorAll('input[name$="[settings][price_prefix]"]').forEach(function (input) {
+				var field = input.closest('.mobishop-page-field,.mobishop-builder-field');
+				if (!field || field.parentElement !== container) return;
+				var heading = field.previousElementSibling;
+				while (heading && !heading.classList.contains('mobishop-settings-section-title')) { heading = heading.previousElementSibling; }
+				input.type = 'hidden';
+				container.appendChild(input);
+				field.remove();
+				if (heading) {
+					var sibling = heading.nextElementSibling;
+					while (sibling && sibling.matches('input[type="hidden"]')) { sibling = sibling.nextElementSibling; }
+					if (!sibling || sibling.classList.contains('mobishop-settings-section-title')) { heading.remove(); }
+				}
 			});
 		}
+		if (container.dataset.mobishopSectioned === "1") { return; }
+		Array.prototype.forEach.call(container.querySelectorAll(":scope > .mobishop-settings-section-title"), function (heading) { heading.remove(); });
 		var children = Array.prototype.filter.call(container.children, function (node) {
 			return !node.classList.contains("mobishop-settings-section-title") && (node.querySelector("input,select,textarea,button") || node.matches("label"));
 		});
@@ -196,6 +214,9 @@
 			var key = productSettingKey(field);
 			field.classList.add("mobishop-product-icon-field", "mobishop-product-icon-field--" + key);
 			if (key === enabledKey) {
+				var toggle = field.querySelector('input[type="checkbox"]');
+				var label = field.querySelector('label:not(.mobishop-page-toggle)');
+				if (toggle && label) toggle.setAttribute('aria-label', label.textContent.trim());
 				heading.appendChild(field);
 				heading.classList.add("has-product-icon-toggle");
 			} else {
