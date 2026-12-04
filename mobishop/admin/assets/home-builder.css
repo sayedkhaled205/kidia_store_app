@@ -686,6 +686,13 @@
 .mobishop-builder-settings-content.mobishop-sectioned-settings-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; }
 .mobishop-builder-settings-content.mobishop-sectioned-settings-grid>.mobishop-settings-section-title { grid-column:1/-1; }
 .mobishop-builder-settings-content.mobishop-sectioned-settings-grid>.mobishop-product-icon-panel { grid-column:1/-1; }
+/* Quick Links navigation panel: shared by the WordPress editor and captured builder. */
+.mobishop-quick-carousel-controls { grid-column:1/-1; width:100%; min-width:0; }
+.mobishop-quick-carousel-controls>.mobishop-builder-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr)); gap:12px; }
+.mobishop-quick-carousel-controls>h4 { margin:0 0 8px; }
+.mobishop-quick-carousel-controls>p { margin:0 0 12px; }
+.mobishop-quick-carousel-controls>small { display:block; margin-top:10px; }
+/* End Quick Links navigation panel. */
 .mobishop-builder-background-control .mobishop-block-background-value { width:110px; }
 
 .mobishop-builder-switch {
