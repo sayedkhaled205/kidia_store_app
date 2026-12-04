@@ -201,7 +201,7 @@ final class MobiShop_Quick_Links_Block extends MobiShop_Block {
 				<option value="<?php echo esc_attr( $value ); ?>" <?php selected( $value, $settings['arrow_style'] ); ?>><?php echo esc_html( $label ); ?></option>
 				<?php endforeach; ?></select></div>
 				<div class="mobishop-builder-field" data-quick-arrow-field><label><?php esc_html_e( 'Arrow position', 'mobishop' ); ?></label><select name="blocks[<?php echo esc_attr( (string) $index ); ?>][settings][arrow_position]">
-				<?php foreach ( array( 'sides' => __( 'At the sides', 'mobishop' ), 'top' => __( 'Above images', 'mobishop' ), 'bottom' => __( 'Below images', 'mobishop' ) ) as $value => $label ) : ?>
+				<?php foreach ( array( 'sides' => __( 'Sides', 'mobishop' ), 'top' => __( 'Top', 'mobishop' ), 'bottom' => __( 'Bottom', 'mobishop' ) ) as $value => $label ) : ?>
 				<option value="<?php echo esc_attr( $value ); ?>" <?php selected( $value, $settings['arrow_position'] ); ?>><?php echo esc_html( $label ); ?></option>
 				<?php endforeach; ?></select></div>
 				<div class="mobishop-builder-field" data-quick-arrow-field><label><?php esc_html_e( 'Arrow size', 'mobishop' ); ?></label><input type="number" required min="16" max="32" step="any" name="blocks[<?php echo esc_attr( (string) $index ); ?>][settings][arrow_size]" value="<?php echo esc_attr( (string) $settings['arrow_size'] ); ?>"></div>
