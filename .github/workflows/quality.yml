@@ -104,6 +104,7 @@ jobs:
           node tool/builder-assets/preview-inspector.test.cjs
           node tool/builder-assets/category-designer.test.cjs
           node --test tool/builder-assets/home-heading-localization.test.cjs
+          node --test tool/builder-assets/quick-links-navigation.test.cjs
           node tool/builder-assets/push-analytics.test.cjs
           node tool/builder-assets/push-destinations.test.cjs
           php connectors/woocommerce/tests/push-registration-test.php

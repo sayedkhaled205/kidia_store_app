@@ -1,6 +1,30 @@
 (function () {
 	"use strict";
 
+	function refreshQuickLinkNavigation(scope) {
+		var mounted = refreshQuickLinkNavigation.mounted || (refreshQuickLinkNavigation.mounted = new WeakSet());
+		var cards = Array.from(scope.querySelectorAll('.mobishop-builder-block[data-type="quick_links"]'));
+		if (scope.matches && scope.matches('.mobishop-builder-block[data-type="quick_links"]')) cards.unshift(scope);
+		cards.forEach(function (card) {
+			var section = card.querySelector('[data-quick-carousel-controls]');
+			if (!section) return;
+			if (!mounted.has(card)) {
+				mounted.add(card);
+				card.addEventListener('change', function () { refreshQuickLinkNavigation(card); });
+			}
+			function field(key) { return card.querySelector('[name$="[settings][' + key + ']"]'); }
+			function show(element, visible) {
+				visible = visible || Boolean(element.querySelector(':invalid'));
+				element.hidden = !visible;
+				if (visible) element.style.removeProperty('display');
+				else element.style.setProperty('display', 'none', 'important');
+			}
+			show(section, field('layout').value === 'carousel');
+			section.querySelectorAll('[data-quick-arrow-field]').forEach(function (element) { show(element, field('show_arrows').checked); });
+			section.querySelectorAll('[data-quick-autoplay-field]').forEach(function (element) { show(element, field('auto_play').checked); });
+		});
+	}
+
 	var builder = document.getElementById("mobishop-home-builder");
 	var form = document.getElementById("mobishop-home-builder-form");
 
@@ -18,7 +42,7 @@
 	var previewContent = document.getElementById("mobishop-preview-content");
 	var phoneScreen = document.querySelector(".mobishop-preview__screen");
 	var actionChoices = config.actionChoices || {};
-	document.addEventListener('mobishop:action-choices', function (event) { actionChoices = event.detail || {}; refreshActionValueControls(builder); });
+	document.addEventListener('mobishop:action-choices', function (event) { actionChoices = event.detail || {}; refreshActionValueControls(builder); refreshQuickLinkNavigation(builder); });
 	var draggedBlock = null;
 	var dragPreview = null;
 	var activeInsertionBlock = null;
@@ -1591,7 +1615,7 @@
 		block.draggable = false;
 		setCollapsed(block, true);
 	});
-	refreshActionValueControls(builder);
+	refreshActionValueControls(builder); refreshQuickLinkNavigation(builder);
 	if (window.MutationObserver) {
 		new MutationObserver(function (mutations) {
 			mutations.forEach(function (mutation) {
@@ -1600,7 +1624,7 @@
 						if (/\[action_type\]$/.test(String(node.name || ""))) {
 							makeActionValueControl(node);
 						}
-						refreshActionValueControls(node);
+						refreshActionValueControls(node); refreshQuickLinkNavigation(node);
 					}
 				});
 			});

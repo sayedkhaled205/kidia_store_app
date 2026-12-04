@@ -300,6 +300,15 @@ class QuickLinksBlock extends HomeBlock {
     required this.labelColor,
     required this.labelSize,
     this.labelWeight = 700,
+    this.showArrows = false,
+    this.arrowStyle = 'circle',
+    this.arrowSize = 22,
+    this.arrowColor = '#1F2933',
+    this.arrowBackground = '#FFFFFF',
+    this.showDots = false,
+    this.autoPlay = false,
+    this.intervalMilliseconds = 4500,
+    this.loop = true,
     required this.items,
   }) : super(type: HomeBlockType.quickLinks);
 
@@ -314,6 +323,15 @@ class QuickLinksBlock extends HomeBlock {
   final String labelColor;
   final double labelSize;
   final int labelWeight;
+  final bool showArrows;
+  final String arrowStyle;
+  final double arrowSize;
+  final String arrowColor;
+  final String arrowBackground;
+  final bool showDots;
+  final bool autoPlay;
+  final int intervalMilliseconds;
+  final bool loop;
   final List<QuickLinkItem> items;
 }
 

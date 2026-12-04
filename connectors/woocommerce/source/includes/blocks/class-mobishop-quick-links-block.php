@@ -43,6 +43,15 @@ final class MobiShop_Quick_Links_Block extends MobiShop_Block {
 			'show_labels' => true,
 			'label_color' => '#1F2933',
 			'label_size'  => 13,
+			'show_arrows' => false,
+			'arrow_style' => 'circle',
+			'arrow_size' => 22,
+			'arrow_color' => '#1F2933',
+			'arrow_background' => '#FFFFFF',
+			'show_dots' => false,
+			'auto_play' => false,
+			'interval_ms' => 4500,
+			'loop' => true,
 			'items'       => array(),
 		);
 	}
@@ -101,6 +110,15 @@ final class MobiShop_Quick_Links_Block extends MobiShop_Block {
 			'label_color' => sanitize_hex_color( $settings['label_color'] ?? '' ) ?: '#1F2933',
 			'label_size'  => max( 10, min( 22, absint( $settings['label_size'] ?? 13 ) ) ),
 			'label_weight' => max( 400, min( 700, absint( $settings['label_weight'] ?? 700 ) ) ),
+			'show_arrows' => ! empty( $settings['show_arrows'] ),
+			'arrow_style' => in_array( $settings['arrow_style'] ?? '', array( 'circle', 'rounded', 'plain' ), true ) ? $settings['arrow_style'] : 'circle',
+			'arrow_size' => max( 16, min( 32, (float) ( $settings['arrow_size'] ?? 22 ) ) ),
+			'arrow_color' => sanitize_hex_color( $settings['arrow_color'] ?? '' ) ?: '#1F2933',
+			'arrow_background' => sanitize_hex_color( $settings['arrow_background'] ?? '' ) ?: '#FFFFFF',
+			'show_dots' => ! empty( $settings['show_dots'] ),
+			'auto_play' => ! empty( $settings['auto_play'] ),
+			'interval_ms' => max( 2000, min( 15000, absint( $settings['interval_ms'] ?? 4500 ) ) ),
+			'loop' => array_key_exists( 'loop', $settings ) ? ! empty( $settings['loop'] ) : true,
 			'items'       => $clean,
 		);
 	}
@@ -136,6 +154,15 @@ final class MobiShop_Quick_Links_Block extends MobiShop_Block {
 			'label_color' => $settings['label_color'],
 			'label_size'  => $settings['label_size'],
 			'label_weight' => $settings['label_weight'],
+			'show_arrows' => $settings['show_arrows'],
+			'arrow_style' => $settings['arrow_style'],
+			'arrow_size' => $settings['arrow_size'],
+			'arrow_color' => $settings['arrow_color'],
+			'arrow_background' => $settings['arrow_background'],
+			'show_dots' => $settings['show_dots'],
+			'auto_play' => $settings['auto_play'],
+			'interval_ms' => $settings['interval_ms'],
+			'loop' => $settings['loop'],
 			'items'       => $items,
 		);
 	}
@@ -160,6 +187,25 @@ final class MobiShop_Quick_Links_Block extends MobiShop_Block {
             <input type="hidden" name="blocks[<?php echo esc_attr( (string) $index ); ?>][settings][label_weight]" value="<?php echo esc_attr( (string) $settings['label_weight'] ); ?>">
 			<div class="mobishop-builder-field"><label><?php esc_html_e( 'Label Color', 'mobi2app-connector' ); ?></label><input type="color" name="blocks[<?php echo esc_attr( (string) $index ); ?>][settings][label_color]" value="<?php echo esc_attr( (string) $settings['label_color'] ); ?>"></div>
 			<div class="mobishop-builder-field"><label><input type="checkbox" name="blocks[<?php echo esc_attr( (string) $index ); ?>][settings][show_labels]" value="1" <?php checked( true, ! empty( $settings['show_labels'] ) ); ?>> <?php esc_html_e( 'Show Labels', 'mobi2app-connector' ); ?></label></div>
+		</div>
+		<div class="mobishop-quick-carousel-controls" data-quick-carousel-controls>
+			<h4><?php esc_html_e( 'Row navigation', 'mobi2app-connector' ); ?></h4>
+			<p><?php esc_html_e( 'Arrows and automatic scrolling appear when there are more links than visible columns. Navigation sits below the images.', 'mobi2app-connector' ); ?></p>
+			<div class="mobishop-builder-grid">
+				<div class="mobishop-builder-field"><label><input type="checkbox" name="blocks[<?php echo esc_attr( (string) $index ); ?>][settings][show_arrows]" value="1" <?php checked( true, ! empty( $settings['show_arrows'] ) ); ?>> <?php esc_html_e( 'Show arrows', 'mobi2app-connector' ); ?></label></div>
+				<div class="mobishop-builder-field"><label><input type="checkbox" name="blocks[<?php echo esc_attr( (string) $index ); ?>][settings][show_dots]" value="1" <?php checked( true, ! empty( $settings['show_dots'] ) ); ?>> <?php esc_html_e( 'Show page dots', 'mobi2app-connector' ); ?></label></div>
+				<div class="mobishop-builder-field"><label><input type="checkbox" name="blocks[<?php echo esc_attr( (string) $index ); ?>][settings][auto_play]" value="1" <?php checked( true, ! empty( $settings['auto_play'] ) ); ?>> <?php esc_html_e( 'Auto scroll', 'mobi2app-connector' ); ?></label></div>
+				<div class="mobishop-builder-field"><label><input type="checkbox" name="blocks[<?php echo esc_attr( (string) $index ); ?>][settings][loop]" value="1" <?php checked( true, ! empty( $settings['loop'] ) ); ?>> <?php esc_html_e( 'Loop at the end', 'mobi2app-connector' ); ?></label></div>
+				<div class="mobishop-builder-field" data-quick-arrow-field><label><?php esc_html_e( 'Arrow style', 'mobi2app-connector' ); ?></label><select name="blocks[<?php echo esc_attr( (string) $index ); ?>][settings][arrow_style]">
+				<?php foreach ( array( 'circle' => __( 'Circle', 'mobi2app-connector' ), 'rounded' => __( 'Rounded square', 'mobi2app-connector' ), 'plain' => __( 'Plain', 'mobi2app-connector' ) ) as $value => $label ) : ?>
+				<option value="<?php echo esc_attr( $value ); ?>" <?php selected( $value, $settings['arrow_style'] ); ?>><?php echo esc_html( $label ); ?></option>
+				<?php endforeach; ?></select></div>
+				<div class="mobishop-builder-field" data-quick-arrow-field><label><?php esc_html_e( 'Arrow size', 'mobi2app-connector' ); ?></label><input type="number" required min="16" max="32" step="any" name="blocks[<?php echo esc_attr( (string) $index ); ?>][settings][arrow_size]" value="<?php echo esc_attr( (string) $settings['arrow_size'] ); ?>"></div>
+				<div class="mobishop-builder-field" ><label><?php esc_html_e( 'Arrow and dots color', 'mobi2app-connector' ); ?></label><input type="color"  name="blocks[<?php echo esc_attr( (string) $index ); ?>][settings][arrow_color]" value="<?php echo esc_attr( (string) $settings['arrow_color'] ); ?>"></div>
+				<div class="mobishop-builder-field" data-quick-arrow-field><label><?php esc_html_e( 'Arrow background', 'mobi2app-connector' ); ?></label><input type="color"  name="blocks[<?php echo esc_attr( (string) $index ); ?>][settings][arrow_background]" value="<?php echo esc_attr( (string) $settings['arrow_background'] ); ?>"></div>
+				<div class="mobishop-builder-field" data-quick-autoplay-field><label><?php esc_html_e( 'Auto scroll interval (ms)', 'mobi2app-connector' ); ?></label><input type="number" required min="2000" max="15000" step="1" name="blocks[<?php echo esc_attr( (string) $index ); ?>][settings][interval_ms]" value="<?php echo esc_attr( (string) $settings['interval_ms'] ); ?>"></div>
+			</div>
+			<small><?php esc_html_e( 'Auto scroll pauses while browsing or touching the row and respects reduced motion settings.', 'mobi2app-connector' ); ?></small>
 		</div>
 		<div class="mobishop-repeatable-items mobishop-quick-link-items">
 			<?php foreach ( $items as $item_index => $item ) : $this->render_item( $index, $item_index, $item ); endforeach; ?>
