@@ -6,7 +6,11 @@ const {sha, once, editorFunction} = require('./prepare-catalog-grid.cjs');
 
 function prepare(baselinePackage, settingsReference, outputDirectory) {
   const before = JSON.parse(fs.readFileSync(path.join(baselinePackage, 'manifest.json'), 'utf8'));
-  if (before.after_index_sha256 !== '6d2ea4b2e2fea7413772fa24a8e7c648e772448200e0ac9bc777cd9c79b7b8ec') throw new Error('Reconcile the active builder before changing its editor');
+  const reviewedIndexes = new Set([
+    '6d2ea4b2e2fea7413772fa24a8e7c648e772448200e0ac9bc777cd9c79b7b8ec',
+    'c23e2e8a65b9423ceb18a270a02e45ae03983f8987e06697785dbd979b0d04a2',
+  ]);
+  if (!reviewedIndexes.has(before.after_index_sha256)) throw new Error('Reconcile the active builder before changing its editor');
   const files = {}, pins = {};
   const select = pattern => {
     const names = Object.keys(before.outputs).filter(name => pattern.test(name));
@@ -27,8 +31,8 @@ function prepare(baselinePackage, settingsReference, outputDirectory) {
   const current = {
     editor: select(/\/home-catalog-grid-[^/]+\.js$/),
     frame: select(/\/screen-frame-catalog-grid-[^/]+\.js$/),
-    frameHtml: select(/^screen-frame-catalog-grid-[^/]+\.html$/),
-    central: select(/\/original-central-catalog-grid-[^/]+\.js$/),
+    frameHtml: select(/^screen-frame-(?:catalog-grid|integrations)-[^/]+\.html$/),
+    central: select(/\/original-central-(?:catalog-grid|integrations)-[^/]+\.js$/),
   };
   const root = path.resolve(__dirname, '../..');
   const intendedEditor = fs.readFileSync(path.join(root, 'mobishop/admin/assets/home-builder.js'), 'utf8');
