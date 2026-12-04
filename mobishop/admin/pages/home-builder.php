@@ -427,6 +427,9 @@ foreach ( $library_options as $type => $option_name ) {
 			<?php foreach ( $definitions as $type => $definition ) : ?>
 
 				<?php
+				// Existing carousel records keep their editor and reader below;
+				// new product sections use Product Grid's layout choice.
+				if ( 'product_carousel' === ( $definition['type'] ?? $type ) ) { continue; }
 				$type = sanitize_key(
 					(string) (
 						$definition['type']

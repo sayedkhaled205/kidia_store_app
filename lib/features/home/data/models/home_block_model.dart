@@ -571,6 +571,10 @@ abstract final class HomeBlockModel {
     required bool enabled,
     required Map<String, dynamic> data,
   }) {
+    final layout = data.containsKey('layout') ? data['layout'] : 'grid';
+    if (layout is! String || !const {'grid', 'carousel'}.contains(layout)) {
+      throw FormatException('Unsupported product layout: $layout');
+    }
     final String cardStyle = _optionalString(data, 'card_style') ?? 'outlined';
     if (!const <String>{'outlined', 'elevated', 'minimal', 'no_shadow'}.contains(cardStyle)) {
       throw FormatException('Unsupported product card style: $cardStyle');
@@ -578,6 +582,8 @@ abstract final class HomeBlockModel {
     return ProductGridBlock(
       id: id,
       loadAll: data['limit'] == 'all',
+      layout: layout,
+      itemWidth: _boundedDouble(data, 'item_width', fallback: 168, minimum: 110, maximum: 260),
       source: _optionalString(data, 'source') ?? 'latest',
       categoryId: int.tryParse('${data['category_id'] ?? 0}') ?? 0,
       productIds: '${data['product_ids'] ?? ''}'.split(RegExp(r'[\s,]+'))

@@ -33,6 +33,9 @@ class _KidsHomeProductFeedState extends ConsumerState<KidsHomeProductFeed> {
   bool _hasMore = true;
   bool _failed = false;
   String? _locale;
+  final _rowController = ScrollController();
+  ScrollController get _activeController => widget.block.layout == 'carousel'
+      ? _rowController : widget.scrollController;
 
   void _reset() {
     _generation++;
@@ -56,16 +59,19 @@ class _KidsHomeProductFeedState extends ConsumerState<KidsHomeProductFeed> {
   void initState() {
     super.initState();
     _items = widget.block.items;
-    widget.scrollController.addListener(_onScroll);
+    _activeController.addListener(_onScroll);
     WidgetsBinding.instance.addPostFrameCallback((_) => _onScroll());
   }
 
   @override
   void didUpdateWidget(covariant KidsHomeProductFeed oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.scrollController != widget.scrollController) {
-      oldWidget.scrollController.removeListener(_onScroll);
-      widget.scrollController.addListener(_onScroll);
+    if (oldWidget.scrollController != widget.scrollController ||
+        oldWidget.block.layout != widget.block.layout) {
+      (oldWidget.block.layout == 'carousel'
+          ? _rowController : oldWidget.scrollController).removeListener(_onScroll);
+      _activeController.addListener(_onScroll);
+      WidgetsBinding.instance.addPostFrameCallback((_) => _onScroll());
     }
     // Home refreshes every 15 seconds. Preserve appended pages when the seed
     // is unchanged, but reset when its product order or locale changes.
@@ -86,7 +92,8 @@ class _KidsHomeProductFeedState extends ConsumerState<KidsHomeProductFeed> {
   @override
   void dispose() {
     _generation++;
-    widget.scrollController.removeListener(_onScroll);
+    _activeController.removeListener(_onScroll);
+    _rowController.dispose();
     super.dispose();
   }
 
@@ -95,10 +102,10 @@ class _KidsHomeProductFeedState extends ConsumerState<KidsHomeProductFeed> {
         _loading ||
         _failed ||
         !_hasMore ||
-        !widget.scrollController.hasClients) {
+        !_activeController.hasClients) {
       return;
     }
-    if (widget.scrollController.position.extentAfter < 600) _loadMore();
+    if (_activeController.position.extentAfter < 600) _loadMore();
   }
 
   Future<void> _loadMore() async {
@@ -176,11 +183,14 @@ class _KidsHomeProductFeedState extends ConsumerState<KidsHomeProductFeed> {
       subtitle: b.subtitle,
       items: _items,
       columns: b.columns,
+      layout: b.layout,
+      itemWidth: b.itemWidth,
       showViewAll: b.showViewAll,
       viewAllLabel: b.viewAllLabel,
       viewAllAction: b.viewAllAction,
       cardStyle: b.cardStyle,
       cardOutlineColor: b.cardOutlineColor,
+      cardOutlineWidth: b.cardOutlineWidth,
       imageRatio: b.imageRatio,
       cardRadius: b.cardRadius,
       showName: b.showName,
@@ -196,7 +206,19 @@ class _KidsHomeProductFeedState extends ConsumerState<KidsHomeProductFeed> {
     );
     return Column(
       children: [
-        ProductGridBlockWidget(block: block, onAction: widget.onAction),
+        NotificationListener<ScrollMetricsNotification>(
+          onNotification: (notification) {
+            if (b.layout == 'carousel' && notification.depth == 0 &&
+                notification.metrics.axis == Axis.horizontal) {
+              WidgetsBinding.instance.addPostFrameCallback((_) => _onScroll());
+            }
+            return false;
+          },
+          child: ProductGridBlockWidget(
+            block: block, onAction: widget.onAction,
+            horizontalScrollController: _rowController,
+          ),
+        ),
         if (_loading)
           const Padding(
             padding: EdgeInsets.all(16),

@@ -1,7 +1,122 @@
 (function () {
 	"use strict";
 
+	function refreshUnifiedProducts(scope) {
+		var legacy = Array.from(scope.querySelectorAll('.mobishop-builder-block[data-type="product_carousel"]'));
+		if (scope.matches && scope.matches('.mobishop-builder-block[data-type="product_carousel"]')) legacy.unshift(scope);
+		legacy.forEach(function (card) {
+			var content = card.querySelector('.mobishop-builder-settings-content');
+			if (!content) return;
+			var bound = refreshUnifiedProducts.conversions || (refreshUnifiedProducts.conversions = new WeakSet());
+			var button = card.querySelector('[data-convert-product-grid]');
+			if (button && bound.has(button)) return;
+			if (!button) button = card.ownerDocument.createElement('button');
+			button.type = 'button'; button.className = 'button mobishop-convert-products';
+			button.dataset.convertProductGrid = 'true'; button.textContent = 'Convert to Product Grid';
+			if (!button.parentElement) content.prepend(button);
+			bound.add(button);
+			button.addEventListener('click', function () {
+				var type = card.querySelector('.mobishop-block-type');
+				var source = card.querySelector('[name$="[settings][source]"]');
+				var template = card.ownerDocument.getElementById('tmpl-mobishop-block-product_grid');
+				if (!type || !source || !template) return;
+				var holder = card.ownerDocument.createElement('div'); holder.innerHTML = template.innerHTML;
+				var prefix = source.name.replace(/\[source\]$/, '');
+				['layout', 'columns'].forEach(function (key) {
+					if (card.querySelector('[name$="[settings][' + key + ']"]')) return;
+					var control = holder.querySelector('[name$="[settings][' + key + ']"]');
+					var field = control.closest('.mobishop-builder-field').cloneNode(true);
+					var inserted = field.querySelector('input,select'); inserted.name = prefix + '[' + key + ']';
+					inserted.value = key === 'layout' ? 'grid' : '2'; content.appendChild(field);
+				});
+				// Use a new library reference; never overwrite an existing grid with a matching ID.
+				var libraryId = 'grid_' + (globalThis.crypto && globalThis.crypto.randomUUID ? globalThis.crypto.randomUUID().replace(/-/g, '') : Date.now().toString(36) + Math.random().toString(36).slice(2));
+				var library = card.querySelector('.mobishop-block-library-id');
+				var sourceLibrary = card.querySelector('.mobishop-block-source-library-id');
+				var intent = card.querySelector('.mobishop-block-create-intent');
+				if (library) library.value = libraryId;
+				if (sourceLibrary) sourceLibrary.value = '';
+				if (intent) intent.value = '1';
+				card.dataset.libraryId = libraryId; card.dataset.type = 'product_grid'; card.dataset.label = 'Product Grid';
+				type.value = 'product_grid';
+				if (source.value === 'sale') {
+					var sale = source.querySelector('option[value="sale"]'); if (sale) sale.value = 'on_sale';
+					source.value = 'on_sale';
+				}
+				var edit = card.querySelector('.mobishop-edit-library-item');
+				if (edit) { edit.dataset.libraryId = libraryId; edit.dataset.type = 'product_grid'; }
+				button.remove(); refreshUnifiedProducts(card);
+				type.dispatchEvent(new Event('change', { bubbles: true }));
+			});
+		});
+		var cards = Array.from(scope.querySelectorAll('.mobishop-builder-block[data-type="product_grid"]'));
+		if (scope.matches && scope.matches('.mobishop-builder-block[data-type="product_grid"]')) cards.unshift(scope);
+		else if (scope.closest) { var parentCard = scope.closest('.mobishop-builder-block[data-type="product_grid"]'); if (parentCard) cards.unshift(parentCard); }
+		var mounted = refreshUnifiedProducts.mounted || (refreshUnifiedProducts.mounted = new WeakSet());
+		cards.forEach(function (card) {
+			function input(key) { return card.querySelector('[name$="[settings][' + key + ']"]'); }
+			var layout = input('layout'), content = card.querySelector('.mobishop-builder-settings-content');
+			if (!layout || !content) return;
+			if (!mounted.has(card)) {
+				mounted.add(card);
+				var limit = input('limit');
+				if (limit && limit.tagName !== 'SELECT') {
+					var count = card.ownerDocument.createElement('select'); count.name = limit.name; count.setAttribute('aria-label', 'Products count');
+					['all'].concat(Array.from({length:50},function (_,i) { return String(i+1); })).forEach(function (value) { count.add(new Option(value === 'all' ? 'All products' : value, value)); });
+					if (!Array.from(count.options).some(function (o) { return o.value === limit.value; })) count.add(new Option(limit.value,limit.value));
+					count.value = limit.value; limit.replaceWith(count);
+				}
+				var source = input('source'), latest = source && source.querySelector('option[value="latest"]');
+				if (latest) latest.textContent = 'New arrivals / Latest products';
+				['item_width','image_ratio'].forEach(function (key) { var number = input(key); if (number) number.step = 'any'; });
+				var panel = card.querySelector('.mobishop-unified-products'), grid;
+				if (!panel) {
+					panel = card.ownerDocument.createElement('section'); panel.className = 'mobishop-unified-products';
+					var title = card.ownerDocument.createElement('h4'); title.textContent = 'Products & layout';
+					grid = card.ownerDocument.createElement('div'); grid.className = 'mobishop-unified-products__fields';
+					panel.append(title, grid); content.prepend(panel);
+				} else grid = panel.querySelector('.mobishop-unified-products__fields');
+				['source','layout','limit','category_id','product_ids','columns','item_width'].forEach(function (key) {
+					var control = input(key), field = control && control.closest('.mobishop-builder-field');
+					if (field && field.parentElement !== grid) { field.classList.remove('mobishop-builder-field--full'); grid.appendChild(field); }
+				});
+				card.addEventListener('change', function () { refreshUnifiedProducts(card); });
+			}
+			var countControl = input('limit');
+			if (countControl) {
+				countControl.required = true;
+				countControl.setCustomValidity(/^(all|[1-9]|[1-4][0-9]|50)$/.test(countControl.value) ? '' : 'Choose All products or a count from 1 to 50.');
+			}
+			[['columns',layout.value !== 'carousel'],['item_width',layout.value === 'carousel']].forEach(function (pair) {
+				var control = input(pair[0]), field = control && control.closest('.mobishop-builder-field');
+				if (!field) return;
+				control.required = true;
+				var visible = pair[1] || !control.validity.valid;
+				field.hidden = !visible;
+				if (visible) field.style.removeProperty('display'); else field.style.setProperty('display','none','important');
+			});
+			// Grouping adds many nodes in one pass. Clean up empty headings once per card.
+			var queued = refreshUnifiedProducts.queued || (refreshUnifiedProducts.queued = new WeakSet());
+			if (!queued.has(card)) {
+				queued.add(card);
+				setTimeout(function () {
+					queued.delete(card);
+					content.querySelectorAll(':scope > .mobishop-settings-section-title').forEach(function (heading) {
+						var next = heading.nextElementSibling, visible = false;
+						while (next && !next.matches('.mobishop-settings-section-title,.mobishop-product-icon-panel,.mobishop-section-layout-panel')) {
+							if (next.matches('.mobishop-unified-products')) { next = next.nextElementSibling; continue; }
+							if (!next.hidden && getComputedStyle(next).display !== 'none' && next.querySelector('input:not([type="hidden"]),select,textarea')) visible = true;
+							next = next.nextElementSibling;
+						}
+						heading.hidden = !visible;
+					});
+				}, 0);
+			}
+		});
+	}
+
 	function refreshQuickLinkNavigation(scope) {
+		refreshUnifiedProducts(scope);
 		var mounted = refreshQuickLinkNavigation.mounted || (refreshQuickLinkNavigation.mounted = new WeakSet());
 		var cards = Array.from(scope.querySelectorAll('.mobishop-builder-block[data-type="quick_links"]'));
 		if (scope.matches && scope.matches('.mobishop-builder-block[data-type="quick_links"]')) cards.unshift(scope);
@@ -527,6 +642,9 @@
 	}
 
 	function renderBlock(block) {
+		if (block.type === 'product_grid' && block.settings && block.settings.layout === 'carousel') {
+			return renderBlock(Object.assign({}, block, {type:'product_carousel'}));
+		}
 		var settings = block.settings || {};
 		var runtimeData = runtimePreviewData(block);
 		var name = escapeHtml(block.name || replaceEvery(block.type, "_", " "));

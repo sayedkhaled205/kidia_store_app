@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const assert = require('node:assert/strict');
-const [editorPath,framePath,centralPath,output=path.join(__dirname,'home-heading-localization.fixture.json')] = process.argv.slice(2);
+const [editorPath,framePath,centralPath,output=path.join(__dirname,'home-heading-localization.fixture.json'),homePath] = process.argv.slice(2);
 assert.ok(editorPath && framePath && centralPath,'Provide the three reviewed public JavaScript assets.');
 const read = file => fs.readFileSync(file,'utf8').replace(/\r\n/g,'\n');
 const editor=read(editorPath),frame=read(framePath),central=read(centralPath);
@@ -38,11 +38,19 @@ const fixture={
   actionValueRequired: frame.slice(0,frame.indexOf('})(window);')+'})(window);'.length),
   saveReceiptApply,
   provenance:{description:'Relevant functions extracted without editing their bodies from reviewed public builder assets. Regenerate with the command documented in generate-home-heading-fixture.cjs.',editor:provenance(editorPath),frame:provenance(framePath),central:provenance(centralPath)},
-  editorFunctions:capture(editor,['refreshQuickLinkNavigation','toArray','getBlocks','settingPath','assignSetting','serializeBlocks','updateIndexes','reindexHeroItems','reindexRepeatableItems']),
+  editorFunctions:capture(editor,['refreshUnifiedProducts','refreshQuickLinkNavigation','toArray','getBlocks','settingPath','assignSetting','serializeBlocks','updateIndexes','reindexHeroItems','reindexRepeatableItems']),
   frameFunctions:capture(frame,['serialize','scalarBooleanCheckboxes','setHydratedFieldValue','homePreviewLayout','valuesByName','hydrate','sendFlutterPreview']),
   centralFunctions:capture(central,['sendMobilePreview','handleMobileMessage']),
   applicationSave:appSource,
   homePreviewContract:helper(frame,'host.KidiaHomePreviewContract = api'),
 };
+if(homePath){
+ const home=read(homePath);fixture.provenance.home=provenance(homePath);
+ fixture.productTemplates=Object.fromEntries(['product_grid','product_carousel'].map(type=>{
+  const marker='<script type="text/html" id="tmpl-mobishop-block-'+type+'">',start=home.indexOf(marker);
+  assert.ok(start>=0,'Missing real product template '+type);
+  return [type,home.slice(start+marker.length,home.indexOf('</script>',start))];
+ }));
+}
 fs.writeFileSync(output,JSON.stringify(fixture,null,2)+'\n');
 console.log('Public Home-heading fixture generated:',fs.statSync(output).size,'bytes');

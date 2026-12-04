@@ -41,6 +41,8 @@ final class MobiShop_Product_Grid_Block extends MobiShop_Block {
 			'source'         => 'latest',
 			'limit'          => 8,
 			'columns'        => 2,
+			'layout'         => 'grid',
+			'item_width'     => 168,
 			'category_id'    => 0,
 			'product_ids'    => '',
 			'show_view_all'  => true,
@@ -102,6 +104,8 @@ final class MobiShop_Product_Grid_Block extends MobiShop_Block {
 
 		$source = sanitize_key( (string) ( $settings['source'] ?? 'latest' ) );
 
+		if ( 'sale' === $source ) { $source = 'on_sale'; }
+
 		if ( ! in_array( $source, $allowed_sources, true ) ) {
 			$source = 'latest';
 		}
@@ -148,6 +152,8 @@ final class MobiShop_Product_Grid_Block extends MobiShop_Block {
 			'source'         => $source,
 			'limit'          => 'all' === ( $settings['limit'] ?? '' ) ? 'all' : max( 1, min( 50, absint( $settings['limit'] ?? 8 ) ) ),
 			'columns'        => max( 1, min( 4, absint( $settings['columns'] ?? 2 ) ) ),
+			'layout'         => in_array( $settings['layout'] ?? 'grid', array( 'grid', 'carousel' ), true ) ? ( $settings['layout'] ?? 'grid' ) : 'grid',
+			'item_width'     => max( 110, min( 260, (float) ( $settings['item_width'] ?? 168 ) ) ),
 			'category_id'    => absint( $settings['category_id'] ?? 0 ),
 			'product_ids'    => implode( ',', $product_ids ),
 			'show_view_all'  => ! empty( $settings['show_view_all'] ),
@@ -265,6 +271,8 @@ final class MobiShop_Product_Grid_Block extends MobiShop_Block {
 			'category_id'     => $settings['category_id'],
 			'product_ids'     => $settings['product_ids'],
 			'columns'         => $settings['columns'],
+			'layout'          => $settings['layout'],
+			'item_width'      => $settings['item_width'],
 			'show_view_all'   => $settings['show_view_all'],
 			'view_all_label'  => $settings['view_all_label'],
 			'view_all_action' => $this->get_view_all_action( $settings ),
@@ -316,7 +324,7 @@ final class MobiShop_Product_Grid_Block extends MobiShop_Block {
 		);
 
 		$sources = array(
-			'latest'       => __( 'Latest Products', 'mobishop' ),
+			'latest'       => __( 'New arrivals / Latest products', 'mobishop' ),
 			'featured'     => __( 'Featured Products', 'mobishop' ),
 			'on_sale'      => __( 'On Sale', 'mobishop' ),
 			'best_selling' => __( 'Best Selling', 'mobishop' ),
@@ -338,12 +346,14 @@ final class MobiShop_Product_Grid_Block extends MobiShop_Block {
 		);
 		?>
 		<div class="mobishop-builder-grid">
+            <div class="mobishop-builder-field"><label><?php esc_html_e( 'Layout', 'mobishop' ); ?></label><select class="mobishop-product-layout" name="blocks[<?php echo esc_attr( (string) $index ); ?>][settings][layout]"><option value="grid" <?php selected( 'grid', $settings['layout'] ); ?>><?php esc_html_e( 'Grid', 'mobishop' ); ?></option><option value="carousel" <?php selected( 'carousel', $settings['layout'] ); ?>><?php esc_html_e( 'Horizontal row', 'mobishop' ); ?></option></select></div>
+            <div class="mobishop-builder-field" data-product-horizontal><label><?php esc_html_e( 'Card width', 'mobishop' ); ?></label><input type="number" min="110" max="260" step="any" name="blocks[<?php echo esc_attr( (string) $index ); ?>][settings][item_width]" value="<?php echo esc_attr( (string) $settings['item_width'] ); ?>"></div>
 			<div class="mobishop-builder-field mobishop-builder-field--full">
 				<label><?php esc_html_e( 'Section Title', 'mobishop' ); ?></label>
 				<input type="text" name="blocks[<?php echo esc_attr( (string) $index ); ?>][settings][title]" value="<?php echo esc_attr( $settings['title'] ); ?>">
 			</div>
 			<div class="mobishop-builder-field"><label><?php esc_html_e( 'Card Style', 'mobishop' ); ?></label><select name="blocks[<?php echo esc_attr( (string) $index ); ?>][settings][card_style]"><option value="outlined" <?php selected( 'outlined', $settings['card_style'] ); ?>><?php esc_html_e( 'Outlined', 'mobishop' ); ?></option><option value="elevated" <?php selected( 'elevated', $settings['card_style'] ); ?>><?php esc_html_e( 'Elevated', 'mobishop' ); ?></option><option value="minimal" <?php selected( 'minimal', $settings['card_style'] ); ?>><?php esc_html_e( 'Minimal', 'mobishop' ); ?></option><option value="no_shadow" <?php selected( 'no_shadow', $settings['card_style'] ); ?>><?php esc_html_e( 'No shadow', 'mobishop' ); ?></option></select></div>
-			<div class="mobishop-builder-field"><label><?php esc_html_e( 'Image Ratio', 'mobishop' ); ?></label><input type="number" min="0.6" max="1.8" step="0.1" name="blocks[<?php echo esc_attr( (string) $index ); ?>][settings][image_ratio]" value="<?php echo esc_attr( (string) $settings['image_ratio'] ); ?>"></div>
+			<div class="mobishop-builder-field"><label><?php esc_html_e( 'Image Ratio', 'mobishop' ); ?></label><input type="number" min="0.6" max="1.8" step="any" name="blocks[<?php echo esc_attr( (string) $index ); ?>][settings][image_ratio]" value="<?php echo esc_attr( (string) $settings['image_ratio'] ); ?>"></div>
 			<div class="mobishop-builder-field"><label><input type="checkbox" name="blocks[<?php echo esc_attr( (string) $index ); ?>][settings][enable_image_swipe]" value="1" <?php checked( true, $settings['enable_image_swipe'] ); ?>> <?php esc_html_e( 'Swipe product images on the card', 'mobishop' ); ?></label></div>
 			<div class="mobishop-builder-field"><label><?php esc_html_e( 'Card Radius', 'mobishop' ); ?></label><input type="number" min="0" max="40" name="blocks[<?php echo esc_attr( (string) $index ); ?>][settings][card_radius]" value="<?php echo esc_attr( (string) $settings['card_radius'] ); ?>"></div>
 			<?php foreach ( array( 'show_name' => __( 'Show Name', 'mobishop' ), 'show_price' => __( 'Show Price', 'mobishop' ), 'show_regular_price' => __( 'Show Regular Price', 'mobishop' ), 'show_badge' => __( 'Show Badge', 'mobishop' ), 'show_rating' => __( 'Show Rating', 'mobishop' ), 'quick_add_enabled' => __( 'Quick add to cart', 'mobishop' ) ) as $key => $label ) : ?>

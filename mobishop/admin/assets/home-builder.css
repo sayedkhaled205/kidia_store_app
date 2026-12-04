@@ -1910,3 +1910,15 @@ body.mobishop-modal-open {
 	padding: 6px 10px;
 	text-align: center;
 }
+
+/* Unified product controls: keep collection and geometry together. */
+.mobishop-unified-products { grid-column:1/-1!important; width:100%; min-width:0; padding:16px; border:1px solid #d6e5e1; border-radius:14px; background:#f7faf9; box-sizing:border-box; }
+.mobishop-unified-products h4 { margin:0 0 14px; color:#236b5c; font-size:15px; }
+.mobishop-unified-products__fields { display:grid!important; grid-template-columns:repeat(auto-fit,minmax(210px,1fr)); gap:14px 18px; align-items:start; }
+.mobishop-unified-products__fields > .mobishop-builder-field { margin:0!important; min-width:0; grid-column:auto!important; }
+.mobishop-unified-products__fields input,.mobishop-unified-products__fields select { width:100%; box-sizing:border-box; }
+.mobishop-builder-block[data-type="product_grid"] [data-kidia-home-card-sharing] { grid-column:1/-1!important; width:100%; box-sizing:border-box; padding:12px 16px; border-radius:12px; background:#edf5f2; }
+.mobishop-builder-block[data-type="product_grid"] .mobishop-settings-section-title[hidden] { display:none!important; }
+.mobishop-builder-block[data-type="product_grid"].kidia-shared-card-active .mobishop-product-icon-panel:not(:has(.kidia-shared-card-invalid)) { display:none!important; }
+.mobishop-convert-products { grid-column:1/-1!important; justify-self:start; }
+/* End unified product controls. */

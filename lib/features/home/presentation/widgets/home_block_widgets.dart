@@ -1774,10 +1774,12 @@ class ProductCarouselBlockWidget extends ConsumerWidget {
   const ProductCarouselBlockWidget({
     required this.block,
     required this.onAction,
+    this.scrollController,
     super.key,
   });
 
   final ProductCarouselBlock block;
+  final ScrollController? scrollController;
   final ValueChanged<HomeAction> onAction;
 
   @override
@@ -1806,6 +1808,7 @@ class ProductCarouselBlockWidget extends ConsumerWidget {
         viewAllAction: block.viewAllAction,
         viewAllLabel: block.viewAllLabel,
         itemWidth: block.itemWidth,
+        scrollController: scrollController,
       );
     }
     return Padding(
@@ -1851,6 +1854,7 @@ class ProductCarouselBlockWidget extends ConsumerWidget {
                   contentBottomPadding: block.contentBottomPadding,
                 ),
             child: ListView.separated(
+              controller: scrollController,
               padding: const EdgeInsets.symmetric(horizontal: 16),
               scrollDirection: Axis.horizontal,
               itemCount: block.items.length,
@@ -1894,14 +1898,41 @@ class ProductGridBlockWidget extends ConsumerWidget {
   const ProductGridBlockWidget({
     required this.block,
     required this.onAction,
+    this.horizontalScrollController,
     super.key,
   });
 
   final ProductGridBlock block;
+  final ScrollController? horizontalScrollController;
   final ValueChanged<HomeAction> onAction;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    if (block.layout == 'carousel') {
+      // Reuse the existing row renderer so shared Catalog styling and card
+      // interactions remain identical for legacy and unified product sections.
+      return ProductCarouselBlockWidget(
+        scrollController: horizontalScrollController,
+        onAction: onAction,
+        block: ProductCarouselBlock(
+          id: block.id, enabled: block.enabled, presentation: block.presentation,
+          title: block.title, subtitle: block.subtitle, items: block.items,
+          showViewAll: block.showViewAll, viewAllLabel: block.viewAllLabel,
+          viewAllAction: block.viewAllAction, cardStyle: block.cardStyle,
+          itemWidth: block.itemWidth, imageRatio: block.imageRatio,
+          cardRadius: block.cardRadius, showName: block.showName,
+          showPrice: block.showPrice, showRegularPrice: block.showRegularPrice,
+          showBadge: block.showBadge, showRating: block.showRating,
+          quickAddEnabled: block.quickAddEnabled,
+          contentBottomPadding: block.contentBottomPadding,
+          imageSwipeEnabled: block.imageSwipeEnabled,
+          quickAddAppearance: block.quickAddAppearance,
+          wishlistAppearance: block.wishlistAppearance,
+          cardOutlineColor: block.cardOutlineColor,
+          cardOutlineWidth: block.cardOutlineWidth,
+        ),
+      );
+    }
     final shared = ref.watch(sharedProductCardProvider);
     if (shared != null) {
       return SharedHomeProductCollection(

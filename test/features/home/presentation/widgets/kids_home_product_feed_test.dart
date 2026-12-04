@@ -27,14 +27,16 @@ class _Repository implements CatalogRepository {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-ProductGridBlock block(Object limit, {String name = 'Seed', String price = '25'}) =>
+ProductGridBlock block(Object limit, {String name = 'Seed', String price = '25', String layout = 'grid', String source = 'latest'}) =>
     HomeBlockModel.fromJson({
           'id': 'any-customer-final-section',
           'type': 'product_grid',
           'enabled': true,
           'data': {
             'limit': limit,
-            'source': 'latest',
+            'source': source,
+            'layout': layout,
+            'item_width': 164.5,
             'columns': 2,
             'quick_add_enabled': false,
             'show_wishlist': false,
@@ -109,6 +111,58 @@ Future<void> _pumpFeed(
 }
 
 void main() {
+  testWidgets('horizontal All paginates its row, ignores outer scroll, and retains geometry', (tester) async {
+    final repository = _Repository()..fetch = (query) async => page(query,
+      query.page == 1 ? List.generate(20, (i) => i + 1) : [20, 21], more: query.page == 1);
+    final scroll = ScrollController();
+    await _pumpFeed(tester, repository, scroll, seed: block('all', layout:'carousel'));
+    await tester.pumpAndSettle();
+    expect(repository.queries.map((q)=>q.page), [1]);
+    final row = tester.widget<ListView>(find.byType(ListView));
+    expect(row.scrollDirection, Axis.horizontal);
+    expect(tester.widget<ProductCarouselBlockWidget>(find.byType(ProductCarouselBlockWidget)).block.itemWidth,164.5);
+    scroll.jumpTo(scroll.position.maxScrollExtent);
+    await tester.pumpAndSettle();
+    expect(repository.queries.length,1);
+    row.controller!.jumpTo(row.controller!.position.maxScrollExtent);
+    await tester.pumpAndSettle();
+    expect(repository.queries.map((q)=>q.page),[1,2]);
+    final loaded=tester.widget<ProductGridBlockWidget>(find.byType(ProductGridBlockWidget)).block;
+    expect(loaded.items.map((p)=>p.id).toSet().length,21);
+    expect(loaded.layout,'carousel');
+    await tester.pumpWidget(const SizedBox());scroll.dispose();
+  });
+
+  testWidgets('changing layout during a request retains data and moves paging listener', (tester) async {
+    final response=Completer<CatalogPage<CatalogProduct>>();
+    final repository=_Repository()..fetch=(q)=>response.future;
+    final scroll=ScrollController();
+    await _pumpFeed(tester,repository,scroll,seed:block('all',layout:'carousel'));
+    await tester.pump();
+    expect(repository.queries.length,1);
+    await _pumpFeed(tester,repository,scroll,seed:block('all'));
+    response.complete(page(repository.queries.first,[1,2]));
+    await tester.pumpAndSettle();
+    expect(find.byType(ProductCarouselBlockWidget),findsNothing);
+    expect(find.byType(GridView),findsOneWidget);
+    expect(repository.queries.length,1);
+    await tester.pumpWidget(const SizedBox());scroll.dispose();
+  });
+
+  testWidgets('source change ignores a stale horizontal response', (tester) async {
+    final first=Completer<CatalogPage<CatalogProduct>>();
+    final repository=_Repository()..fetch=(q)=> q.onSale==true ? Future.value(page(q,[55])) : first.future;
+    final scroll=ScrollController();
+    await _pumpFeed(tester,repository,scroll,seed:block('all',layout:'carousel'));
+    await tester.pump();
+    await _pumpFeed(tester,repository,scroll,seed:block('all',layout:'carousel',source:'on_sale'));
+    await tester.pumpAndSettle();
+    first.complete(page(repository.queries.first,[99]));
+    await tester.pumpAndSettle();
+    expect(tester.widget<ProductGridBlockWidget>(find.byType(ProductGridBlockWidget)).block.items.single.id,55);
+    await tester.pumpWidget(const SizedBox());scroll.dispose();
+  });
+
   testWidgets('refresh updates existing product details and preserves appended pages', (tester) async {
     final repository = _Repository()
       ..fetch = (query) async => page(query, query.page == 1 ? [1, 2] : [3], more: query.page == 1);
@@ -144,7 +198,7 @@ void main() {
               'id': 'any-customer-final-section',
               'type': 'product_grid',
               'enabled': true,
-              'data': {'limit': 'all', 'items': <dynamic>[]},
+              'data': {'limit': 'all', 'layout':'carousel', 'item_width':164.5, 'items': <dynamic>[]},
               'catalog_query': {
                 'kind': 'products',
                 'mode': mode,
@@ -160,6 +214,8 @@ void main() {
       );
       final grid = layout.blocks.single as ProductGridBlock;
       expect(grid.loadAll, isTrue);
+      expect(grid.layout,'carousel');
+      expect(grid.itemWidth,164.5);
       expect(grid.source, mode);
       expect(grid.categoryId, mode == 'category' ? 37 : 0);
       expect(

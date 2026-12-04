@@ -18,7 +18,7 @@ final class MobiShop_Product_Grid_Block extends MobiShop_Block {
 	}
 
 	public function get_label(): string {
-		return __( 'Product Grid', 'mobi2app-connector' );
+		return __( 'Product Grid', 'mobishop' );
 	}
 
 	public function get_icon(): string {
@@ -26,7 +26,7 @@ final class MobiShop_Product_Grid_Block extends MobiShop_Block {
 	}
 
 	public function get_description(): string {
-		return __( 'WooCommerce products in a responsive mobile grid.', 'mobi2app-connector' );
+		return __( 'WooCommerce products in a responsive mobile grid.', 'mobishop' );
 	}
 
 	/**
@@ -41,6 +41,8 @@ final class MobiShop_Product_Grid_Block extends MobiShop_Block {
 			'source'         => 'latest',
 			'limit'          => 8,
 			'columns'        => 2,
+			'layout'         => 'grid',
+			'item_width'     => 168,
 			'category_id'    => 0,
 			'product_ids'    => '',
 			'show_view_all'  => true,
@@ -102,6 +104,8 @@ final class MobiShop_Product_Grid_Block extends MobiShop_Block {
 
 		$source = sanitize_key( (string) ( $settings['source'] ?? 'latest' ) );
 
+		if ( 'sale' === $source ) { $source = 'on_sale'; }
+
 		if ( ! in_array( $source, $allowed_sources, true ) ) {
 			$source = 'latest';
 		}
@@ -148,6 +152,8 @@ final class MobiShop_Product_Grid_Block extends MobiShop_Block {
 			'source'         => $source,
 			'limit'          => 'all' === ( $settings['limit'] ?? '' ) ? 'all' : max( 1, min( 50, absint( $settings['limit'] ?? 8 ) ) ),
 			'columns'        => max( 1, min( 4, absint( $settings['columns'] ?? 2 ) ) ),
+			'layout'         => in_array( $settings['layout'] ?? 'grid', array( 'grid', 'carousel' ), true ) ? ( $settings['layout'] ?? 'grid' ) : 'grid',
+			'item_width'     => max( 110, min( 260, (float) ( $settings['item_width'] ?? 168 ) ) ),
 			'category_id'    => absint( $settings['category_id'] ?? 0 ),
 			'product_ids'    => implode( ',', $product_ids ),
 			'show_view_all'  => ! empty( $settings['show_view_all'] ),
@@ -247,7 +253,7 @@ final class MobiShop_Product_Grid_Block extends MobiShop_Block {
 				'currency_symbol' => sanitize_text_field( (string) $currency_symbol ),
 				'in_stock'        => $product->is_in_stock(),
 				'badge'           => $product->is_on_sale()
-					? __( 'Sale', 'mobi2app-connector' )
+					? __( 'Sale', 'mobishop' )
 					: null,
 				'rating'           => $rating,
 				'review_count'     => $review_count,
@@ -265,6 +271,8 @@ final class MobiShop_Product_Grid_Block extends MobiShop_Block {
 			'category_id'     => $settings['category_id'],
 			'product_ids'     => $settings['product_ids'],
 			'columns'         => $settings['columns'],
+			'layout'          => $settings['layout'],
+			'item_width'      => $settings['item_width'],
 			'show_view_all'   => $settings['show_view_all'],
 			'view_all_label'  => $settings['view_all_label'],
 			'view_all_action' => $this->get_view_all_action( $settings ),
@@ -316,64 +324,66 @@ final class MobiShop_Product_Grid_Block extends MobiShop_Block {
 		);
 
 		$sources = array(
-			'latest'       => __( 'Latest Products', 'mobi2app-connector' ),
-			'featured'     => __( 'Featured Products', 'mobi2app-connector' ),
-			'on_sale'      => __( 'On Sale', 'mobi2app-connector' ),
-			'best_selling' => __( 'Best Selling', 'mobi2app-connector' ),
-			'top_rated'    => __( 'Top Rated', 'mobi2app-connector' ),
-			'random'       => __( 'Random', 'mobi2app-connector' ),
-			'category'     => __( 'Specific Category', 'mobi2app-connector' ),
-			'manual'       => __( 'Manual Selection', 'mobi2app-connector' ),
+			'latest'       => __( 'New arrivals / Latest products', 'mobishop' ),
+			'featured'     => __( 'Featured Products', 'mobishop' ),
+			'on_sale'      => __( 'On Sale', 'mobishop' ),
+			'best_selling' => __( 'Best Selling', 'mobishop' ),
+			'top_rated'    => __( 'Top Rated', 'mobishop' ),
+			'random'       => __( 'Random', 'mobishop' ),
+			'category'     => __( 'Specific Category', 'mobishop' ),
+			'manual'       => __( 'Manual Selection', 'mobishop' ),
 		);
 
 		$action_types = array(
-			''           => __( 'Automatic', 'mobi2app-connector' ),
-			'collection' => __( 'Collection', 'mobi2app-connector' ),
-			'category'   => __( 'Category', 'mobi2app-connector' ),
-			'product'    => __( 'Product', 'mobi2app-connector' ),
-			'brand'      => __( 'Brand', 'mobi2app-connector' ),
-			'brands'     => __( 'All Brands', 'mobi2app-connector' ),
-			'search'     => __( 'Search', 'mobi2app-connector' ),
-			'external'   => __( 'External URL', 'mobi2app-connector' ),
+			''           => __( 'Automatic', 'mobishop' ),
+			'collection' => __( 'Collection', 'mobishop' ),
+			'category'   => __( 'Category', 'mobishop' ),
+			'product'    => __( 'Product', 'mobishop' ),
+			'brand'      => __( 'Brand', 'mobishop' ),
+			'brands'     => __( 'All Brands', 'mobishop' ),
+			'search'     => __( 'Search', 'mobishop' ),
+			'external'   => __( 'External URL', 'mobishop' ),
 		);
 		?>
 		<div class="mobishop-builder-grid">
+            <div class="mobishop-builder-field"><label><?php esc_html_e( 'Layout', 'mobishop' ); ?></label><select class="mobishop-product-layout" name="blocks[<?php echo esc_attr( (string) $index ); ?>][settings][layout]"><option value="grid" <?php selected( 'grid', $settings['layout'] ); ?>><?php esc_html_e( 'Grid', 'mobishop' ); ?></option><option value="carousel" <?php selected( 'carousel', $settings['layout'] ); ?>><?php esc_html_e( 'Horizontal row', 'mobishop' ); ?></option></select></div>
+            <div class="mobishop-builder-field" data-product-horizontal><label><?php esc_html_e( 'Card width', 'mobishop' ); ?></label><input type="number" min="110" max="260" step="any" name="blocks[<?php echo esc_attr( (string) $index ); ?>][settings][item_width]" value="<?php echo esc_attr( (string) $settings['item_width'] ); ?>"></div>
 			<div class="mobishop-builder-field mobishop-builder-field--full">
-				<label><?php esc_html_e( 'Section Title', 'mobi2app-connector' ); ?></label>
+				<label><?php esc_html_e( 'Section Title', 'mobishop' ); ?></label>
 				<input type="text" name="blocks[<?php echo esc_attr( (string) $index ); ?>][settings][title]" value="<?php echo esc_attr( $settings['title'] ); ?>">
 			</div>
-			<div class="mobishop-builder-field"><label><?php esc_html_e( 'Card Style', 'mobi2app-connector' ); ?></label><select name="blocks[<?php echo esc_attr( (string) $index ); ?>][settings][card_style]"><option value="outlined" <?php selected( 'outlined', $settings['card_style'] ); ?>><?php esc_html_e( 'Outlined', 'mobi2app-connector' ); ?></option><option value="elevated" <?php selected( 'elevated', $settings['card_style'] ); ?>><?php esc_html_e( 'Elevated', 'mobi2app-connector' ); ?></option><option value="minimal" <?php selected( 'minimal', $settings['card_style'] ); ?>><?php esc_html_e( 'Minimal', 'mobi2app-connector' ); ?></option><option value="no_shadow" <?php selected( 'no_shadow', $settings['card_style'] ); ?>><?php esc_html_e( 'No shadow', 'mobi2app-connector' ); ?></option></select></div>
-			<div class="mobishop-builder-field"><label><?php esc_html_e( 'Image Ratio', 'mobi2app-connector' ); ?></label><input type="number" min="0.6" max="1.8" step="0.1" name="blocks[<?php echo esc_attr( (string) $index ); ?>][settings][image_ratio]" value="<?php echo esc_attr( (string) $settings['image_ratio'] ); ?>"></div>
-			<div class="mobishop-builder-field"><label><input type="checkbox" name="blocks[<?php echo esc_attr( (string) $index ); ?>][settings][enable_image_swipe]" value="1" <?php checked( true, $settings['enable_image_swipe'] ); ?>> <?php esc_html_e( 'Swipe product images on the card', 'mobi2app-connector' ); ?></label></div>
-			<div class="mobishop-builder-field"><label><?php esc_html_e( 'Card Radius', 'mobi2app-connector' ); ?></label><input type="number" min="0" max="40" name="blocks[<?php echo esc_attr( (string) $index ); ?>][settings][card_radius]" value="<?php echo esc_attr( (string) $settings['card_radius'] ); ?>"></div>
-			<?php foreach ( array( 'show_name' => __( 'Show Name', 'mobi2app-connector' ), 'show_price' => __( 'Show Price', 'mobi2app-connector' ), 'show_regular_price' => __( 'Show Regular Price', 'mobi2app-connector' ), 'show_badge' => __( 'Show Badge', 'mobi2app-connector' ), 'show_rating' => __( 'Show Rating', 'mobi2app-connector' ), 'quick_add_enabled' => __( 'Quick add to cart', 'mobi2app-connector' ) ) as $key => $label ) : ?>
+			<div class="mobishop-builder-field"><label><?php esc_html_e( 'Card Style', 'mobishop' ); ?></label><select name="blocks[<?php echo esc_attr( (string) $index ); ?>][settings][card_style]"><option value="outlined" <?php selected( 'outlined', $settings['card_style'] ); ?>><?php esc_html_e( 'Outlined', 'mobishop' ); ?></option><option value="elevated" <?php selected( 'elevated', $settings['card_style'] ); ?>><?php esc_html_e( 'Elevated', 'mobishop' ); ?></option><option value="minimal" <?php selected( 'minimal', $settings['card_style'] ); ?>><?php esc_html_e( 'Minimal', 'mobishop' ); ?></option><option value="no_shadow" <?php selected( 'no_shadow', $settings['card_style'] ); ?>><?php esc_html_e( 'No shadow', 'mobishop' ); ?></option></select></div>
+			<div class="mobishop-builder-field"><label><?php esc_html_e( 'Image Ratio', 'mobishop' ); ?></label><input type="number" min="0.6" max="1.8" step="any" name="blocks[<?php echo esc_attr( (string) $index ); ?>][settings][image_ratio]" value="<?php echo esc_attr( (string) $settings['image_ratio'] ); ?>"></div>
+			<div class="mobishop-builder-field"><label><input type="checkbox" name="blocks[<?php echo esc_attr( (string) $index ); ?>][settings][enable_image_swipe]" value="1" <?php checked( true, $settings['enable_image_swipe'] ); ?>> <?php esc_html_e( 'Swipe product images on the card', 'mobishop' ); ?></label></div>
+			<div class="mobishop-builder-field"><label><?php esc_html_e( 'Card Radius', 'mobishop' ); ?></label><input type="number" min="0" max="40" name="blocks[<?php echo esc_attr( (string) $index ); ?>][settings][card_radius]" value="<?php echo esc_attr( (string) $settings['card_radius'] ); ?>"></div>
+			<?php foreach ( array( 'show_name' => __( 'Show Name', 'mobishop' ), 'show_price' => __( 'Show Price', 'mobishop' ), 'show_regular_price' => __( 'Show Regular Price', 'mobishop' ), 'show_badge' => __( 'Show Badge', 'mobishop' ), 'show_rating' => __( 'Show Rating', 'mobishop' ), 'quick_add_enabled' => __( 'Quick add to cart', 'mobishop' ) ) as $key => $label ) : ?>
 				<div class="mobishop-builder-field"><label><input type="checkbox" name="blocks[<?php echo esc_attr( (string) $index ); ?>][settings][<?php echo esc_attr( $key ); ?>]" value="1" <?php checked( true, $settings[ $key ] ); ?>> <?php echo esc_html( $label ); ?></label></div>
 			<?php endforeach; ?>
-			<div class="mobishop-builder-field"><label><?php esc_html_e( 'Quick add icon shape', 'mobi2app-connector' ); ?></label><select name="blocks[<?php echo esc_attr( (string) $index ); ?>][settings][quick_add_icon_variant]"><option value="bag" <?php selected( 'bag', $settings['quick_add_icon_variant'] ); ?>><?php esc_html_e( 'Shopping bag', 'mobi2app-connector' ); ?></option><option value="cart" <?php selected( 'cart', $settings['quick_add_icon_variant'] ); ?>><?php esc_html_e( 'Shopping cart', 'mobi2app-connector' ); ?></option><option value="basket" <?php selected( 'basket', $settings['quick_add_icon_variant'] ); ?>><?php esc_html_e( 'Shopping basket', 'mobi2app-connector' ); ?></option></select></div>
-			<div class="mobishop-builder-field"><label><?php esc_html_e( 'Quick add icon style', 'mobi2app-connector' ); ?></label><select name="blocks[<?php echo esc_attr( (string) $index ); ?>][settings][quick_add_icon_style]"><option value="outline" <?php selected( 'outline', $settings['quick_add_icon_style'] ); ?>><?php esc_html_e( 'Outline', 'mobi2app-connector' ); ?></option><option value="filled" <?php selected( 'filled', $settings['quick_add_icon_style'] ); ?>><?php esc_html_e( 'Filled', 'mobi2app-connector' ); ?></option><option value="rounded" <?php selected( 'rounded', $settings['quick_add_icon_style'] ); ?>><?php esc_html_e( 'Rounded', 'mobi2app-connector' ); ?></option></select></div>
-			<div class="mobishop-builder-field"><label><?php esc_html_e( 'Quick add icon size', 'mobi2app-connector' ); ?></label><input type="number" min="10" max="36" name="blocks[<?php echo esc_attr( (string) $index ); ?>][settings][quick_add_icon_size]" value="<?php echo esc_attr( (string) $settings['quick_add_icon_size'] ); ?>"></div>
-			<div class="mobishop-builder-field"><label><?php esc_html_e( 'Quick add icon color', 'mobi2app-connector' ); ?></label><input type="color" name="blocks[<?php echo esc_attr( (string) $index ); ?>][settings][quick_add_icon_color]" value="<?php echo esc_attr( $settings['quick_add_icon_color'] ); ?>"></div>
-			<div class="mobishop-builder-field"><label><input type="checkbox" name="blocks[<?php echo esc_attr( (string) $index ); ?>][settings][quick_add_show_background]" value="1" <?php checked( true, $settings['quick_add_show_background'] ); ?>> <?php esc_html_e( 'White background behind icon', 'mobi2app-connector' ); ?></label></div>
-			<div class="mobishop-builder-field"><label><?php esc_html_e( 'Quick add background color', 'mobi2app-connector' ); ?></label><input type="color" name="blocks[<?php echo esc_attr( (string) $index ); ?>][settings][quick_add_background_color]" value="<?php echo esc_attr( $settings['quick_add_background_color'] ); ?>"></div>
-			<div class="mobishop-builder-field"><label><?php esc_html_e( 'Quick add background size', 'mobi2app-connector' ); ?></label><input type="number" min="10" max="64" name="blocks[<?php echo esc_attr( (string) $index ); ?>][settings][quick_add_background_size]" value="<?php echo esc_attr( (string) $settings['quick_add_background_size'] ); ?>"></div>
-			<div class="mobishop-builder-field"><label><?php esc_html_e( 'Quick add background radius', 'mobi2app-connector' ); ?></label><input type="number" min="0" max="40" name="blocks[<?php echo esc_attr( (string) $index ); ?>][settings][quick_add_radius]" value="<?php echo esc_attr( (string) $settings['quick_add_radius'] ); ?>"></div>
-			<div class="mobishop-builder-field"><label><?php esc_html_e( 'Quick add position', 'mobi2app-connector' ); ?></label><select name="blocks[<?php echo esc_attr( (string) $index ); ?>][settings][quick_add_position]"><?php foreach ( array( 'top_start' => 'Top start', 'top_end' => 'Top end', 'bottom_start' => 'Bottom start', 'bottom_end' => 'Bottom end' ) as $value => $label ) : ?><option value="<?php echo esc_attr( $value ); ?>" <?php selected( $value, $settings['quick_add_position'] ); ?>><?php echo esc_html( $label ); ?></option><?php endforeach; ?></select></div>
-			<div class="mobishop-builder-field"><label><input type="checkbox" name="blocks[<?php echo esc_attr( (string) $index ); ?>][settings][show_wishlist]" value="1" <?php checked( true, $settings['show_wishlist'] ); ?>> <?php esc_html_e( 'Product wishlist icon', 'mobi2app-connector' ); ?></label></div>
-			<div class="mobishop-builder-field"><label><?php esc_html_e( 'Product wishlist icon shape', 'mobi2app-connector' ); ?></label><select name="blocks[<?php echo esc_attr( (string) $index ); ?>][settings][product_wishlist_icon_variant]"><option value="heart" <?php selected( 'heart', $settings['product_wishlist_icon_variant'] ); ?>>Heart</option><option value="rounded" <?php selected( 'rounded', $settings['product_wishlist_icon_variant'] ); ?>>Rounded heart</option><option value="bookmark" <?php selected( 'bookmark', $settings['product_wishlist_icon_variant'] ); ?>>Bookmark</option></select></div>
-			<div class="mobishop-builder-field"><label><?php esc_html_e( 'Product wishlist icon style', 'mobi2app-connector' ); ?></label><select name="blocks[<?php echo esc_attr( (string) $index ); ?>][settings][product_wishlist_icon_style]"><option value="outline" <?php selected( 'outline', $settings['product_wishlist_icon_style'] ); ?>>Outline</option><option value="filled" <?php selected( 'filled', $settings['product_wishlist_icon_style'] ); ?>>Filled</option></select></div>
-			<div class="mobishop-builder-field"><label><?php esc_html_e( 'Product wishlist icon size', 'mobi2app-connector' ); ?></label><input type="number" min="10" max="36" name="blocks[<?php echo esc_attr( (string) $index ); ?>][settings][product_wishlist_icon_size]" value="<?php echo esc_attr( (string) $settings['product_wishlist_icon_size'] ); ?>"></div>
-			<div class="mobishop-builder-field"><label><?php esc_html_e( 'Product wishlist icon color', 'mobi2app-connector' ); ?></label><input type="color" name="blocks[<?php echo esc_attr( (string) $index ); ?>][settings][product_wishlist_icon_color]" value="<?php echo esc_attr( $settings['product_wishlist_icon_color'] ); ?>"></div>
-			<div class="mobishop-builder-field"><label><input type="checkbox" name="blocks[<?php echo esc_attr( (string) $index ); ?>][settings][product_wishlist_show_background]" value="1" <?php checked( true, $settings['product_wishlist_show_background'] ); ?>> <?php esc_html_e( 'Product wishlist background', 'mobi2app-connector' ); ?></label></div>
-			<div class="mobishop-builder-field"><label><?php esc_html_e( 'Product wishlist background color', 'mobi2app-connector' ); ?></label><input type="color" name="blocks[<?php echo esc_attr( (string) $index ); ?>][settings][product_wishlist_background_color]" value="<?php echo esc_attr( $settings['product_wishlist_background_color'] ); ?>"></div>
-			<div class="mobishop-builder-field"><label><?php esc_html_e( 'Product wishlist background size', 'mobi2app-connector' ); ?></label><input type="number" min="20" max="64" name="blocks[<?php echo esc_attr( (string) $index ); ?>][settings][product_wishlist_background_size]" value="<?php echo esc_attr( (string) $settings['product_wishlist_background_size'] ); ?>"></div>
-			<div class="mobishop-builder-field"><label><?php esc_html_e( 'Product wishlist background radius', 'mobi2app-connector' ); ?></label><input type="number" min="0" max="40" name="blocks[<?php echo esc_attr( (string) $index ); ?>][settings][product_wishlist_radius]" value="<?php echo esc_attr( (string) $settings['product_wishlist_radius'] ); ?>"></div>
-			<div class="mobishop-builder-field"><label><?php esc_html_e( 'Product wishlist position', 'mobi2app-connector' ); ?></label><select name="blocks[<?php echo esc_attr( (string) $index ); ?>][settings][product_wishlist_position]"><?php foreach ( array( 'top_start' => 'Top start', 'top_end' => 'Top end', 'bottom_start' => 'Bottom start', 'bottom_end' => 'Bottom end' ) as $value => $label ) : ?><option value="<?php echo esc_attr( $value ); ?>" <?php selected( $value, $settings['product_wishlist_position'] ); ?>><?php echo esc_html( $label ); ?></option><?php endforeach; ?></select></div>
+			<div class="mobishop-builder-field"><label><?php esc_html_e( 'Quick add icon shape', 'mobishop' ); ?></label><select name="blocks[<?php echo esc_attr( (string) $index ); ?>][settings][quick_add_icon_variant]"><option value="bag" <?php selected( 'bag', $settings['quick_add_icon_variant'] ); ?>><?php esc_html_e( 'Shopping bag', 'mobishop' ); ?></option><option value="cart" <?php selected( 'cart', $settings['quick_add_icon_variant'] ); ?>><?php esc_html_e( 'Shopping cart', 'mobishop' ); ?></option><option value="basket" <?php selected( 'basket', $settings['quick_add_icon_variant'] ); ?>><?php esc_html_e( 'Shopping basket', 'mobishop' ); ?></option></select></div>
+			<div class="mobishop-builder-field"><label><?php esc_html_e( 'Quick add icon style', 'mobishop' ); ?></label><select name="blocks[<?php echo esc_attr( (string) $index ); ?>][settings][quick_add_icon_style]"><option value="outline" <?php selected( 'outline', $settings['quick_add_icon_style'] ); ?>><?php esc_html_e( 'Outline', 'mobishop' ); ?></option><option value="filled" <?php selected( 'filled', $settings['quick_add_icon_style'] ); ?>><?php esc_html_e( 'Filled', 'mobishop' ); ?></option><option value="rounded" <?php selected( 'rounded', $settings['quick_add_icon_style'] ); ?>><?php esc_html_e( 'Rounded', 'mobishop' ); ?></option></select></div>
+			<div class="mobishop-builder-field"><label><?php esc_html_e( 'Quick add icon size', 'mobishop' ); ?></label><input type="number" min="10" max="36" name="blocks[<?php echo esc_attr( (string) $index ); ?>][settings][quick_add_icon_size]" value="<?php echo esc_attr( (string) $settings['quick_add_icon_size'] ); ?>"></div>
+			<div class="mobishop-builder-field"><label><?php esc_html_e( 'Quick add icon color', 'mobishop' ); ?></label><input type="color" name="blocks[<?php echo esc_attr( (string) $index ); ?>][settings][quick_add_icon_color]" value="<?php echo esc_attr( $settings['quick_add_icon_color'] ); ?>"></div>
+			<div class="mobishop-builder-field"><label><input type="checkbox" name="blocks[<?php echo esc_attr( (string) $index ); ?>][settings][quick_add_show_background]" value="1" <?php checked( true, $settings['quick_add_show_background'] ); ?>> <?php esc_html_e( 'White background behind icon', 'mobishop' ); ?></label></div>
+			<div class="mobishop-builder-field"><label><?php esc_html_e( 'Quick add background color', 'mobishop' ); ?></label><input type="color" name="blocks[<?php echo esc_attr( (string) $index ); ?>][settings][quick_add_background_color]" value="<?php echo esc_attr( $settings['quick_add_background_color'] ); ?>"></div>
+			<div class="mobishop-builder-field"><label><?php esc_html_e( 'Quick add background size', 'mobishop' ); ?></label><input type="number" min="10" max="64" name="blocks[<?php echo esc_attr( (string) $index ); ?>][settings][quick_add_background_size]" value="<?php echo esc_attr( (string) $settings['quick_add_background_size'] ); ?>"></div>
+			<div class="mobishop-builder-field"><label><?php esc_html_e( 'Quick add background radius', 'mobishop' ); ?></label><input type="number" min="0" max="40" name="blocks[<?php echo esc_attr( (string) $index ); ?>][settings][quick_add_radius]" value="<?php echo esc_attr( (string) $settings['quick_add_radius'] ); ?>"></div>
+			<div class="mobishop-builder-field"><label><?php esc_html_e( 'Quick add position', 'mobishop' ); ?></label><select name="blocks[<?php echo esc_attr( (string) $index ); ?>][settings][quick_add_position]"><?php foreach ( array( 'top_start' => 'Top start', 'top_end' => 'Top end', 'bottom_start' => 'Bottom start', 'bottom_end' => 'Bottom end' ) as $value => $label ) : ?><option value="<?php echo esc_attr( $value ); ?>" <?php selected( $value, $settings['quick_add_position'] ); ?>><?php echo esc_html( $label ); ?></option><?php endforeach; ?></select></div>
+			<div class="mobishop-builder-field"><label><input type="checkbox" name="blocks[<?php echo esc_attr( (string) $index ); ?>][settings][show_wishlist]" value="1" <?php checked( true, $settings['show_wishlist'] ); ?>> <?php esc_html_e( 'Product wishlist icon', 'mobishop' ); ?></label></div>
+			<div class="mobishop-builder-field"><label><?php esc_html_e( 'Product wishlist icon shape', 'mobishop' ); ?></label><select name="blocks[<?php echo esc_attr( (string) $index ); ?>][settings][product_wishlist_icon_variant]"><option value="heart" <?php selected( 'heart', $settings['product_wishlist_icon_variant'] ); ?>>Heart</option><option value="rounded" <?php selected( 'rounded', $settings['product_wishlist_icon_variant'] ); ?>>Rounded heart</option><option value="bookmark" <?php selected( 'bookmark', $settings['product_wishlist_icon_variant'] ); ?>>Bookmark</option></select></div>
+			<div class="mobishop-builder-field"><label><?php esc_html_e( 'Product wishlist icon style', 'mobishop' ); ?></label><select name="blocks[<?php echo esc_attr( (string) $index ); ?>][settings][product_wishlist_icon_style]"><option value="outline" <?php selected( 'outline', $settings['product_wishlist_icon_style'] ); ?>>Outline</option><option value="filled" <?php selected( 'filled', $settings['product_wishlist_icon_style'] ); ?>>Filled</option></select></div>
+			<div class="mobishop-builder-field"><label><?php esc_html_e( 'Product wishlist icon size', 'mobishop' ); ?></label><input type="number" min="10" max="36" name="blocks[<?php echo esc_attr( (string) $index ); ?>][settings][product_wishlist_icon_size]" value="<?php echo esc_attr( (string) $settings['product_wishlist_icon_size'] ); ?>"></div>
+			<div class="mobishop-builder-field"><label><?php esc_html_e( 'Product wishlist icon color', 'mobishop' ); ?></label><input type="color" name="blocks[<?php echo esc_attr( (string) $index ); ?>][settings][product_wishlist_icon_color]" value="<?php echo esc_attr( $settings['product_wishlist_icon_color'] ); ?>"></div>
+			<div class="mobishop-builder-field"><label><input type="checkbox" name="blocks[<?php echo esc_attr( (string) $index ); ?>][settings][product_wishlist_show_background]" value="1" <?php checked( true, $settings['product_wishlist_show_background'] ); ?>> <?php esc_html_e( 'Product wishlist background', 'mobishop' ); ?></label></div>
+			<div class="mobishop-builder-field"><label><?php esc_html_e( 'Product wishlist background color', 'mobishop' ); ?></label><input type="color" name="blocks[<?php echo esc_attr( (string) $index ); ?>][settings][product_wishlist_background_color]" value="<?php echo esc_attr( $settings['product_wishlist_background_color'] ); ?>"></div>
+			<div class="mobishop-builder-field"><label><?php esc_html_e( 'Product wishlist background size', 'mobishop' ); ?></label><input type="number" min="20" max="64" name="blocks[<?php echo esc_attr( (string) $index ); ?>][settings][product_wishlist_background_size]" value="<?php echo esc_attr( (string) $settings['product_wishlist_background_size'] ); ?>"></div>
+			<div class="mobishop-builder-field"><label><?php esc_html_e( 'Product wishlist background radius', 'mobishop' ); ?></label><input type="number" min="0" max="40" name="blocks[<?php echo esc_attr( (string) $index ); ?>][settings][product_wishlist_radius]" value="<?php echo esc_attr( (string) $settings['product_wishlist_radius'] ); ?>"></div>
+			<div class="mobishop-builder-field"><label><?php esc_html_e( 'Product wishlist position', 'mobishop' ); ?></label><select name="blocks[<?php echo esc_attr( (string) $index ); ?>][settings][product_wishlist_position]"><?php foreach ( array( 'top_start' => 'Top start', 'top_end' => 'Top end', 'bottom_start' => 'Bottom start', 'bottom_end' => 'Bottom end' ) as $value => $label ) : ?><option value="<?php echo esc_attr( $value ); ?>" <?php selected( $value, $settings['product_wishlist_position'] ); ?>><?php echo esc_html( $label ); ?></option><?php endforeach; ?></select></div>
 			<div class="mobishop-builder-field mobishop-builder-field--full">
-				<label><?php esc_html_e( 'Subtitle', 'mobi2app-connector' ); ?></label>
+				<label><?php esc_html_e( 'Subtitle', 'mobishop' ); ?></label>
 				<input type="text" name="blocks[<?php echo esc_attr( (string) $index ); ?>][settings][subtitle]" value="<?php echo esc_attr( $settings['subtitle'] ); ?>">
 			</div>
 			<div class="mobishop-builder-field mobishop-builder-field--product-source">
-				<label><?php esc_html_e( 'Products Source', 'mobi2app-connector' ); ?></label>
+				<label><?php esc_html_e( 'Products Source', 'mobishop' ); ?></label>
 				<select name="blocks[<?php echo esc_attr( (string) $index ); ?>][settings][source]">
 					<?php foreach ( $sources as $value => $label ) : ?>
 						<option value="<?php echo esc_attr( $value ); ?>" <?php selected( $value, $settings['source'] ); ?>><?php echo esc_html( $label ); ?></option>
@@ -381,7 +391,7 @@ final class MobiShop_Product_Grid_Block extends MobiShop_Block {
 				</select>
 			</div>
 			<div class="mobishop-builder-field">
-				<label><?php esc_html_e( 'Products Limit', 'mobi2app-connector' ); ?></label>
+				<label><?php esc_html_e( 'Products Limit', 'mobishop' ); ?></label>
 				<select name="blocks[<?php echo esc_attr( (string) $index ); ?>][settings][limit]">
                     <option value="all" <?php selected( 'all', (string) $settings['limit'] ); ?>>All</option>
                     <?php for ( $count = 1; $count <= 50; $count++ ) : ?>
@@ -390,29 +400,29 @@ final class MobiShop_Product_Grid_Block extends MobiShop_Block {
                 </select>
 			</div>
 			<div class="mobishop-builder-field">
-				<label><?php esc_html_e( 'Columns', 'mobi2app-connector' ); ?></label>
+				<label><?php esc_html_e( 'Columns', 'mobishop' ); ?></label>
 				<input type="number" min="1" max="4" step="1" name="blocks[<?php echo esc_attr( (string) $index ); ?>][settings][columns]" value="<?php echo esc_attr( (string) $settings['columns'] ); ?>">
 			</div>
 			<div class="mobishop-builder-field mobishop-builder-field--product-source">
-				<label><?php esc_html_e( 'Category ID', 'mobi2app-connector' ); ?></label>
+				<label><?php esc_html_e( 'Category ID', 'mobishop' ); ?></label>
 				<input type="number" min="0" step="1" name="blocks[<?php echo esc_attr( (string) $index ); ?>][settings][category_id]" value="<?php echo esc_attr( (string) $settings['category_id'] ); ?>">
 			</div>
 			<div class="mobishop-builder-field mobishop-builder-field--product-source">
-				<label><?php esc_html_e( 'Product IDs', 'mobi2app-connector' ); ?></label>
+				<label><?php esc_html_e( 'Product IDs', 'mobishop' ); ?></label>
 				<input type="text" name="blocks[<?php echo esc_attr( (string) $index ); ?>][settings][product_ids]" value="<?php echo esc_attr( $settings['product_ids'] ); ?>" placeholder="12, 34, 56">
 			</div>
 			<div class="mobishop-builder-field">
 				<label>
 					<input type="checkbox" name="blocks[<?php echo esc_attr( (string) $index ); ?>][settings][show_view_all]" value="1" <?php checked( true, $settings['show_view_all'] ); ?>>
-					<?php esc_html_e( 'Show View All', 'mobi2app-connector' ); ?>
+					<?php esc_html_e( 'Show View All', 'mobishop' ); ?>
 				</label>
 			</div>
 			<div class="mobishop-builder-field">
-				<label><?php esc_html_e( 'View All Label', 'mobi2app-connector' ); ?></label>
+				<label><?php esc_html_e( 'View All Label', 'mobishop' ); ?></label>
 				<input type="text" name="blocks[<?php echo esc_attr( (string) $index ); ?>][settings][view_all_label]" value="<?php echo esc_attr( $settings['view_all_label'] ); ?>">
 			</div>
 			<div class="mobishop-builder-field">
-				<label><?php esc_html_e( 'View All Action', 'mobi2app-connector' ); ?></label>
+				<label><?php esc_html_e( 'View All Action', 'mobishop' ); ?></label>
 				<select name="blocks[<?php echo esc_attr( (string) $index ); ?>][settings][action_type]">
 					<?php foreach ( $action_types as $value => $label ) : ?>
 						<option value="<?php echo esc_attr( $value ); ?>" <?php selected( $value, $settings['action_type'] ); ?>><?php echo esc_html( $label ); ?></option>
@@ -420,7 +430,7 @@ final class MobiShop_Product_Grid_Block extends MobiShop_Block {
 				</select>
 			</div>
 			<div class="mobishop-builder-field mobishop-builder-field--full">
-				<label><?php esc_html_e( 'Action Value', 'mobi2app-connector' ); ?></label>
+				<label><?php esc_html_e( 'Action Value', 'mobishop' ); ?></label>
 				<input type="text" name="blocks[<?php echo esc_attr( (string) $index ); ?>][settings][action_value]" value="<?php echo esc_attr( $settings['action_value'] ); ?>">
 			</div>
 		</div>
