@@ -187,10 +187,12 @@
 				var control = key === 'show_arrows' ? arrows : input(key);
 				var field = control && control.closest('.mobishop-builder-field');
 				if (!field) return;
-				var visible = layout.value === 'carousel' && (key === 'show_arrows' || !!(arrows && arrows.checked));
+				var visible = (layout.value === 'carousel' && (key === 'show_arrows' || !!(arrows && arrows.checked))) || Boolean(field.querySelector(':invalid'));
 				field.hidden = !visible;
 				if (visible) field.style.removeProperty('display'); else field.style.setProperty('display','none','important');
 			});
+			var arrowRow = card.querySelector('.mobishop-carousel-arrow-row');
+			if (arrowRow) arrowRow.hidden = !Array.from(arrowRow.children).some(function (field) { return !field.hidden; });
 			var countControl = input('limit');
 			if (countControl) {
 				countControl.required = true;
@@ -228,7 +230,10 @@
 				else element.style.setProperty('display', 'none', 'important');
 			}
 			show(section, field('layout').value === 'carousel');
-			section.querySelectorAll('[data-quick-arrow-field]').forEach(function (element) { show(element, field('show_arrows').checked); });
+			section.querySelectorAll('[data-quick-arrow-field]').forEach(function (element) {
+				var sharedDotsColor = element.querySelector('[name$="[settings][arrow_color]"]') && field('show_dots').checked;
+				show(element, field('show_arrows').checked || sharedDotsColor);
+			});
 			section.querySelectorAll('[data-quick-autoplay-field]').forEach(function (element) { show(element, field('auto_play').checked); });
 		});
 	}

@@ -17,7 +17,9 @@ $legacy = $block->sanitize_settings(['layout' => 'carousel']);
 foreach ($navigation as $key => $default) check(!array_key_exists($key, $legacy), 'Legacy read does not add navigation: '.$key);
 $canonical = $block->sanitize_settings(['products_per_page'=>12]);
 foreach ($navigation as $key => $default) check($canonical[$key] == $default, 'New canonical row has a safe default: '.$key);
-foreach (['circle', 'rounded', 'plain'] as $style) foreach (['sides', 'bottom'] as $position) {
+check(array_keys($homeFields['arrow_position']['options']) === ['sides','top','bottom'], 'Home offers every arrow position.');
+check($homeFields['show_arrows']['label'] === 'Show arrows', 'Arrow toggle uses the concise label.');
+foreach (['circle', 'rounded', 'plain'] as $style) foreach (['sides', 'top', 'bottom'] as $position) {
     $raw = array_merge($custom, ['show_arrows' => true, 'arrow_style' => $style, 'arrow_position' => $position, 'arrow_size' => 27.5, 'arrow_color' => '#123', 'arrow_background' => '#FEDCBA']);
     $clean = $block->sanitize_settings($raw);
     check($clean['show_arrows'] && $clean['arrow_style'] === $style && $clean['arrow_position'] === $position, 'Saved navigation enum choices retained.');
@@ -25,7 +27,11 @@ foreach (['circle', 'rounded', 'plain'] as $style) foreach (['sides', 'bottom'] 
     $data = $block->build_api_data($raw);
     foreach (array_keys($navigation) as $key) check($data[$key] === $clean[$key], 'Navigation reaches API data: '.$key);
     foreach (array_keys($navigation) as $key) check(!array_key_exists($key, $data['catalog_settings']), 'Catalog payload remains canonical: '.$key);
+    ob_start(); $block->render_settings(17, $raw); $positionMarkup=ob_get_clean();
+    check(fields_dom($positionMarkup)->query('//*[@name="blocks[17][settings][arrow_position]"]/option[@selected and @value="'.$position.'"]')->length===1, 'Saved position reopens in shared editor.');
 }
+foreach (['', '0', 0, false] as $off) check($block->sanitize_settings(array_merge($custom,['show_arrows'=>$off]))['show_arrows']===false, 'False arrow toggle survives canonical save.');
+foreach (['header','',null,[],false,1] as $position) check($block->sanitize_settings(array_merge($custom,['arrow_position'=>$position]))['arrow_position']==='sides', 'Invalid position uses safe sides default.');
 foreach ([['arrow_size' => 0], ['arrow_size' => 500]] as $raw) {
     $clean = $block->sanitize_settings($raw);
     check((float) $clean['arrow_size'] === (float) ($raw['arrow_size'] === 0 ? 16 : 36), 'Arrow size follows its bounds.');

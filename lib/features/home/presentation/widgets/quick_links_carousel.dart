@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:mobishop_store_app/features/home/domain/entities/home_block.dart';
 
-/// Navigation sits below the artwork so controls never consume a link's tap area.
+/// Navigation reuses the row's controller without resizing its artwork slots.
 class QuickLinksCarousel extends StatefulWidget {
   const QuickLinksCarousel({
     required this.block,
@@ -11,6 +11,7 @@ class QuickLinksCarousel extends StatefulWidget {
     required this.itemWidth,
     required this.gap,
     required this.itemBuilder,
+    this.contentPadding = 0,
     super.key,
   });
 
@@ -18,6 +19,7 @@ class QuickLinksCarousel extends StatefulWidget {
   final double height;
   final double itemWidth;
   final double gap;
+  final double contentPadding;
   final IndexedWidgetBuilder itemBuilder;
 
   @override
@@ -207,6 +209,40 @@ class _QuickLinksCarouselState extends State<QuickLinksCarousel>
     final rtl = Directionality.of(context) == TextDirection.rtl;
     final previous = rtl ? 'السابق' : 'Previous';
     final next = rtl ? 'التالي' : 'Next';
+    final showArrows = _overflow && widget.block.showArrows;
+    final position = widget.block.arrowPosition;
+    final viewport = Padding(
+      padding: EdgeInsets.symmetric(horizontal: widget.contentPadding),
+      child: SizedBox(
+        height: widget.height,
+        child: NotificationListener<ScrollNotification>(
+          onNotification: (notification) {
+            if (notification.depth != 0) return false;
+            if (notification is ScrollStartNotification) {
+              _scrolling = true;
+              _schedule();
+            } else if (notification is ScrollEndNotification) {
+              _scrolling = false;
+              _updatePage();
+              _schedule();
+            }
+            return false;
+          },
+          child: ListView.separated(
+            controller: _controller,
+            padding: EdgeInsets.zero,
+            scrollDirection: Axis.horizontal,
+            itemCount: widget.block.items.length,
+            separatorBuilder: (_, _) => SizedBox(width: widget.gap),
+            itemBuilder: widget.itemBuilder,
+          ),
+        ),
+      ),
+    );
+    Widget arrowRow() => Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [_arrow(-1, previous), _arrow(1, next)],
+    );
     return MouseRegion(
       onEnter: (_) {
         _hovering = true;
@@ -232,67 +268,53 @@ class _QuickLinksCarouselState extends State<QuickLinksCarousel>
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
-            SizedBox(
-              height: widget.height,
-              child: NotificationListener<ScrollNotification>(
-                onNotification: (notification) {
-                  if (notification.depth != 0) return false;
-                  if (notification is ScrollStartNotification) {
-                    _scrolling = true;
-                    _schedule();
-                  } else if (notification is ScrollEndNotification) {
-                    _scrolling = false;
-                    _updatePage();
-                    _schedule();
-                  }
-                  return false;
-                },
-                child: ListView.separated(
-                  controller: _controller,
-                  padding: EdgeInsets.zero,
-                  scrollDirection: Axis.horizontal,
-                  itemCount: widget.block.items.length,
-                  separatorBuilder: (_, _) => SizedBox(width: widget.gap),
-                  itemBuilder: widget.itemBuilder,
-                ),
-              ),
-            ),
-            if (_overflow && (widget.block.showArrows || widget.block.showDots))
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: <Widget>[
-                  if (widget.block.showArrows) _arrow(-1, previous),
-                  if (widget.block.showDots)
-                    Flexible(
-                      child: Wrap(
-                        alignment: WrapAlignment.center,
-                        children: List.generate(
-                          _pages,
-                          (index) => Semantics(
-                            selected: index == _page,
-                            label: rtl
-                                ? 'مجموعة ${index + 1} من $_pages'
-                                : 'Group ${index + 1} of $_pages',
-                            child: IconButton(
-                              key: ValueKey('quick-links-page-$index'),
-                              onPressed: () => _goTo(
-                                (index * _step).clamp(
-                                  0,
-                                  _controller.position.maxScrollExtent,
-                                ),
-                              ),
-                              iconSize: index == _page ? 10 : 7,
-                              color: _color(
-                                widget.block.arrowColor,
-                              ).withValues(alpha: index == _page ? 1 : .35),
-                              icon: const Icon(Icons.circle),
-                            ),
-                          ),
+            if (showArrows && position == 'top') arrowRow(),
+            if (showArrows && position != 'top' && position != 'bottom')
+              Stack(
+                children: [
+                  viewport,
+                  PositionedDirectional(
+                    start: 0,
+                    top: 0,
+                    bottom: 0,
+                    child: Center(child: _arrow(-1, previous)),
+                  ),
+                  PositionedDirectional(
+                    end: 0,
+                    top: 0,
+                    bottom: 0,
+                    child: Center(child: _arrow(1, next)),
+                  ),
+                ],
+              )
+            else
+              viewport,
+            if (showArrows && position == 'bottom') arrowRow(),
+            if (_overflow && widget.block.showDots)
+              Wrap(
+                alignment: WrapAlignment.center,
+                children: List.generate(
+                  _pages,
+                  (index) => Semantics(
+                    selected: index == _page,
+                    label: rtl
+                        ? 'مجموعة ${index + 1} من $_pages'
+                        : 'Group ${index + 1} of $_pages',
+                    child: IconButton(
+                      key: ValueKey('quick-links-page-$index'),
+                      onPressed: () => _goTo(
+                        (index * _step).clamp(
+                          0,
+                          _controller.position.maxScrollExtent,
                         ),
                       ),
+                      iconSize: index == _page ? 10 : 7,
+                      color: _color(widget.block.arrowColor)
+                          .withValues(alpha: index == _page ? 1 : .35),
+                      icon: const Icon(Icons.circle),
                     ),
-                  if (widget.block.showArrows) _arrow(1, next),
-                ],
+                  ),
+                ),
               ),
           ],
         ),

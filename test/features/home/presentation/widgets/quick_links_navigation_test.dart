@@ -1,28 +1,32 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:mobishop_store_app/features/home/presentation/widgets/home_block_frame.dart';
+import 'package:mobishop_store_app/features/home/presentation/widgets/home_block_widgets.dart';
+import 'package:mobishop_store_app/shared/widgets/common/app_network_image.dart';
 import 'package:mobishop_store_app/features/home/data/models/home_block_model.dart';
 import 'package:mobishop_store_app/features/home/domain/entities/home_block.dart';
 import 'package:mobishop_store_app/features/home/presentation/widgets/quick_links_carousel.dart';
 
 QuickLinksBlock block(Map<String, dynamic> settings, {int count = 7}) =>
     HomeBlockModel.fromJson({
-          'id': 'links',
-          'type': 'quick_links',
-          'enabled': true,
-          'data': {
-            'columns': 3,
-            'items': List.generate(
-              count,
-              (i) => {
-                'id': '$i',
-                'image_url': 'https://example.com/$i.webp',
-                'label': 'Link $i',
-              },
-            ),
-            ...settings,
+      'id': 'links',
+      'type': 'quick_links',
+      'enabled': true,
+      'data': {
+        'columns': 3,
+        'items': List.generate(
+          count,
+          (i) => {
+            'id': '$i',
+            'image_url': 'https://example.com/$i.webp',
+            'label': 'Link $i',
+            'action': {'type': 'category', 'value': '$i'},
           },
-        })
-        as QuickLinksBlock;
+        ),
+        ...settings,
+      },
+    }) as QuickLinksBlock;
 
 Future<void> pumpRow(
   WidgetTester tester,
@@ -86,9 +90,226 @@ Future<void> finish(WidgetTester tester) async {
 }
 
 void main() {
+  for (final position in ['sides', 'top', 'bottom']) {
+    for (final direction in TextDirection.values) {
+      testWidgets(
+        'real four-column caller at320 preserves canvas and edge taps $position $direction',
+        (tester) async {
+          tester.view.physicalSize = const Size(320, 800);
+          tester.view.devicePixelRatio = 1;
+          addTearDown(tester.view.resetPhysicalSize);
+          addTearDown(tester.view.resetDevicePixelRatio);
+          final tapped = <String>[];
+          final value = block({
+            'columns': 4,
+            'layout': 'carousel',
+            'image_shape': 'square',
+            'item_size': 112,
+            'gap': 0,
+            'show_labels': false,
+            'show_arrows': true,
+            'arrow_position': position,
+            'loop': false,
+          }, count: 8);
+          await tester.pumpWidget(
+            ProviderScope(
+              child: MaterialApp(
+                home: Directionality(
+                  textDirection: direction,
+                  child: Scaffold(
+                    body: HomeBlockFrame(
+                      block: value,
+                      child: QuickLinksBlockWidget(
+                        block: value,
+                        onAction: (action) => tapped.add(action.value),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+          // Images may keep a loading shimmer active; geometry is already fixed.
+          await tester.pump();
+          final viewport = tester.getRect(find.byType(ListView));
+          expect(viewport.left, 16);
+          expect(viewport.width, 288);
+          expect(tester.getSize(find.byType(QuickLinksCarousel)).width, 320);
+          Finder image(int index) => find.byWidgetPredicate(
+            (widget) =>
+                widget is AppNetworkImage &&
+                widget.imageUrl == 'https://example.com/$index.webp',
+          );
+          Finder card(int index) => find
+              .ancestor(of: image(index), matching: find.byType(InkWell))
+              .first;
+          final canvas = 112 * (320 / 390).clamp(.84, 1.18);
+          for (var i = 0; i < 4; i++) {
+            final rect = tester.getRect(card(i));
+            expect(rect.width, 72);
+            expect(
+              rect.center.dx,
+              closeTo(
+                direction == TextDirection.ltr ? 52 + i * 72 : 268 - i * 72,
+                .01,
+              ),
+            );
+            expect(tester.getSize(image(i)), Size(canvas, canvas));
+          }
+          expect(tester.getSize(next()).width, greaterThanOrEqualTo(48));
+          expect(tester.getSize(previous()).height, greaterThanOrEqualTo(48));
+          if (position == 'sides') {
+            final leftArrow = direction == TextDirection.ltr
+                ? previous()
+                : next();
+            final rightArrow = direction == TextDirection.ltr
+                ? next()
+                : previous();
+            expect(tester.getRect(leftArrow).left, 0);
+            expect(tester.getRect(rightArrow).right, 320);
+          }
+          await tester.tapAt(tester.getCenter(card(0)));
+          await tester.tapAt(tester.getCenter(card(3)));
+          expect(tapped, ['0', '3']);
+          await tester.tap(next());
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 400));
+          await tester.pump();
+          expect(offset(tester), 288);
+          expect(tester.widget<IconButton>(next()).onPressed, isNull);
+          await finish(tester);
+        },
+      );
+    }
+  }
+
+  test('arrow position accepts known values and falls back safely', () {
+    for (final position in ['sides', 'top', 'bottom']) {
+      expect(block({'arrow_position': position}).arrowPosition, position);
+    }
+    for (final invalid in ['unknown', '', 1, null]) {
+      expect(block({'arrow_position': invalid}).arrowPosition, 'sides');
+    }
+  });
+  for (final position in ['sides', 'top', 'bottom']) {
+    for (final direction in TextDirection.values) {
+      testWidgets(
+        'position $position preserves link canvas, taps and dots $direction',
+        (tester) async {
+          final tapped = <int>[];
+          await pumpRow(
+            tester,
+            block({
+              'show_arrows': true,
+              'arrow_position': position,
+              'show_dots': true,
+              'loop': false,
+            }),
+            direction: direction,
+            onTap: tapped.add,
+          );
+          final viewport = tester.getRect(find.byType(ListView));
+          expect(viewport.size, const Size(330, 120));
+          expect(
+            tester.getSize(find.byKey(const ValueKey('link-0'))),
+            const Size(100, 120),
+          );
+          for (final finder in [previous(), next()]) {
+            final rect = tester.getRect(finder);
+            expect(rect.width, greaterThanOrEqualTo(48));
+            expect(rect.height, greaterThanOrEqualTo(48));
+            if (position == 'top') {
+              expect(rect.bottom, lessThanOrEqualTo(viewport.top));
+            } else if (position == 'bottom') {
+              expect(rect.top, greaterThanOrEqualTo(viewport.bottom));
+            } else {
+              expect(rect.center.dy, closeTo(viewport.center.dy, .01));
+            }
+            final iconFinder = find.descendant(
+              of: finder,
+              matching: find.byType(Icon),
+            );
+            final icon = tester.widget<Icon>(iconFinder);
+            final glyph = find.descendant(
+              of: iconFinder,
+              matching: find.byType(RichText),
+            );
+            final scale = tester
+                .renderObject(glyph)
+                .getTransformTo(tester.renderObject(iconFinder))
+                .storage[0];
+            final logical = icon.icon == Icons.chevron_left ? -1.0 : 1.0;
+            expect(scale.abs(), closeTo(1, .001));
+            expect(
+              logical * scale,
+              logical * (direction == TextDirection.rtl ? -1 : 1),
+            );
+          }
+          if (position == 'sides') {
+            expect(
+              direction == TextDirection.ltr
+                  ? tester.getCenter(previous()).dx <
+                        tester.getCenter(next()).dx
+                  : tester.getCenter(previous()).dx >
+                        tester.getCenter(next()).dx,
+              isTrue,
+            );
+          }
+          final dot = find.byKey(const ValueKey('quick-links-page-0'));
+          expect(
+            tester.getTopLeft(dot).dy,
+            greaterThanOrEqualTo(viewport.bottom),
+          );
+          expect(
+            tester.getTopLeft(dot).dy,
+            greaterThanOrEqualTo(tester.getBottomLeft(next()).dy),
+          );
+          expect(tester.widget<IconButton>(previous()).onPressed, isNull);
+          await tester.tap(find.byKey(const ValueKey('link-0')));
+          expect(tapped, [0]);
+          await tester.tap(next());
+          await tester.pumpAndSettle();
+          expect(offset(tester), closeTo(345, .01));
+          expect(tester.widget<IconButton>(previous()).onPressed, isNotNull);
+          await tester.tap(find.byKey(const ValueKey('quick-links-page-2')));
+          await tester.pumpAndSettle();
+          expect(tester.widget<IconButton>(next()).onPressed, isNull);
+          await finish(tester);
+        },
+      );
+    }
+    testWidgets('position $position hides arrows when off or no overflow', (
+      tester,
+    ) async {
+      await pumpRow(
+        tester,
+        block({
+          'show_arrows': false,
+          'show_dots': true,
+          'arrow_position': position,
+        }),
+      );
+      expect(next(), findsNothing);
+      expect(tester.getSize(find.byType(ListView)), const Size(330, 120));
+      expect(find.byKey(const ValueKey('quick-links-page-0')), findsOneWidget);
+      await pumpRow(
+        tester,
+        block({
+          'show_arrows': true,
+          'show_dots': true,
+          'arrow_position': position,
+        }, count: 3),
+      );
+      expect(find.byType(IconButton), findsNothing);
+      expect(tester.getSize(find.byType(ListView)), const Size(330, 120));
+      await finish(tester);
+    });
+  }
+
   test('legacy settings keep manual scrolling and no controls', () {
     final value = block({});
     expect(value.showArrows, false);
+    expect(value.arrowPosition, 'sides');
     expect(value.showDots, false);
     expect(value.autoPlay, false);
     expect(value.loop, true);
@@ -129,8 +350,11 @@ void main() {
           direction: direction,
         );
         expect(tester.widget<IconButton>(previous()).onPressed, isNull);
-      // Flutter mirrors these directional glyphs in RTL; do not flip them twice.
-      expect((tester.widget<IconButton>(next()).icon as Icon).icon, Icons.chevron_right);
+        // Flutter mirrors these directional glyphs in RTL; do not flip them twice.
+        expect(
+          (tester.widget<IconButton>(next()).icon as Icon).icon,
+          Icons.chevron_right,
+        );
         await tester.tap(next());
         await tester.pumpAndSettle();
         expect(offset(tester), closeTo(345, .01));
@@ -282,8 +506,17 @@ void main() {
     await finish(tester);
   });
 
-  testWidgets('short hex colors expand correctly for arrows and background', (tester) async {
-    await pumpRow(tester, block({'show_arrows': true, 'arrow_color': '#123', 'arrow_background': '#fff'}));
+  testWidgets('short hex colors expand correctly for arrows and background', (
+    tester,
+  ) async {
+    await pumpRow(
+      tester,
+      block({
+        'show_arrows': true,
+        'arrow_color': '#123',
+        'arrow_background': '#fff',
+      }),
+    );
     final arrow = tester.widget<IconButton>(next());
     expect(arrow.color, const Color(0xFF112233));
     expect(arrow.style!.backgroundColor!.resolve({}), Colors.white);
@@ -291,10 +524,15 @@ void main() {
   });
 
   testWidgets('autoplay without loop stops at last group', (tester) async {
-    await pumpRow(tester, block({'auto_play': true, 'interval_ms': 2000, 'loop': false}, count: 4));
-    await tester.pump(const Duration(seconds: 2)); await tester.pump(const Duration(milliseconds: 400));
+    await pumpRow(
+      tester,
+      block({'auto_play': true, 'interval_ms': 2000, 'loop': false}, count: 4),
+    );
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pump(const Duration(milliseconds: 400));
     expect(offset(tester), closeTo(115, .01));
-    await tester.pump(const Duration(seconds: 20)); expect(offset(tester), closeTo(115, .01));
+    await tester.pump(const Duration(seconds: 20));
+    expect(offset(tester), closeTo(115, .01));
     await finish(tester);
   });
 }
