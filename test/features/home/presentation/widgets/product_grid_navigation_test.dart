@@ -224,6 +224,45 @@ void main() {
       },
     );
   }
+  testWidgets('painted arrow direction mirrors exactly once for LTR and RTL', (
+    tester,
+  ) async {
+    for (final direction in TextDirection.values) {
+      await _pump(
+        tester,
+        direction: direction,
+        settings: {'show_arrows': true},
+      );
+      for (final next in [false, true]) {
+        final button = _button(next ? 'next' : 'previous');
+        final iconFinder = find.descendant(
+          of: button,
+          matching: find.byType(Icon),
+        );
+        final icon = tester.widget<Icon>(iconFinder);
+        final glyph = find.descendant(
+          of: iconFinder,
+          matching: find.byType(RichText),
+        );
+        final paintScale = tester
+            .renderObject(glyph)
+            .getTransformTo(tester.renderObject(iconFinder))
+            .storage[0];
+        final glyphDirection = icon.icon == Icons.chevron_left ? -1.0 : 1.0;
+        final expected =
+            (next ? 1.0 : -1.0) * (direction == TextDirection.rtl ? -1.0 : 1.0);
+        expect(paintScale.abs(), closeTo(1, .001));
+        expect(
+          glyphDirection * paintScale,
+          expected,
+          reason:
+              'The actual painted ${next ? 'next' : 'previous'} arrow '
+              'must follow $direction without a second manual mirror.',
+        );
+      }
+      expect(tester.takeException(), isNull);
+    }
+  });
   testWidgets('old data arrows off and empty or non-overflow has none', (
     tester,
   ) async {
@@ -286,10 +325,7 @@ void main() {
     );
     final button = tester.widget<IconButton>(_button('next'));
     expect(button.color, const Color(0xFFAABBCC));
-    expect(
-      button.style!.backgroundColor!.resolve({}),
-      const Color(0xFF11FF99),
-    );
+    expect(button.style!.backgroundColor!.resolve({}), const Color(0xFF11FF99));
     expect(tester.takeException(), isNull);
   });
   testWidgets(

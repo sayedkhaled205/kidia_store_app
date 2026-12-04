@@ -273,9 +273,7 @@ class _HorizontalCatalogProductsState
             ? RoundedRectangleBorder(borderRadius: BorderRadius.circular(10))
             : const CircleBorder(),
       ),
-      icon: Icon(
-        (direction < 0) != rtl ? Icons.chevron_left : Icons.chevron_right,
-      ),
+      icon: Icon(direction < 0 ? Icons.chevron_left : Icons.chevron_right),
     );
   }
 
