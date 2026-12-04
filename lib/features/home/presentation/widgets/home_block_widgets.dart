@@ -1,6 +1,7 @@
 import 'package:mobishop_store_app/shared/widgets/product/store_product_card_data.dart';
 import 'package:mobishop_store_app/features/catalog/presentation/widgets/catalog_product_grid.dart';
 import 'package:mobishop_store_app/features/page_builder/domain/cms_page_layout.dart';
+import 'package:mobishop_store_app/features/page_builder/presentation/providers/cms_page_layout_providers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mobishop_store_app/shared/widgets/product/shared_product_card_provider.dart';
 import 'shared_home_product_collection.dart';
@@ -1934,6 +1935,7 @@ class ProductGridBlockWidget extends ConsumerWidget {
             ),
           CatalogProductGrid(
             sliver: false,
+            pageLayout: ref.watch(cmsPageLayoutProvider('catalog')).value,
             items: block.items
                 .map(StoreProductCardData.home)
                 .toList(growable: false),
