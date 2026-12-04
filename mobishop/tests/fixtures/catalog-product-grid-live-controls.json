@@ -1,0 +1,461 @@
+[
+  {
+    "key": "image_inset",
+    "types": [
+      "number"
+    ]
+  },
+  {
+    "key": "image_radius",
+    "types": [
+      "number"
+    ]
+  },
+  {
+    "key": "share_style_across_app",
+    "types": [
+      "hidden",
+      "checkbox"
+    ]
+  },
+  {
+    "key": "card_style",
+    "types": [
+      "select-one"
+    ],
+    "options": [
+      {
+        "text": "Minimal",
+        "value": "minimal"
+      },
+      {
+        "text": "No shadow",
+        "value": "no_shadow"
+      },
+      {
+        "text": "Outlined",
+        "value": "outlined"
+      },
+      {
+        "text": "Elevated",
+        "value": "elevated"
+      }
+    ]
+  },
+  {
+    "key": "card_outline_color",
+    "types": [
+      "color"
+    ]
+  },
+  {
+    "key": "card_outline_width",
+    "types": [
+      "number"
+    ]
+  },
+  {
+    "key": "columns",
+    "types": [
+      "number"
+    ]
+  },
+  {
+    "key": "gap",
+    "types": [
+      "number"
+    ]
+  },
+  {
+    "key": "card_radius",
+    "types": [
+      "number"
+    ]
+  },
+  {
+    "key": "image_ratio",
+    "types": [
+      "number"
+    ]
+  },
+  {
+    "key": "enable_image_swipe",
+    "types": [
+      "hidden",
+      "checkbox"
+    ]
+  },
+  {
+    "key": "show_name",
+    "types": [
+      "hidden",
+      "checkbox"
+    ]
+  },
+  {
+    "key": "show_price",
+    "types": [
+      "hidden",
+      "checkbox"
+    ]
+  },
+  {
+    "key": "show_regular_price",
+    "types": [
+      "hidden",
+      "checkbox"
+    ]
+  },
+  {
+    "key": "show_rating",
+    "types": [
+      "hidden",
+      "checkbox"
+    ]
+  },
+  {
+    "key": "show_badge",
+    "types": [
+      "hidden",
+      "checkbox"
+    ]
+  },
+  {
+    "key": "quick_add_enabled",
+    "types": [
+      "hidden",
+      "checkbox"
+    ]
+  },
+  {
+    "key": "quick_add_icon_variant",
+    "types": [
+      "select-one"
+    ],
+    "options": [
+      {
+        "text": "Shopping bag",
+        "value": "bag"
+      },
+      {
+        "text": "Shopping cart",
+        "value": "cart"
+      },
+      {
+        "text": "Shopping basket",
+        "value": "basket"
+      }
+    ]
+  },
+  {
+    "key": "quick_add_icon_style",
+    "types": [
+      "select-one"
+    ],
+    "options": [
+      {
+        "text": "Outline",
+        "value": "outline"
+      },
+      {
+        "text": "Filled",
+        "value": "filled"
+      },
+      {
+        "text": "Rounded",
+        "value": "rounded"
+      }
+    ]
+  },
+  {
+    "key": "quick_add_position",
+    "types": [
+      "radio",
+      "radio",
+      "radio",
+      "radio"
+    ]
+  },
+  {
+    "key": "quick_add_icon_size",
+    "types": [
+      "number"
+    ]
+  },
+  {
+    "key": "quick_add_radius",
+    "types": [
+      "number"
+    ]
+  },
+  {
+    "key": "quick_add_icon_color",
+    "types": [
+      "color"
+    ]
+  },
+  {
+    "key": "quick_add_show_background",
+    "types": [
+      "hidden",
+      "checkbox"
+    ]
+  },
+  {
+    "key": "quick_add_background_color",
+    "types": [
+      "color"
+    ]
+  },
+  {
+    "key": "quick_add_background_size",
+    "types": [
+      "number"
+    ]
+  },
+  {
+    "key": "show_wishlist",
+    "types": [
+      "hidden",
+      "checkbox"
+    ]
+  },
+  {
+    "key": "product_wishlist_icon_variant",
+    "types": [
+      "select-one"
+    ],
+    "options": [
+      {
+        "text": "Heart",
+        "value": "heart"
+      },
+      {
+        "text": "Rounded heart",
+        "value": "rounded"
+      },
+      {
+        "text": "Bookmark",
+        "value": "bookmark"
+      }
+    ]
+  },
+  {
+    "key": "product_wishlist_icon_style",
+    "types": [
+      "select-one"
+    ],
+    "options": [
+      {
+        "text": "Outline",
+        "value": "outline"
+      },
+      {
+        "text": "Filled",
+        "value": "filled"
+      }
+    ]
+  },
+  {
+    "key": "product_wishlist_icon_size",
+    "types": [
+      "number"
+    ]
+  },
+  {
+    "key": "product_wishlist_icon_color",
+    "types": [
+      "color"
+    ]
+  },
+  {
+    "key": "product_wishlist_show_background",
+    "types": [
+      "hidden",
+      "checkbox"
+    ]
+  },
+  {
+    "key": "product_wishlist_background_color",
+    "types": [
+      "color"
+    ]
+  },
+  {
+    "key": "product_wishlist_background_size",
+    "types": [
+      "number"
+    ]
+  },
+  {
+    "key": "product_wishlist_radius",
+    "types": [
+      "number"
+    ]
+  },
+  {
+    "key": "product_wishlist_position",
+    "types": [
+      "radio",
+      "radio",
+      "radio",
+      "radio"
+    ]
+  },
+  {
+    "key": "top_spacing",
+    "types": [
+      "number"
+    ]
+  },
+  {
+    "key": "price_prefix",
+    "types": [
+      "text"
+    ]
+  },
+  {
+    "key": "outer_horizontal_padding",
+    "types": [
+      "number"
+    ]
+  },
+  {
+    "key": "price_size",
+    "types": [
+      "number"
+    ]
+  },
+  {
+    "key": "padding_vertical",
+    "types": [
+      "number"
+    ]
+  },
+  {
+    "key": "padding_horizontal",
+    "types": [
+      "number"
+    ]
+  },
+  {
+    "key": "price_color",
+    "types": [
+      "color"
+    ]
+  },
+  {
+    "key": "content_horizontal_padding",
+    "types": [
+      "number"
+    ]
+  },
+  {
+    "key": "content_top_padding",
+    "types": [
+      "number"
+    ]
+  },
+  {
+    "key": "content_bottom_padding",
+    "types": [
+      "number"
+    ]
+  },
+  {
+    "key": "pagination_mode",
+    "types": [
+      "select-one"
+    ],
+    "options": [
+      {
+        "text": "Page numbers",
+        "value": "numbers"
+      },
+      {
+        "text": "Load more button",
+        "value": "load_more"
+      },
+      {
+        "text": "Automatic loading",
+        "value": "automatic"
+      },
+      {
+        "text": "No pagination",
+        "value": "none"
+      }
+    ]
+  },
+  {
+    "key": "pagination_spacing",
+    "types": [
+      "number"
+    ]
+  },
+  {
+    "key": "pagination_size",
+    "types": [
+      "number"
+    ]
+  },
+  {
+    "key": "pagination_radius",
+    "types": [
+      "number"
+    ]
+  },
+  {
+    "key": "pagination_color",
+    "types": [
+      "color"
+    ]
+  },
+  {
+    "key": "pagination_text_color",
+    "types": [
+      "color"
+    ]
+  },
+  {
+    "key": "products_per_page",
+    "types": [
+      "number"
+    ]
+  },
+  {
+    "key": "pagination_label",
+    "types": [
+      "text"
+    ]
+  },
+  {
+    "key": "margin_top",
+    "types": [
+      "number"
+    ]
+  },
+  {
+    "key": "margin_bottom",
+    "types": [
+      "number"
+    ]
+  },
+  {
+    "key": "space_up",
+    "types": [
+      "number"
+    ]
+  },
+  {
+    "key": "space_down",
+    "types": [
+      "number"
+    ]
+  },
+  {
+    "key": "background_color",
+    "types": [
+      "color"
+    ]
+  }
+]

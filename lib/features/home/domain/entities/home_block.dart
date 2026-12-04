@@ -528,6 +528,9 @@ class ProductGridBlock extends HomeBlock {
     required this.showRating,
     required this.quickAddEnabled,
     this.loadAll = false,
+    this.catalogSettings,
+    this.productLimit,
+    this.catalogQuery = const {},
     this.layout = 'grid',
     this.itemWidth = 168,
     this.source = 'latest',
@@ -536,13 +539,16 @@ class ProductGridBlock extends HomeBlock {
     this.contentBottomPadding = 12,
     this.imageSwipeEnabled = false,
     this.quickAddAppearance = const ProductQuickAddAppearance(),
-	this.wishlistAppearance = const ProductWishlistAppearance(),
+    this.wishlistAppearance = const ProductWishlistAppearance(),
     this.cardOutlineColor,
     this.cardOutlineWidth = 1,
   }) : super(type: HomeBlockType.productGrid);
 
   final String? title;
   final bool loadAll;
+  final Map<String, dynamic>? catalogSettings;
+  final int? productLimit;
+  final Map<String, dynamic> catalogQuery;
   final String layout;
   final double itemWidth;
   final String source;

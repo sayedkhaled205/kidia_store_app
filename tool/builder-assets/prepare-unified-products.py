@@ -74,11 +74,7 @@ def prepare(baseline, fixture, editor_source, output, runtime=None):
 
     frame_html = read(old_frame_html)
     assert frame_html.count(old_frame) == 1
-    css = editor_source.with_suffix('.css').read_text(encoding='utf-8')
-    css_start = css.index('/* Unified product controls:')
-    css_end = css.index('/* End unified product controls. */', css_start)
-    assert frame_html.count('</head>') == 1
-    frame_html = frame_html.replace('</head>', '<style>' + css[css_start:css_end] + '</style></head>')
+    # Keep Product Grid's established editor styling.
     frame_html_name = emit('screen-frame-products-', '.html', frame_html.replace(old_frame,frame_name))
     central = read(old_central)
     assert central.count(old_frame_html) == 2

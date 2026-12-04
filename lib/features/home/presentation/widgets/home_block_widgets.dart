@@ -1,4 +1,7 @@
+import 'package:mobishop_store_app/shared/widgets/product/store_product_card_data.dart';
+import 'package:mobishop_store_app/features/catalog/presentation/widgets/catalog_product_grid.dart';
 import 'package:mobishop_store_app/features/page_builder/domain/cms_page_layout.dart';
+import 'package:mobishop_store_app/features/page_builder/presentation/providers/cms_page_layout_providers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mobishop_store_app/shared/widgets/product/shared_product_card_provider.dart';
 import 'shared_home_product_collection.dart';
@@ -1908,6 +1911,50 @@ class ProductGridBlockWidget extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final catalogSettings = block.catalogSettings;
+    if (catalogSettings != null) {
+      return Column(
+        children: [
+          if (block.title != null || block.showViewAll)
+            HomeBlockTitle(
+              title: block.title ?? '',
+              showAction: block.showViewAll,
+              actionLabel:
+                  block.viewAllLabel ??
+                  (Localizations.localeOf(context).languageCode == 'ar'
+                      ? 'عرض الكل'
+                      : 'View all'),
+              onPressed: block.viewAllAction == null
+                  ? null
+                  : () => onAction(block.viewAllAction!),
+            ),
+          if (block.subtitle != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+              child: Text(block.subtitle!),
+            ),
+          CatalogProductGrid(
+            sliver: false,
+            pageLayout: ref.watch(cmsPageLayoutProvider('catalog')).value,
+            items: block.items
+                .map(StoreProductCardData.home)
+                .toList(growable: false),
+            settings: CmsPageComponent(
+              id: block.id,
+              type: 'product_grid',
+              enabled: true,
+              settings: catalogSettings,
+            ),
+            horizontal: block.layout == 'carousel',
+            itemWidth: block.itemWidth,
+            scrollController: horizontalScrollController,
+            onTap: (index) => block.items[index].action == null
+                ? null
+                : () => onAction(block.items[index].action!),
+          ),
+        ],
+      );
+    }
     if (block.layout == 'carousel') {
       // Reuse the existing row renderer so shared Catalog styling and card
       // interactions remain identical for legacy and unified product sections.

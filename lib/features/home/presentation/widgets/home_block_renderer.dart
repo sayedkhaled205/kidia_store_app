@@ -54,7 +54,7 @@ class HomeBlockRenderer extends StatelessWidget {
           child: AppConfig.isCmsPreview && _emptyProductSection(block)
               ? _PreviewEmptyProducts(block: block)
               : block is ProductGridBlock &&
-                    block.loadAll &&
+                    (block.loadAll || block.catalogSettings != null) &&
                     scrollController != null
               ? KidsHomeProductFeed(
                   block: block,

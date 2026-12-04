@@ -410,7 +410,7 @@ final class MobiShop_Layout_Store {
 			$settings = wp_parse_args(
 				$settings,
 				MobiShop_Block_Registry::defaults(
-					$type
+					$type, $settings
 				)
 			);
 
@@ -487,7 +487,7 @@ final class MobiShop_Layout_Store {
 					$library_settings
 				),
 				MobiShop_Block_Registry::defaults(
-					$type
+					$type, $library_settings
 				)
 			);
 
@@ -581,7 +581,7 @@ final class MobiShop_Layout_Store {
 					'settings'   => wp_parse_args(
 						$settings,
 						MobiShop_Block_Registry::defaults(
-							$type
+							$type, $settings
 						)
 					),
 				);
@@ -943,7 +943,7 @@ final class MobiShop_Layout_Store {
 
 					$block['settings'] = wp_parse_args(
 						$this->sanitize_settings( $source_settings ),
-						MobiShop_Block_Registry::defaults( $type )
+						MobiShop_Block_Registry::defaults( $type, $source_settings )
 					);
 					$block['status'] = 'draft';
 					$preserved[] = $block;
@@ -964,7 +964,7 @@ final class MobiShop_Layout_Store {
 
 			$block['settings'] = wp_parse_args(
 				$settings,
-				MobiShop_Block_Registry::defaults( $type )
+				MobiShop_Block_Registry::defaults( $type, $settings )
 			);
 			$block['status'] = $this->normalize_status(
 				$item['status'] ?? null,

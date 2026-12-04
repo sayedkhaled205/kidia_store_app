@@ -2640,8 +2640,8 @@
     "includes/blocks/class-mobishop-product-grid-block.php": {
       "source": "connectors/woocommerce/source/includes/blocks/class-mobishop-product-grid-block.php",
       "newline": "lf",
-      "source_sha256": "e01605de265182111ea1f54157b559574e76afb3db357a45e8ca9354dea80b52",
-      "sha256": "e01605de265182111ea1f54157b559574e76afb3db357a45e8ca9354dea80b52"
+      "source_sha256": "cc6f81c11f6a21e9fea87bb2550ecde78131b8bcc0b94696b04d3351191de295",
+      "sha256": "cc6f81c11f6a21e9fea87bb2550ecde78131b8bcc0b94696b04d3351191de295"
     },
     "includes/blocks/class-mobishop-promo-strip-block.php": {
       "source": "connectors/woocommerce/source/includes/blocks/class-mobishop-promo-strip-block.php",
@@ -2796,14 +2796,14 @@
     "includes/class-mobishop-block-registry.php": {
       "source": "connectors/woocommerce/source/includes/class-mobishop-block-registry.php",
       "newline": "lf",
-      "source_sha256": "e1e1abc6752b366574543d2183037493f886be8b1ac0ab3e69c916fd4a7d670e",
-      "sha256": "e1e1abc6752b366574543d2183037493f886be8b1ac0ab3e69c916fd4a7d670e"
+      "source_sha256": "ba7e5577e288173e8f15fdbe4bb9e39a568a8657ce2b2e222e61f4ca57baec48",
+      "sha256": "ba7e5577e288173e8f15fdbe4bb9e39a568a8657ce2b2e222e61f4ca57baec48"
     },
     "includes/class-mobishop-block.php": {
       "source": "connectors/woocommerce/source/includes/class-mobishop-block.php",
       "newline": "lf",
-      "source_sha256": "73cd12b3c14dbbc7026b5013d810a6014a7071edee37da70e49f69d75a0b7330",
-      "sha256": "73cd12b3c14dbbc7026b5013d810a6014a7071edee37da70e49f69d75a0b7330"
+      "source_sha256": "1c9574e5399151b06931ecf47a12f8340c4ad175b2b354d842f161395b02f4bf",
+      "sha256": "1c9574e5399151b06931ecf47a12f8340c4ad175b2b354d842f161395b02f4bf"
     },
     "includes/class-mobishop-bundle-recipes.php": {
       "source": "connectors/woocommerce/source/includes/class-mobishop-bundle-recipes.php",
@@ -2856,8 +2856,8 @@
     "includes/class-mobishop-layout-store.php": {
       "source": "connectors/woocommerce/source/includes/class-mobishop-layout-store.php",
       "newline": "lf",
-      "source_sha256": "b92347dd24f8e620b5a47ad0a7fffd1c484e6b5b83e8bbebb692d92a03e21f31",
-      "sha256": "b92347dd24f8e620b5a47ad0a7fffd1c484e6b5b83e8bbebb692d92a03e21f31"
+      "source_sha256": "eb4da7d5c44cff0e1665d9648a33cc91ecf8531bf0a2bb3591cdd2f002f5a990",
+      "sha256": "eb4da7d5c44cff0e1665d9648a33cc91ecf8531bf0a2bb3591cdd2f002f5a990"
     },
     "includes/class-mobishop-license-manager.php": {
       "source": "connectors/woocommerce/source/includes/class-mobishop-license-manager.php",
@@ -2873,9 +2873,9 @@
     },
     "includes/class-mobishop-page-layout-store.php": {
       "source": "connectors/woocommerce/source/includes/class-mobishop-page-layout-store.php",
-      "newline": "binary",
-      "source_sha256": "10da5297352b6c476d68f5f3ca9936b7d1a164fb08d7007ce9f090417b482150",
-      "sha256": "10da5297352b6c476d68f5f3ca9936b7d1a164fb08d7007ce9f090417b482150"
+      "newline": "lf",
+      "source_sha256": "5960525bb5b024cc97267776e80a67a89d1b095808ac6d04bfe1a6e1a32208cb",
+      "sha256": "5960525bb5b024cc97267776e80a67a89d1b095808ac6d04bfe1a6e1a32208cb"
     },
     "includes/class-mobishop-product-channel-visibility.php": {
       "source": "connectors/woocommerce/source/includes/class-mobishop-product-channel-visibility.php",
@@ -3006,8 +3006,8 @@
     "includes/schema/product-grid.php": {
       "source": "connectors/woocommerce/source/includes/schema/product-grid.php",
       "newline": "lf",
-      "source_sha256": "a5ba059a6bf82d40f9df64603e8da2ac621ee96bf22f1d159b378c075a8e1c5b",
-      "sha256": "a5ba059a6bf82d40f9df64603e8da2ac621ee96bf22f1d159b378c075a8e1c5b"
+      "source_sha256": "7c452c4b75120220b2c30c5818e9548592002036ff2466f068655725a4b36ac8",
+      "sha256": "7c452c4b75120220b2c30c5818e9548592002036ff2466f068655725a4b36ac8"
     },
     "includes/schema/promo-strip.php": {
       "source": "connectors/woocommerce/source/includes/schema/promo-strip.php",
@@ -3128,6 +3128,12 @@
       "newline": "lf",
       "source_sha256": "647b30d52f762acbe87134fa74e5604a64a002d376b2da0b8d6fac3dfaefcaf6",
       "sha256": "647b30d52f762acbe87134fa74e5604a64a002d376b2da0b8d6fac3dfaefcaf6"
+    },
+    "admin/partials/page-builder-fields.php": {
+      "source": "mobishop/admin/partials/page-builder-fields.php",
+      "newline": "lf",
+      "source_sha256": "dfcb6a5789ba14f3fba7c8522d67ab64bd7a23649c9c9ba9e82cdb674013e45c",
+      "sha256": "dfcb6a5789ba14f3fba7c8522d67ab64bd7a23649c9c9ba9e82cdb674013e45c"
     }
   },
   "baseline_release": {

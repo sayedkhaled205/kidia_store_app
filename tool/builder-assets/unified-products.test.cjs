@@ -27,9 +27,10 @@ function setup(legacy=false){
   w.eval(fixture.homePreviewContract);
   return {w,card,field,refresh:()=>w.refresh(card)};
 }
-test('grid has one practical panel and switches width/columns without losing values',()=>{
- const s=setup();s.refresh();s.refresh();
- assert.equal(s.card.querySelectorAll('.mobishop-unified-products').length,1);
+test('grid retains its original fields and switches width/columns without a new panel',()=>{
+ const s=setup();const before=Array.from(s.card.querySelectorAll('.mobishop-builder-field'));const parents=before.map(e=>e.parentElement);s.refresh();s.refresh();
+ assert.deepEqual(Array.from(s.card.querySelectorAll('.mobishop-builder-field')),before);before.forEach((e,i)=>assert.equal(e.parentElement,parents[i]));
+ assert.equal(s.card.querySelectorAll('.mobishop-unified-products').length,0);
  assert.equal(s.field('item_width').closest('.mobishop-builder-field').hidden,true);
  s.field('layout').value='carousel';s.field('layout').dispatchEvent(new s.w.Event('change',{bubbles:true}));
  assert.equal(s.field('columns').closest('.mobishop-builder-field').hidden,true);
@@ -56,7 +57,7 @@ test('explicit legacy conversion preserves all original values and isolates libr
   const control=Array.from(s.card.querySelectorAll('[name]')).find(e=>e.name===old.name);
   assert.equal(control.value,old.value,old.name);if(old.checked!==undefined)assert.equal(control.checked,old.checked,old.name);
  }
- s.refresh();assert.equal(s.card.querySelectorAll('[data-convert-product-grid]').length,0);assert.equal(s.card.querySelectorAll('.mobishop-unified-products').length,1);s.w.close();
+ s.refresh();assert.equal(s.card.querySelectorAll('[data-convert-product-grid]').length,0);assert.equal(s.card.querySelectorAll('.mobishop-unified-products').length,0);s.w.close();
 });
 test('preview keeps layout and All, and manual source has no invented View All destination',()=>{
  const s=setup();const api=s.w.KidiaHomePreviewContract;
@@ -69,9 +70,9 @@ test('duplicated legacy and unified cards bind their own controls once',()=>{
  const copy=s.card.cloneNode(true);s.card.after(copy);s.w.refresh(copy);
  copy.querySelector('[data-convert-product-grid]').click();assert.equal(copy.dataset.type,'product_grid');
  const width=copy.querySelector('[name$="[item_width]"]');width.value='164.5';assert.equal(width.validity.valid,true);
- assert.equal(copy.querySelectorAll('.mobishop-unified-products').length,1);
+ assert.equal(copy.querySelectorAll('.mobishop-unified-products').length,0);
  const gridCopy=copy.cloneNode(true);copy.after(gridCopy);s.w.refresh(gridCopy);s.w.refresh(gridCopy);
- assert.equal(gridCopy.querySelectorAll('.mobishop-unified-products').length,1);
+ assert.equal(gridCopy.querySelectorAll('.mobishop-unified-products').length,0);
  assert.equal(gridCopy.querySelectorAll('[name$="[layout]"]').length,1);s.w.close();
 });
 test('conversion retains an invalid legacy count visibly until corrected',()=>{

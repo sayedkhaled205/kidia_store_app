@@ -207,14 +207,15 @@ final class MobiShop_Block_Registry {
     	}
 
     	/**
-    	 * Returns default settings for a block.
+	 * Returns defaults for a new block or for supplied raw saved settings.
     	 *
     	 * @param string $type Block type.
     	 *
     	 * @return array<string, mixed>
     	 */
     	public static function defaults(
-    		string $type
+		string $type,
+		?array $saved_settings = null
     	): array {
     		$type  = sanitize_key( $type );
     		$block = self::get_block( $type );
@@ -222,7 +223,9 @@ final class MobiShop_Block_Registry {
 		if ( $block instanceof MobiShop_Block ) {
 				return array_merge(
 					$block->get_presentation_defaults(),
-					$block->get_default_settings()
+					null === $saved_settings
+						? $block->get_default_settings()
+						: $block->get_instance_default_settings( $saved_settings )
 				);
     		}
 
@@ -345,7 +348,7 @@ final class MobiShop_Block_Registry {
     			'order'    => max( 1, $order ),
     			'settings' => wp_parse_args(
     				$settings,
-    				self::defaults( $type )
+				self::defaults( $type, $settings )
     			),
     		);
     	}

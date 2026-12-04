@@ -110,6 +110,18 @@ void validateCatalogQuery58(
 /// in flight for one hydration, bounding this Home's repository reads.
 const _maxConcurrentCatalogReads = 3;
 
+/// Initial hydration and later pages must keep the same ordering, including
+/// the public contract's name ordering when no sort was saved.
+CatalogSort homeCatalogSort58(Map<String, dynamic> query) => switch (query['mode']) {
+  'best_selling' => CatalogSort.popularity,
+  'top_rated' => CatalogSort.rating,
+  _ => switch (query['sort']) {
+    'newest' => CatalogSort.newest,
+    'relevance' => CatalogSort.relevance,
+    _ => CatalogSort.name,
+  },
+};
+
 Future<HomeLayout> hydrateSavedHome58(
   Map<String, dynamic> saved,
   CatalogRepository repository, {
@@ -247,15 +259,7 @@ Future<HomeBlock> _hydrateCatalogBlock58(
       () => repository.getProducts(
         CatalogProductQuery(
           perPage: query['limit'] as int,
-          sort: switch (query['mode']) {
-            'best_selling' => CatalogSort.popularity,
-            'top_rated' => CatalogSort.rating,
-            _ => switch (query['sort']) {
-              'newest' => CatalogSort.newest,
-              'relevance' => CatalogSort.relevance,
-              _ => CatalogSort.name,
-            },
-          },
+          sort: homeCatalogSort58(query),
           featured: query['mode'] == 'featured' ? true : null,
           onSale: query['mode'] == 'on_sale' ? true : null,
           categoryIds: query['mode'] == 'category'
@@ -454,6 +458,9 @@ ProductGridBlock _grid(
 ) => ProductGridBlock(
   id: b.id,
   loadAll: b.loadAll,
+  catalogSettings: b.catalogSettings,
+  productLimit: b.productLimit,
+  catalogQuery: Map<String, dynamic>.unmodifiable(query),
   layout: b.layout,
   itemWidth: b.itemWidth,
   // The normalized bundle carries selection only in catalog_query.

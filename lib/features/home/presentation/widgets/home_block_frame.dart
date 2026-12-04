@@ -2,19 +2,26 @@ import 'package:flutter/material.dart';
 import 'package:mobishop_store_app/features/home/domain/entities/home_block.dart';
 
 class HomeBlockFrame extends StatelessWidget {
-  const HomeBlockFrame({
-    required this.block,
-    required this.child,
-    super.key,
-  });
+  const HomeBlockFrame({required this.block, required this.child, super.key});
 
   final HomeBlock block;
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
-    final HomeBlockPresentation style = block.presentation;
-    final double screenScale = homeResponsiveScale(context);
+    final catalogGrid =
+        block is ProductGridBlock &&
+        (block as ProductGridBlock).catalogSettings != null;
+    // The Catalog element owns its own spacing; retain only Home-only framing.
+    final style = catalogGrid
+        ? HomeBlockPresentation(
+            marginHorizontal: block.presentation.marginHorizontal,
+            backgroundColor: block.presentation.backgroundColor,
+            borderRadius: block.presentation.borderRadius,
+            contentScale: block.presentation.contentScale,
+          )
+        : block.presentation;
+    final double screenScale = catalogGrid ? 1 : homeResponsiveScale(context);
     // An unset block background must remain transparent. Falling back to the
     // theme surface introduced the grey bands that were not present in the
     // Builder preview.
@@ -30,14 +37,9 @@ class HomeBlockFrame extends StatelessWidget {
         0,
       ),
       child: Transform.translate(
-        offset: Offset(
-          0,
-          (style.marginBottom - style.marginTop) * screenScale,
-        ),
+        offset: Offset(0, (style.marginBottom - style.marginTop) * screenScale),
         child: ClipRRect(
-          borderRadius: BorderRadius.circular(
-            style.borderRadius * screenScale,
-          ),
+          borderRadius: BorderRadius.circular(style.borderRadius * screenScale),
           child: ColoredBox(
             color: background,
             child: Padding(
@@ -109,7 +111,5 @@ Color? _optionalColor(String? value) {
   }
   final String hex = value.replaceFirst('#', '');
   final int? parsed = int.tryParse(hex, radix: 16);
-  return parsed == null || hex.length != 6
-      ? null
-      : Color(0xFF000000 | parsed);
+  return parsed == null || hex.length != 6 ? null : Color(0xFF000000 | parsed);
 }

@@ -60,6 +60,17 @@ abstract class MobiShop_Block {
 	}
 
 	/**
+	 * Defaults for an existing saved instance, before any merge adds new keys.
+	 * New instances still use get_default_settings().
+	 *
+	 * @param array<string, mixed> $settings Raw saved settings.
+	 * @return array<string, mixed>
+	 */
+	public function get_instance_default_settings( array $settings ): array {
+		return $this->get_default_settings();
+	}
+
+	/**
 	 * Sanitizes submitted settings.
 	 *
 	 * Child blocks may override this method.
@@ -154,7 +165,7 @@ abstract class MobiShop_Block {
 			$this->sanitize_heading_translations( $settings ),
 			wp_parse_args(
 				$this->sanitize_settings( $settings ),
-				$this->get_default_settings()
+				$this->get_instance_default_settings( $settings )
 			)
 		);
 
@@ -189,7 +200,7 @@ abstract class MobiShop_Block {
 		$data = $this->build_api_data(
 			wp_parse_args(
 				$settings,
-				$this->get_default_settings()
+				$this->get_instance_default_settings( $settings )
 			)
 		);
 

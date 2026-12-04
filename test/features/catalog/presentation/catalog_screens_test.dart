@@ -31,8 +31,16 @@ import 'package:mobishop_store_app/features/search/presentation/search_screen.da
 import 'package:mobishop_store_app/features/page_builder/presentation/widgets/cms_page_chrome.dart';
 import 'package:mobishop_store_app/features/page_builder/domain/cms_page_layout.dart';
 import 'package:mobishop_store_app/features/page_builder/presentation/providers/cms_page_layout_providers.dart';
+import 'package:mobishop_store_app/features/catalog/presentation/widgets/catalog_product_grid.dart';
 
 void main() {
+  testWidgets('Catalog page instantiates the same grid renderer used by Home', (tester) async {
+    await tester.pumpWidget(_app(_ScreenCatalogRepository(),
+      const CatalogProductListScreen(request: CatalogProductListRequest(title: 'Products'))));
+    await tester.pumpAndSettle();
+    expect(find.byType(CatalogProductGrid), findsOneWidget);
+    expect(tester.widget<CatalogProductGrid>(find.byType(CatalogProductGrid)).sliver, isTrue);
+  });
   viewportRotationTests('Home', (tester,size) => tester.pumpWidget(_app(_ScreenCatalogRepository(), const HomePage())));
 
   viewportRotationTests('Categories', (tester, size) => tester.pumpWidget(_app(_ScreenCatalogRepository(categoryLayout:'visual_grid'), const CategoriesScreen())));
