@@ -84,7 +84,7 @@
 				}
 			});
 		}
-		if (container.dataset.mobishopSectioned === "1") { return; }
+		if (container.dataset.mobishopSectioned === "1") { compactHomeProductGrid(container); return; }
 		Array.prototype.forEach.call(container.querySelectorAll(":scope > .mobishop-settings-section-title"), function (heading) { heading.remove(); });
 		var children = Array.prototype.filter.call(container.children, function (node) {
 			return !node.classList.contains("mobishop-settings-section-title") && (node.querySelector("input,select,textarea,button") || node.matches("label"));
@@ -102,12 +102,16 @@
 				var productMatch = productInput && productInput.name.match(/\[settings\]\[([^\]]+)\]/);
 				var productKey = productMatch ? productMatch[1] : "";
 				if (/^(title|subtitle|source|limit|category_id|product_ids)$/.test(productKey)) { section = "content_data"; }
-				else if (/^(show_view_all|view_all_label|action_type|action_value)$/.test(productKey)) { section = "carousel_actions"; }
+				else if (/^(show_view_all|view_all_label|action_type|action_value|show_arrows|arrow_style|arrow_position|arrow_size|arrow_color|arrow_background)$/.test(productKey)) { section = "carousel_actions"; }
 				else if (/^(card_style|item_width|columns|gap|image_ratio|card_radius|enable_image_swipe)$/.test(productKey)) { section = "card_layout"; }
 				else if (/^(show_name|show_price|show_regular_price|show_badge|show_rating)$/.test(productKey)) { section = "carousel_visibility"; }
 				else if (/^quick_add_/.test(productKey)) { section = "quick_add"; }
 				else if (/^(show_wishlist|product_wishlist_)/.test(productKey)) { section = "carousel_wishlist"; }
 				else if (/^pagination_|^products_per_page$/.test(productKey)) { section = "pagination"; }
+			}
+			if (homeBlock && homeBlock.dataset.type === "product_grid") {
+				if (/^(title|subtitle)(?:_(?:ar|en))?$/.test(productKey)) { section = "text"; }
+				else if (/^(image_radius|image_inset|image_padding|price_color|content_horizontal_padding|content_top_padding|content_bottom_padding)$/.test(productKey)) { section = "card_layout"; }
 			}
 			if (element && element.dataset.element === "wishlist_grid" && /^(image|layout|colors|products|card_layout|content_data|carousel_visibility)$/.test(section)) {
 				section = "wishlist_products";
@@ -134,6 +138,7 @@
 			buckets[section].push(node);
 		});
 		var sectionOrder = Object.keys(labels);
+		if (homeBlock && homeBlock.dataset.type === "product_grid") { sectionOrder = ["text"].concat(sectionOrder.filter(function (key) { return key !== "text"; })); }
 		if (container.classList.contains("mobishop-category-general-fields")) {
 			sectionOrder = sectionOrder.filter(function (section) { return section !== "layout"; });
 			sectionOrder.push("layout");
@@ -167,6 +172,44 @@
 			buildProductIconPanel(container, "carousel_wishlist", "show_wishlist");
 		}
 		container.dataset.mobishopSectioned = "1";
+		compactHomeProductGrid(container);
+	}
+
+	// Home Product Grid editor organization only. Move existing controls, never clone values.
+	function compactHomeProductGrid(container) {
+		var block = container.closest('.mobishop-builder-block[data-type="product_grid"]');
+		if (!block || !container.classList.contains('mobishop-builder-settings-content')) return;
+		block.classList.add('mobishop-home-product-grid-compact');
+		var fields = Array.prototype.filter.call(container.children, function (node) { return node.classList.contains('mobishop-builder-field'); });
+		function key(field) { var input = field.querySelector('[name*="[settings]"]'); var match = input && input.name.match(/\[settings\]\[([^\]]+)\]/); return match ? match[1] : ''; }
+		function heading(section) { return container.querySelector(':scope > .mobishop-settings-section-title--' + section); }
+		var text = heading('text');
+		var textFields = fields.filter(function (field) { return /^(title|subtitle)(?:_(?:ar|en))?$/.test(key(field)); });
+		if (textFields.length) {
+			if (!text) { text = document.createElement('div'); text.className = 'mobishop-settings-section-title mobishop-settings-section-title--text'; text.textContent = labels.text; }
+			var first = container.firstElementChild;
+			if (first !== text) container.insertBefore(text, first);
+			var cursor = text;
+			textFields.forEach(function (field) { if (cursor.nextElementSibling !== field) cursor.after(field); cursor = field; });
+		}
+		var layout = heading('card_layout');
+		if (layout) {
+			var cursor = layout;
+			fields.filter(function (field) { return /^(image_radius|image_inset|image_padding|price_color|content_horizontal_padding|content_top_padding|content_bottom_padding)$/.test(key(field)); }).forEach(function (field) { if (cursor.nextElementSibling !== field) cursor.after(field); cursor = field; });
+		}
+		var visibility = heading('carousel_visibility');
+		var row = container.querySelector(':scope > .mobishop-home-product-visibility-row');
+		var toggles = fields.filter(function (field) { return /^(show_name|show_price|show_regular_price|show_rating|show_badge)$/.test(key(field)); });
+		if (visibility && toggles.length) {
+			if (!row) { row = document.createElement('div'); row.className = 'mobishop-home-product-visibility-row'; visibility.after(row); }
+			toggles.forEach(function (field) { row.appendChild(field); });
+		}
+		['image', 'colors', 'products', 'content_data'].forEach(function (section) {
+			var title = heading(section); if (!title) return;
+			var next = title.nextElementSibling;
+			while (next && next.matches('input[type="hidden"]')) next = next.nextElementSibling;
+			if (!next || next.classList.contains('mobishop-settings-section-title') || next.classList.contains('mobishop-product-icon-panel')) title.remove();
+		});
 	}
 
 	/*
@@ -399,7 +442,12 @@
 		});
 		document.addEventListener("input", function (event) { if (event.target.matches && event.target.matches('input[type="range"]')) { updateRange(event.target); } });
 		if (window.MutationObserver) {
-			new MutationObserver(function (records) { records.forEach(function (record) { record.addedNodes.forEach(function (node) { if (node.nodeType === 1) { sectionAll(node); } }); }); }).observe(document.body, { childList: true, subtree: true });
+			new MutationObserver(function (records) { records.forEach(function (record) {
+				record.addedNodes.forEach(function (node) { if (node.nodeType === 1) { sectionAll(node); } });
+				var target = record.target.nodeType === 1 ? record.target : record.target.parentElement;
+				var container = target && target.closest('.mobishop-builder-settings-content');
+				if (container && container.dataset.mobishopSectioned === '1' && container.closest('.mobishop-builder-block[data-type="product_grid"]')) compactHomeProductGrid(container);
+			}); }).observe(document.body, { childList: true, subtree: true });
 		}
 	}
 

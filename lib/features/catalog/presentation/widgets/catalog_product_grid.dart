@@ -122,6 +122,7 @@ class CatalogProductGrid extends StatelessWidget {
         child: horizontal
             ? _HorizontalCatalogProducts(
                 controller: scrollController,
+                settings: settings,
                 count: items.length,
                 itemWidth: itemWidth,
                 gap: gap,
@@ -150,6 +151,7 @@ class CatalogProductGrid extends StatelessWidget {
 /// products or reproduce their typography in a height estimator.
 class _HorizontalCatalogProducts extends StatefulWidget {
   const _HorizontalCatalogProducts({
+    required this.settings,
     required this.count,
     required this.itemWidth,
     required this.gap,
@@ -157,6 +159,7 @@ class _HorizontalCatalogProducts extends StatefulWidget {
     required this.itemBuilder,
     this.controller,
   });
+  final CmsPageComponent settings;
   final int count;
   final double itemWidth, gap, initialHeight;
   final Widget Function(int) itemBuilder;
@@ -172,6 +175,114 @@ class _HorizontalCatalogProductsState
   final _pending = <Object, double?>{};
   bool _scheduled = false;
   double? _height;
+
+  ScrollController? _ownedController;
+  ScrollController get _controller =>
+      widget.controller ?? (_ownedController ??= ScrollController());
+  bool _overflow = false, _atStart = true, _atEnd = true;
+  bool _refreshScheduled = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller.addListener(_refreshNavigation);
+    _scheduleNavigation();
+  }
+
+  @override
+  void didUpdateWidget(covariant _HorizontalCatalogProducts oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.controller != widget.controller) {
+      (oldWidget.controller ?? _ownedController)?.removeListener(
+        _refreshNavigation,
+      );
+      _controller.addListener(_refreshNavigation);
+    }
+    _scheduleNavigation();
+  }
+
+  void _scheduleNavigation() {
+    if (_refreshScheduled) return;
+    _refreshScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _refreshScheduled = false;
+      if (mounted) _refreshNavigation();
+    });
+  }
+
+  void _refreshNavigation() {
+    if (!mounted ||
+        !_controller.hasClients ||
+        _controller.positions.length != 1) {
+      return;
+    }
+    final position = _controller.position;
+    final overflow = position.maxScrollExtent > 1;
+    final start = position.pixels <= position.minScrollExtent + 1;
+    final end = position.pixels >= position.maxScrollExtent - 1;
+    if (overflow != _overflow || start != _atStart || end != _atEnd) {
+      setState(() {
+        _overflow = overflow;
+        _atStart = start;
+        _atEnd = end;
+      });
+    }
+  }
+
+  void _move(int direction) {
+    if (!_controller.hasClients || _controller.positions.length != 1) return;
+    final position = _controller.position;
+    final target =
+        (position.pixels + direction * (widget.itemWidth + widget.gap))
+            .clamp(position.minScrollExtent, position.maxScrollExtent)
+            .toDouble();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _controller.jumpTo(target);
+    } else {
+      _controller.animateTo(
+        target,
+        duration: const Duration(milliseconds: 300),
+        curve: Curves.easeInOut,
+      );
+    }
+  }
+
+  Widget _arrow(int direction) {
+    final rtl = Directionality.of(context) == TextDirection.rtl;
+    final style = widget.settings.string('arrow_style', 'circle');
+    return IconButton(
+      key: ValueKey('product-carousel-${direction < 0 ? 'previous' : 'next'}'),
+      tooltip: direction < 0
+          ? (rtl ? 'السابق' : 'Previous')
+          : (rtl ? 'التالي' : 'Next'),
+      onPressed: (direction < 0 ? _atStart : _atEnd)
+          ? null
+          : () => _move(direction),
+      iconSize: widget.settings
+          .number('arrow_size', 22)
+          .clamp(16, 36)
+          .toDouble(),
+      color: _elementColor(widget.settings.string('arrow_color', '#1F2933')),
+      style: IconButton.styleFrom(
+        backgroundColor: style == 'plain'
+            ? Colors.transparent
+            : _elementColor(
+                widget.settings.string('arrow_background', '#FFFFFF'),
+              ),
+        shape: style == 'rounded'
+            ? RoundedRectangleBorder(borderRadius: BorderRadius.circular(10))
+            : const CircleBorder(),
+      ),
+      icon: Icon(direction < 0 ? Icons.chevron_left : Icons.chevron_right),
+    );
+  }
+
+  @override
+  void dispose() {
+    (widget.controller ?? _ownedController)?.removeListener(_refreshNavigation);
+    _ownedController?.dispose();
+    super.dispose();
+  }
 
   void _measure(Object token, double? height) {
     _pending[token] = height;
@@ -194,30 +305,71 @@ class _HorizontalCatalogProductsState
   }
 
   @override
-  Widget build(BuildContext context) => SizedBox(
-    height: widget.count == 0 ? 0 : _height ?? widget.initialHeight,
-    child: ListView.separated(
-      controller: widget.controller,
-      primary: false,
-      scrollDirection: Axis.horizontal,
-      padding: EdgeInsets.zero,
-      addAutomaticKeepAlives: false,
-      itemCount: widget.count,
-      separatorBuilder: (_, index) => SizedBox(width: widget.gap),
-      itemBuilder: (_, index) => SizedBox(
-        width: widget.itemWidth,
-        child: OverflowBox(
-          alignment: Alignment.topCenter,
-          minHeight: 0,
-          maxHeight: double.infinity,
-          child: _MeasureCatalogCard(
-            onSize: _measure,
-            child: widget.itemBuilder(index),
+  Widget build(BuildContext context) {
+    _scheduleNavigation();
+    final viewport = SizedBox(
+      height: widget.count == 0 ? 0 : _height ?? widget.initialHeight,
+      child: NotificationListener<ScrollMetricsNotification>(
+        onNotification: (_) {
+          _scheduleNavigation();
+          return false;
+        },
+        child: ListView.separated(
+          controller: _controller,
+          primary: false,
+          scrollDirection: Axis.horizontal,
+          padding: EdgeInsets.zero,
+          addAutomaticKeepAlives: false,
+          itemCount: widget.count,
+          separatorBuilder: (_, index) => SizedBox(width: widget.gap),
+          itemBuilder: (_, index) => SizedBox(
+            width: widget.itemWidth,
+            child: OverflowBox(
+              alignment: Alignment.topCenter,
+              minHeight: 0,
+              maxHeight: double.infinity,
+              child: _MeasureCatalogCard(
+                onSize: _measure,
+                child: widget.itemBuilder(index),
+              ),
+            ),
           ),
         ),
       ),
-    ),
-  );
+    );
+    if (!widget.settings.boolean('show_arrows', false) || !_overflow) {
+      return viewport;
+    }
+    if (widget.settings.string('arrow_position', 'sides') == 'bottom') {
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          viewport,
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [_arrow(-1), _arrow(1)],
+          ),
+        ],
+      );
+    }
+    return Stack(
+      children: [
+        viewport,
+        PositionedDirectional(
+          start: 0,
+          top: 0,
+          bottom: 0,
+          child: Center(child: _arrow(-1)),
+        ),
+        PositionedDirectional(
+          end: 0,
+          top: 0,
+          bottom: 0,
+          child: Center(child: _arrow(1)),
+        ),
+      ],
+    );
+  }
 }
 
 class _MeasureCatalogCard extends SingleChildRenderObjectWidget {
@@ -254,7 +406,10 @@ class _CatalogCardSize extends RenderProxyBox {
 }
 
 Color _elementColor(String value) {
-  final hex = value.trim().replaceFirst('#', '');
+  var hex = value.trim().replaceFirst('#', '');
+  if (RegExp(r'^[0-9a-fA-F]{3}$').hasMatch(hex)) {
+    hex = hex.split('').map((digit) => '$digit$digit').join();
+  }
   if (!RegExp(r'^[0-9a-fA-F]{6}$').hasMatch(hex)) return Colors.white;
   return Color(int.parse('FF$hex', radix: 16));
 }

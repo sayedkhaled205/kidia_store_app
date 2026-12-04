@@ -65,8 +65,12 @@ jobs:
         run: find mobishop -type f -name '*.php' -print0 | xargs -0 -n1 php -l
       - name: Check JavaScript syntax
         run: find mobishop -type f -name '*.js' -print0 | xargs -0 -n1 node --check
+      - name: Check Home Product Grid navigation contracts
+        run: php mobishop/tests/product-grid-navigation-test.php
       - name: Install Builder browser test dependencies
         run: npm ci
+      - name: Check Home Product Grid editor organization
+        run: node --test mobishop/tests/home-product-grid-organization-test.cjs
       - name: Validate signed dual-platform build workflow
         run: |
           python3 -m pip install PyYAML==6.0.2

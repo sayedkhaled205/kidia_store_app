@@ -205,7 +205,19 @@ final class MobiShop_Product_Grid_Block extends MobiShop_Block {
 			? MobiShop_Page_Layout_Store::sanitize_catalog_product_grid_settings( $settings )
 			: $this->sanitize_legacy_appearance( $settings );
 
-		return array_merge( $catalog_settings, array(
+		$navigation_keys = array( 'show_arrows', 'arrow_style', 'arrow_position', 'arrow_size', 'arrow_color', 'arrow_background' );
+		// Legacy records without navigation retain their exact read-only contract.
+		$navigation = array_key_exists( 'products_per_page', $settings ) || array_intersect_key( $settings, array_flip( $navigation_keys ) )
+			? array(
+			'show_arrows'    => ! empty( $settings['show_arrows'] ),
+			'arrow_style'    => in_array( $settings['arrow_style'] ?? '', array( 'circle', 'rounded', 'plain' ), true ) ? $settings['arrow_style'] : 'circle',
+			'arrow_position' => in_array( $settings['arrow_position'] ?? '', array( 'sides', 'bottom' ), true ) ? $settings['arrow_position'] : 'sides',
+			'arrow_size'     => max( 16, min( 36, (float) ( $settings['arrow_size'] ?? 22 ) ) ),
+			'arrow_color'    => sanitize_hex_color( $settings['arrow_color'] ?? '' ) ?: '#1F2933',
+			'arrow_background' => sanitize_hex_color( $settings['arrow_background'] ?? '' ) ?: '#FFFFFF',
+			) : array();
+
+		return array_merge( $catalog_settings, $navigation, array(
 			'title'          => sanitize_text_field( (string) ( $settings['title'] ?? '' ) ),
 			'subtitle'       => sanitize_textarea_field( (string) ( $settings['subtitle'] ?? '' ) ),
 			'source'         => $source,
@@ -303,6 +315,7 @@ final class MobiShop_Product_Grid_Block extends MobiShop_Block {
 			'columns'         => $settings['columns'],
 			'layout'          => $settings['layout'],
 			'item_width'      => $settings['item_width'],
+			...array_intersect_key( $settings, array_flip( array( 'show_arrows', 'arrow_style', 'arrow_position', 'arrow_size', 'arrow_color', 'arrow_background' ) ) ),
 			'show_view_all'   => $settings['show_view_all'],
 			'view_all_label'  => $settings['view_all_label'],
 			'view_all_action' => $this->get_view_all_action( $settings ),
