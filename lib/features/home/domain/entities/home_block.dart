@@ -528,6 +528,8 @@ class ProductGridBlock extends HomeBlock {
     required this.showRating,
     required this.quickAddEnabled,
     this.loadAll = false,
+    this.layout = 'grid',
+    this.itemWidth = 168,
     this.source = 'latest',
     this.categoryId = 0,
     this.productIds = const [],
@@ -541,6 +543,8 @@ class ProductGridBlock extends HomeBlock {
 
   final String? title;
   final bool loadAll;
+  final String layout;
+  final double itemWidth;
   final String source;
   final int categoryId;
   final List<int> productIds;

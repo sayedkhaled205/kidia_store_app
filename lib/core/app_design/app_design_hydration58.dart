@@ -454,6 +454,8 @@ ProductGridBlock _grid(
 ) => ProductGridBlock(
   id: b.id,
   loadAll: b.loadAll,
+  layout: b.layout,
+  itemWidth: b.itemWidth,
   // The normalized bundle carries selection only in catalog_query.
   // Keep that same selection when the All feed requests later pages.
   source: switch (query['mode']) {

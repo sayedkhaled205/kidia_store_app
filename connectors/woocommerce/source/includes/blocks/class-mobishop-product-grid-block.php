@@ -41,6 +41,8 @@ final class MobiShop_Product_Grid_Block extends MobiShop_Block {
 			'source'         => 'latest',
 			'limit'          => 8,
 			'columns'        => 2,
+			'layout'         => 'grid',
+			'item_width'     => 168,
 			'category_id'    => 0,
 			'product_ids'    => '',
 			'show_view_all'  => true,
@@ -102,6 +104,8 @@ final class MobiShop_Product_Grid_Block extends MobiShop_Block {
 
 		$source = sanitize_key( (string) ( $settings['source'] ?? 'latest' ) );
 
+		if ( 'sale' === $source ) { $source = 'on_sale'; }
+
 		if ( ! in_array( $source, $allowed_sources, true ) ) {
 			$source = 'latest';
 		}
@@ -148,6 +152,8 @@ final class MobiShop_Product_Grid_Block extends MobiShop_Block {
 			'source'         => $source,
 			'limit'          => 'all' === ( $settings['limit'] ?? '' ) ? 'all' : max( 1, min( 50, absint( $settings['limit'] ?? 8 ) ) ),
 			'columns'        => max( 1, min( 4, absint( $settings['columns'] ?? 2 ) ) ),
+			'layout'         => in_array( $settings['layout'] ?? 'grid', array( 'grid', 'carousel' ), true ) ? ( $settings['layout'] ?? 'grid' ) : 'grid',
+			'item_width'     => max( 110, min( 260, (float) ( $settings['item_width'] ?? 168 ) ) ),
 			'category_id'    => absint( $settings['category_id'] ?? 0 ),
 			'product_ids'    => implode( ',', $product_ids ),
 			'show_view_all'  => ! empty( $settings['show_view_all'] ),
@@ -265,6 +271,8 @@ final class MobiShop_Product_Grid_Block extends MobiShop_Block {
 			'category_id'     => $settings['category_id'],
 			'product_ids'     => $settings['product_ids'],
 			'columns'         => $settings['columns'],
+			'layout'          => $settings['layout'],
+			'item_width'      => $settings['item_width'],
 			'show_view_all'   => $settings['show_view_all'],
 			'view_all_label'  => $settings['view_all_label'],
 			'view_all_action' => $this->get_view_all_action( $settings ),
@@ -316,7 +324,7 @@ final class MobiShop_Product_Grid_Block extends MobiShop_Block {
 		);
 
 		$sources = array(
-			'latest'       => __( 'Latest Products', 'mobi2app-connector' ),
+			'latest'       => __( 'New arrivals / Latest products', 'mobi2app-connector' ),
 			'featured'     => __( 'Featured Products', 'mobi2app-connector' ),
 			'on_sale'      => __( 'On Sale', 'mobi2app-connector' ),
 			'best_selling' => __( 'Best Selling', 'mobi2app-connector' ),
@@ -338,12 +346,14 @@ final class MobiShop_Product_Grid_Block extends MobiShop_Block {
 		);
 		?>
 		<div class="mobishop-builder-grid">
+            <div class="mobishop-builder-field"><label><?php esc_html_e( 'Layout', 'mobi2app-connector' ); ?></label><select class="mobishop-product-layout" name="blocks[<?php echo esc_attr( (string) $index ); ?>][settings][layout]"><option value="grid" <?php selected( 'grid', $settings['layout'] ); ?>><?php esc_html_e( 'Grid', 'mobi2app-connector' ); ?></option><option value="carousel" <?php selected( 'carousel', $settings['layout'] ); ?>><?php esc_html_e( 'Horizontal row', 'mobi2app-connector' ); ?></option></select></div>
+            <div class="mobishop-builder-field" data-product-horizontal><label><?php esc_html_e( 'Card width', 'mobi2app-connector' ); ?></label><input type="number" min="110" max="260" step="any" name="blocks[<?php echo esc_attr( (string) $index ); ?>][settings][item_width]" value="<?php echo esc_attr( (string) $settings['item_width'] ); ?>"></div>
 			<div class="mobishop-builder-field mobishop-builder-field--full">
 				<label><?php esc_html_e( 'Section Title', 'mobi2app-connector' ); ?></label>
 				<input type="text" name="blocks[<?php echo esc_attr( (string) $index ); ?>][settings][title]" value="<?php echo esc_attr( $settings['title'] ); ?>">
 			</div>
 			<div class="mobishop-builder-field"><label><?php esc_html_e( 'Card Style', 'mobi2app-connector' ); ?></label><select name="blocks[<?php echo esc_attr( (string) $index ); ?>][settings][card_style]"><option value="outlined" <?php selected( 'outlined', $settings['card_style'] ); ?>><?php esc_html_e( 'Outlined', 'mobi2app-connector' ); ?></option><option value="elevated" <?php selected( 'elevated', $settings['card_style'] ); ?>><?php esc_html_e( 'Elevated', 'mobi2app-connector' ); ?></option><option value="minimal" <?php selected( 'minimal', $settings['card_style'] ); ?>><?php esc_html_e( 'Minimal', 'mobi2app-connector' ); ?></option><option value="no_shadow" <?php selected( 'no_shadow', $settings['card_style'] ); ?>><?php esc_html_e( 'No shadow', 'mobi2app-connector' ); ?></option></select></div>
-			<div class="mobishop-builder-field"><label><?php esc_html_e( 'Image Ratio', 'mobi2app-connector' ); ?></label><input type="number" min="0.6" max="1.8" step="0.1" name="blocks[<?php echo esc_attr( (string) $index ); ?>][settings][image_ratio]" value="<?php echo esc_attr( (string) $settings['image_ratio'] ); ?>"></div>
+			<div class="mobishop-builder-field"><label><?php esc_html_e( 'Image Ratio', 'mobi2app-connector' ); ?></label><input type="number" min="0.6" max="1.8" step="any" name="blocks[<?php echo esc_attr( (string) $index ); ?>][settings][image_ratio]" value="<?php echo esc_attr( (string) $settings['image_ratio'] ); ?>"></div>
 			<div class="mobishop-builder-field"><label><input type="checkbox" name="blocks[<?php echo esc_attr( (string) $index ); ?>][settings][enable_image_swipe]" value="1" <?php checked( true, $settings['enable_image_swipe'] ); ?>> <?php esc_html_e( 'Swipe product images on the card', 'mobi2app-connector' ); ?></label></div>
 			<div class="mobishop-builder-field"><label><?php esc_html_e( 'Card Radius', 'mobi2app-connector' ); ?></label><input type="number" min="0" max="40" name="blocks[<?php echo esc_attr( (string) $index ); ?>][settings][card_radius]" value="<?php echo esc_attr( (string) $settings['card_radius'] ); ?>"></div>
 			<?php foreach ( array( 'show_name' => __( 'Show Name', 'mobi2app-connector' ), 'show_price' => __( 'Show Price', 'mobi2app-connector' ), 'show_regular_price' => __( 'Show Regular Price', 'mobi2app-connector' ), 'show_badge' => __( 'Show Badge', 'mobi2app-connector' ), 'show_rating' => __( 'Show Rating', 'mobi2app-connector' ), 'quick_add_enabled' => __( 'Quick add to cart', 'mobi2app-connector' ) ) as $key => $label ) : ?>

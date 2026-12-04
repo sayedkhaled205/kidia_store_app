@@ -18,6 +18,7 @@ class SharedHomeProductCollection extends StatelessWidget {
     this.viewAllLabel,
     this.columns = 2,
     this.itemWidth,
+    this.scrollController,
     super.key,
   });
   final List<HomeProductItem> items;
@@ -28,6 +29,7 @@ class SharedHomeProductCollection extends StatelessWidget {
   final bool showViewAll;
   final int columns;
   final double? itemWidth;
+  final ScrollController? scrollController;
 
   @override
   Widget build(BuildContext context) {
@@ -68,6 +70,7 @@ class SharedHomeProductCollection extends StatelessWidget {
                     math.max(height, _cardHeight(context, item, itemWidth!)),
               ),
               child: ListView.separated(
+                controller: scrollController,
                 scrollDirection: Axis.horizontal,
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 itemCount: items.length,

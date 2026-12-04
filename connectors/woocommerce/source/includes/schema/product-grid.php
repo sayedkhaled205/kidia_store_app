@@ -8,7 +8,7 @@ return array(
 	'icon'        => 'dashicons-grid-view',
 	'defaults'    => array(
 		'title' => '', 'subtitle' => '', 'source' => 'latest', 'limit' => 8,
-		'columns' => 2, 'category_id' => 0, 'product_ids' => '',
+		'layout' => 'grid', 'item_width' => 168, 'columns' => 2, 'category_id' => 0, 'product_ids' => '',
 		'show_view_all' => true, 'view_all_label' => '', 'action_type' => '', 'action_value' => '',
 		'card_style' => 'outlined', 'image_ratio' => 1, 'card_radius' => 20, 'enable_image_swipe' => false,
 		'show_name' => true, 'show_price' => true, 'show_regular_price' => true,
@@ -27,7 +27,9 @@ return array(
 	'fields'      => array(
 		array( 'key' => 'title', 'label' => __( 'Section title', 'mobi2app-connector' ), 'type' => 'text', 'default' => '' ),
 		array( 'key' => 'subtitle', 'label' => __( 'Subtitle', 'mobi2app-connector' ), 'type' => 'text', 'default' => '' ),
-		array( 'key' => 'source', 'type' => 'select', 'default' => 'latest' ),
+        array( 'key' => 'layout', 'label' => __( 'Layout', 'mobi2app-connector' ), 'type' => 'select', 'default' => 'grid', 'options' => array( 'grid' => __( 'Grid', 'mobi2app-connector' ), 'carousel' => __( 'Horizontal row', 'mobi2app-connector' ) ) ),
+        array( 'key' => 'item_width', 'label' => __( 'Card width', 'mobi2app-connector' ), 'type' => 'number', 'default' => 168, 'min' => 110, 'max' => 260, 'step' => 'any' ),
+        array( 'key' => 'source', 'label' => __( 'Product source', 'mobi2app-connector' ), 'type' => 'select', 'default' => 'latest', 'options' => array( 'latest' => __( 'New arrivals / Latest products', 'mobi2app-connector' ), 'featured' => __( 'Featured products', 'mobi2app-connector' ), 'on_sale' => __( 'On sale', 'mobi2app-connector' ), 'best_selling' => __( 'Best selling', 'mobi2app-connector' ), 'top_rated' => __( 'Top rated', 'mobi2app-connector' ), 'category' => __( 'Specific category', 'mobi2app-connector' ), 'manual' => __( 'Manual selection', 'mobi2app-connector' ), 'random' => __( 'Random (legacy)', 'mobi2app-connector' ) ) ),
 		array( 'key' => 'columns', 'type' => 'number', 'default' => 2, 'min' => 1, 'max' => 4 ),
 		array( 'key' => 'limit', 'type' => 'number', 'default' => 8, 'min' => 1, 'max' => 50 ),
 		array( 'key' => 'category_id', 'label' => __( 'Category ID', 'mobi2app-connector' ), 'type' => 'number', 'default' => 0, 'min' => 0 ),
