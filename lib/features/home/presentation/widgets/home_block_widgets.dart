@@ -1301,6 +1301,7 @@ class _QuickLinkCard extends StatelessWidget {
                       maxHeight: artworkSize,
                       child: AppNetworkImage(
                         decodeAtDisplaySize: true,
+                        retryOnTap: item.action == null,
                         imageUrl: item.imageUrl,
                         width: artworkSize,
                         height: artworkSize,

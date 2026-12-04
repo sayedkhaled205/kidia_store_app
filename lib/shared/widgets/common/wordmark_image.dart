@@ -160,15 +160,19 @@ class _WordmarkImageState extends State<WordmarkImage> {
   }
 
   void _resolve() {
+    final newStream = CachedNetworkImageProvider(
+      widget.url,
+    ).resolve(createLocalImageConfiguration(context));
+    // Inherited layout changes may resolve the same cached image. Keep its
+    // pixels and in-flight processing instead of briefly blanking the logo.
+    if (_stream?.key == newStream.key) return;
     _detachStream();
     final generation = ++_generation;
     _failed = false;
     _image?.dispose();
     _image = null;
     _bounds = null;
-    _stream = CachedNetworkImageProvider(
-      widget.url,
-    ).resolve(createLocalImageConfiguration(context));
+    _stream = newStream;
     _listener = ImageStreamListener(
       (info, _) async {
         final image = info.image.clone();

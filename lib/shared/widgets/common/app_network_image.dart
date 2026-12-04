@@ -20,6 +20,7 @@ class AppNetworkImage extends StatelessWidget {
     this.trimTransparentPadding = false,
     this.contentAspectRatio = 0,
     this.decodeAtDisplaySize = false,
+    this.retryOnTap = true,
   });
 
   final String imageUrl;
@@ -35,10 +36,14 @@ class AppNetworkImage extends StatelessWidget {
   final bool trimTransparentPadding;
   final double contentAspectRatio;
   final bool decodeAtDisplaySize;
+  /// Disable when the containing card owns the tap (for example, navigation).
+  /// Foreground recovery is independent of this setting.
+  final bool retryOnTap;
 
   @override
   Widget build(BuildContext context) => _ImageRecovery(
     imageUrl: imageUrl,
+    retryOnTap: retryOnTap,
     builder: (context, retryKey, onError) =>
         _buildImage(context, retryKey, onError),
   );
@@ -209,8 +214,13 @@ class AppNetworkImage extends StatelessWidget {
 }
 
 class _ImageRecovery extends StatefulWidget {
-  const _ImageRecovery({required this.imageUrl, required this.builder});
+  const _ImageRecovery({
+    required this.imageUrl,
+    required this.builder,
+    required this.retryOnTap,
+  });
   final String imageUrl;
+  final bool retryOnTap;
   final Widget Function(BuildContext, Key, Widget Function(Widget)) builder;
   @override
   State<_ImageRecovery> createState() => _ImageRecoveryState();
@@ -270,6 +280,7 @@ class _ImageRecoveryState extends State<_ImageRecovery>
       fallback,
     ) {
       if (attempt == _attempt) _failed = true;
+      if (!widget.retryOnTap) return fallback;
       final label = Localizations.localeOf(context).languageCode == 'ar'
           ? 'إعادة تحميل الصورة'
           : 'Retry image';
