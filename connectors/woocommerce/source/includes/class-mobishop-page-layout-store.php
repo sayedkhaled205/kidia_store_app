@@ -6,6 +6,114 @@ final class MobiShop_Page_Layout_Store {
 	private const OPTION_PREFIX = 'mobishop_page_layout_';
 	private const VERSION = 25;
 
+
+	/** One Product Grid definition; Home adds section selection to the same controls. */
+	public static function product_grid_definition( string $context = 'catalog' ): array {
+		$fields = array_merge( self::product_grid_fields(), self::element_presentation_fields() );
+		if ( 'home' === $context ) {
+			$counts = array( 'all' => __( 'All', 'mobi2app-connector' ) );
+			foreach ( range( 1, 50 ) as $count ) { $counts[ $count ] = (string) $count; }
+			$fields = array_merge( array(
+				self::field( 'title', __( 'Section title', 'mobi2app-connector' ), 'text', '' ),
+				self::field( 'subtitle', __( 'Subtitle', 'mobi2app-connector' ), 'text', '' ),
+				self::field( 'source', __( 'Product source', 'mobi2app-connector' ), 'select', 'latest', array( 'latest' => __( 'New arrivals / Latest products', 'mobi2app-connector' ), 'featured' => __( 'Featured products', 'mobi2app-connector' ), 'on_sale' => __( 'On sale', 'mobi2app-connector' ), 'best_selling' => __( 'Best selling', 'mobi2app-connector' ), 'top_rated' => __( 'Top rated', 'mobi2app-connector' ), 'category' => __( 'Specific category', 'mobi2app-connector' ), 'manual' => __( 'Manual selection', 'mobi2app-connector' ), 'random' => __( 'Random (legacy)', 'mobi2app-connector' ) ) ),
+				self::field( 'limit', __( 'Products limit', 'mobi2app-connector' ), 'select', 8, $counts ),
+				self::field( 'category_id', __( 'Category ID', 'mobi2app-connector' ), 'number', 0, array(), 0, 999999999 ),
+				self::field( 'product_ids', __( 'Manual product IDs', 'mobi2app-connector' ), 'text', '' ),
+				self::field( 'show_view_all', __( 'Show view all', 'mobi2app-connector' ), 'checkbox', true ),
+				self::field( 'view_all_label', __( 'View all label', 'mobi2app-connector' ), 'text', '' ),
+				self::field( 'action_type', __( 'View all action', 'mobi2app-connector' ), 'select', '', array( '' => __( 'Automatic', 'mobi2app-connector' ), 'collection' => __( 'Collection', 'mobi2app-connector' ), 'category' => __( 'Category', 'mobi2app-connector' ), 'product' => __( 'Product', 'mobi2app-connector' ), 'brand' => __( 'Brand', 'mobi2app-connector' ), 'brands' => __( 'All brands', 'mobi2app-connector' ), 'search' => __( 'Search', 'mobi2app-connector' ), 'external' => __( 'External URL', 'mobi2app-connector' ) ) ),
+				self::field( 'action_value', __( 'Action value', 'mobi2app-connector' ), 'text', '' ),
+				self::field( 'layout', __( 'Layout', 'mobi2app-connector' ), 'select', 'grid', array( 'grid' => __( 'Grid', 'mobi2app-connector' ), 'carousel' => __( 'Horizontal row', 'mobi2app-connector' ) ) ),
+				self::field( 'item_width', __( 'Card width', 'mobi2app-connector' ), 'number', 168, array(), 110, 260, 'any' ),
+			), $fields );
+		} else {
+			array_unshift( $fields, self::field( 'share_style_across_app', __( 'Use this product card throughout the app', 'mobi2app-connector' ), 'checkbox', false ) );
+		}
+		return self::element( 'product_grid', __( 'Product Grid', 'mobi2app-connector' ), 'dashicons-grid-view', $fields );
+	}
+
+	/** Original Catalog fields, in their original order and with their original defaults. */
+	private static function product_grid_fields(): array {
+		return array(
+			self::field( 'quick_add_enabled', __( 'Quick add to cart', 'mobi2app-connector' ), 'checkbox', true ),
+			self::field( 'quick_add_icon_variant', __( 'Quick add icon shape', 'mobi2app-connector' ), 'select', 'bag', array( 'bag' => __( 'Shopping bag', 'mobi2app-connector' ), 'cart' => __( 'Shopping cart', 'mobi2app-connector' ), 'basket' => __( 'Shopping basket', 'mobi2app-connector' ) ) ),
+			self::field( 'quick_add_icon_style', __( 'Quick add icon style', 'mobi2app-connector' ), 'select', 'outline', array( 'outline' => __( 'Outline', 'mobi2app-connector' ), 'filled' => __( 'Filled', 'mobi2app-connector' ), 'rounded' => __( 'Rounded', 'mobi2app-connector' ) ) ),
+			self::field( 'quick_add_icon_size', __( 'Quick add icon size', 'mobi2app-connector' ), 'number', 22, array(), 10, 36 ),
+			self::field( 'quick_add_icon_color', __( 'Quick add icon color', 'mobi2app-connector' ), 'color', '#1F2933' ),
+			self::field( 'quick_add_show_background', __( 'White background behind icon', 'mobi2app-connector' ), 'checkbox', true ),
+			self::field( 'quick_add_background_color', __( 'Quick add background color', 'mobi2app-connector' ), 'color', '#FFFFFF' ),
+			self::field( 'quick_add_background_size', __( 'Quick add background size', 'mobi2app-connector' ), 'number', 40, array(), 10, 64 ),
+			self::field( 'quick_add_radius', __( 'Quick add background radius', 'mobi2app-connector' ), 'number', 24, array(), 0, 40 ),
+			self::field( 'quick_add_position', __( 'Quick add position', 'mobi2app-connector' ), 'product_position', 'bottom_end', array( 'top_start' => __( 'Top start', 'mobi2app-connector' ), 'top_end' => __( 'Top end', 'mobi2app-connector' ), 'bottom_start' => __( 'Bottom start', 'mobi2app-connector' ), 'bottom_end' => __( 'Bottom end', 'mobi2app-connector' ) ) ),
+			self::field( 'show_wishlist', __( 'Product wishlist icon', 'mobi2app-connector' ), 'checkbox', false ),
+			self::field( 'product_wishlist_icon_variant', __( 'Product wishlist icon shape', 'mobi2app-connector' ), 'select', 'heart', array( 'heart' => __( 'Heart', 'mobi2app-connector' ), 'rounded' => __( 'Rounded heart', 'mobi2app-connector' ), 'bookmark' => __( 'Bookmark', 'mobi2app-connector' ) ) ),
+			self::field( 'product_wishlist_icon_style', __( 'Product wishlist icon style', 'mobi2app-connector' ), 'select', 'outline', array( 'outline' => __( 'Outline', 'mobi2app-connector' ), 'filled' => __( 'Filled', 'mobi2app-connector' ) ) ),
+			self::field( 'product_wishlist_icon_size', __( 'Product wishlist icon size', 'mobi2app-connector' ), 'number', 20, array(), 10, 36 ),
+			self::field( 'product_wishlist_icon_color', __( 'Product wishlist icon color', 'mobi2app-connector' ), 'color', '#1F2933' ),
+			self::field( 'product_wishlist_show_background', __( 'Product wishlist background', 'mobi2app-connector' ), 'checkbox', true ),
+			self::field( 'product_wishlist_background_color', __( 'Product wishlist background color', 'mobi2app-connector' ), 'color', '#FFFFFF' ),
+			self::field( 'product_wishlist_background_size', __( 'Product wishlist background size', 'mobi2app-connector' ), 'number', 40, array(), 20, 64 ),
+			self::field( 'product_wishlist_radius', __( 'Product wishlist background radius', 'mobi2app-connector' ), 'number', 24, array(), 0, 40 ),
+			self::field( 'product_wishlist_position', __( 'Product wishlist position', 'mobi2app-connector' ), 'product_position', 'top_end', array( 'top_start' => __( 'Top start', 'mobi2app-connector' ), 'top_end' => __( 'Top end', 'mobi2app-connector' ), 'bottom_start' => __( 'Bottom start', 'mobi2app-connector' ), 'bottom_end' => __( 'Bottom end', 'mobi2app-connector' ) ) ),
+			self::field( 'columns', __( 'Columns', 'mobi2app-connector' ), 'number', 2, array(), 1, 4 ),
+			self::field( 'gap', __( 'Gap', 'mobi2app-connector' ), 'number', 12, array(), 0, 32 ),
+			self::field( 'card_style', __( 'Card style', 'mobi2app-connector' ), 'select', 'outlined', array( 'minimal' => __( 'Minimal', 'mobi2app-connector' ), 'no_shadow' => __( 'No shadow', 'mobi2app-connector' ), 'outlined' => __( 'Outlined', 'mobi2app-connector' ), 'elevated' => __( 'Elevated', 'mobi2app-connector' ) ) ),
+			self::field( 'card_outline_color', __( 'Outline color', 'mobi2app-connector' ), 'color', sanitize_hex_color( (string) ( class_exists( 'MobiShop_Setup_Wizard' ) ? ( new MobiShop_Setup_Wizard() )->identity()['primary_color'] ?? '' : '' ) ) ?: '#2F806E' ),
+			self::field( 'card_outline_width', __( 'Outline width', 'mobi2app-connector' ), 'number', 1, array(), 0, 6, 'any' ),
+			self::field( 'card_radius', __( 'Card radius', 'mobi2app-connector' ), 'number', 16, array(), 0, 40 ),
+			self::field( 'image_ratio', __( 'Image ratio', 'mobi2app-connector' ), 'number', 1, array(), 0.6, 1.8, 0.1 ),
+			self::field( 'outer_horizontal_padding', __( 'Grid side padding', 'mobi2app-connector' ), 'number', 16, array(), 0, 40 ),
+			self::field( 'top_spacing', __( 'Grid top spacing', 'mobi2app-connector' ), 'number', 20, array(), 0, 48 ),
+			self::field( 'image_inset', __( 'Image inner spacing', 'mobi2app-connector' ), 'number', 5, array(), 0, 24 ),
+			self::field( 'image_radius', __( 'Image radius', 'mobi2app-connector' ), 'number', 10, array(), 0, 40 ),
+			self::field( 'content_horizontal_padding', __( 'Product text side padding', 'mobi2app-connector' ), 'number', 9, array(), 0, 24 ),
+			self::field( 'content_top_padding', __( 'Product text top padding', 'mobi2app-connector' ), 'number', 5, array(), 0, 24 ),
+			self::field( 'content_bottom_padding', __( 'Product text bottom padding', 'mobi2app-connector' ), 'number', 9, array(), 0, 24 ),
+			self::field( 'price_prefix', __( 'Price prefix', 'mobi2app-connector' ), 'text', '' ),
+			self::field( 'price_color', __( 'Price color', 'mobi2app-connector' ), 'color', '#1F2933' ),
+			self::field( 'price_size', __( 'Price size', 'mobi2app-connector' ), 'number', 14, array(), 10, 28 ),
+			self::field( 'enable_image_swipe', __( 'Swipe product images on the card', 'mobi2app-connector' ), 'checkbox', false ),
+			self::field( 'show_name', __( 'Show product name', 'mobi2app-connector' ), 'checkbox', true ),
+			self::field( 'show_price', __( 'Show price', 'mobi2app-connector' ), 'checkbox', true ),
+			self::field( 'show_regular_price', __( 'Show regular price', 'mobi2app-connector' ), 'checkbox', true ),
+			self::field( 'show_rating', __( 'Show rating', 'mobi2app-connector' ), 'checkbox', true ),
+			self::field( 'show_badge', __( 'Show badge', 'mobi2app-connector' ), 'checkbox', true ),
+			self::field( 'pagination_mode', __( 'Pagination mode', 'mobi2app-connector' ), 'select', 'load_more', array( 'numbers' => __( 'Page numbers', 'mobi2app-connector' ), 'load_more' => __( 'Load more button', 'mobi2app-connector' ), 'automatic' => __( 'Automatic loading', 'mobi2app-connector' ), 'none' => __( 'No pagination', 'mobi2app-connector' ) ) ),
+			self::field( 'products_per_page', __( 'Products per page', 'mobi2app-connector' ), 'number', 12, array(), 4, 48 ),
+			self::field( 'pagination_label', __( 'Load more label', 'mobi2app-connector' ), 'text', __( 'Load more', 'mobi2app-connector' ) ),
+			self::field( 'pagination_size', __( 'Pagination size', 'mobi2app-connector' ), 'number', 44, array(), 32, 64 ),
+			self::field( 'pagination_radius', __( 'Pagination radius', 'mobi2app-connector' ), 'number', 14, array(), 0, 32 ),
+			self::field( 'pagination_color', __( 'Pagination color', 'mobi2app-connector' ), 'color', '#1F6F61' ),
+			self::field( 'pagination_text_color', __( 'Pagination text color', 'mobi2app-connector' ), 'color', '#FFFFFF' ),
+			self::field( 'pagination_spacing', __( 'Pagination spacing', 'mobi2app-connector' ), 'number', 16, array(), 0, 40 ),
+		);
+	}
+
+	/** @return array<int,array<string,mixed>> */
+	private static function element_presentation_fields(): array {
+		return array(
+			self::field( 'margin_top', __( 'Merge up', 'mobi2app-connector' ), 'number', 0, array(), 0, 80 ),
+			self::field( 'margin_bottom', __( 'Merge down', 'mobi2app-connector' ), 'number', 0, array(), 0, 80 ),
+			self::field( 'space_up', __( 'Space up', 'mobi2app-connector' ), 'number', 0, array(), 0, 80 ),
+			self::field( 'space_down', __( 'Space down', 'mobi2app-connector' ), 'number', 0, array(), 0, 80 ),
+			self::field( 'padding_vertical', __( 'Inner vertical space', 'mobi2app-connector' ), 'number', 0, array(), 0, 40 ),
+			self::field( 'padding_horizontal', __( 'Inner side space', 'mobi2app-connector' ), 'number', 0, array(), 0, 40 ),
+			self::field( 'background_color', __( 'Background color', 'mobi2app-connector' ), 'color', '#FFFFFF' ),
+		);
+	}
+
+	/** @return array<int,array<string,mixed>> */
+	public static function catalog_product_grid_fields( bool $include_shared_style = true ): array {
+		$fields = self::product_grid_definition( 'catalog' )['fields'];
+		return $include_shared_style ? $fields : array_values( array_filter( $fields, static fn ( array $field ): bool => 'share_style_across_app' !== $field['key'] ) );
+	}
+
+	/** @param array<string,mixed> $settings @return array<string,mixed> */
+	public static function sanitize_catalog_product_grid_settings( array $settings ): array {
+		return self::sanitize_settings( $settings, self::catalog_product_grid_fields( false ) );
+	}
+
 	/** @return array<string,string> */
 	public static function pages(): array {
 		return array(
@@ -46,7 +154,7 @@ final class MobiShop_Page_Layout_Store {
 			self::field( 'subtitle', __( 'Subtitle', 'mobi2app-connector' ), 'text', '' ),
 			self::field( 'auth_logo_scale', __( 'Sign-in logo scale', 'mobi2app-connector' ), 'number', 1, array(), 0.5, 1.5 ),
 			self::field( 'logo_url', __( 'Logo image', 'mobi2app-connector' ), 'image', '' ),
-			self::field( 'logo_fit', __( 'Logo fitting', 'mobi2app-connector' ), 'select', 'contain', array( 'contain' => __( 'Show whole image', 'mobi2app-connector' ), 'cover' => __( 'Fill logo frame', 'mobi2app-connector' ) ) ),
+			self::field( 'logo_fit', __( 'Logo fitting', 'mobishop' ), 'select', 'contain', array( 'contain' => __( 'Show whole image', 'mobishop' ), 'cover' => __( 'Fill logo frame', 'mobishop' ) ) ),
 			self::field( 'logo_text', __( 'Logo text', 'mobi2app-connector' ), 'text', __( 'Mobi2App Connector for WooCommerce', 'mobi2app-connector' ) ),
 			self::field( 'logo_text_color', __( 'Logo text color', 'mobi2app-connector' ), 'color', '#1F2933' ),
 			self::field( 'logo_width', __( 'Logo width', 'mobi2app-connector' ), 'number', 118, array(), 32, 220, 'any' ),
@@ -257,67 +365,14 @@ final class MobiShop_Page_Layout_Store {
 	/** @return array<int,array<string,mixed>> */
 	public static function element_definitions( string $page ): array {
 		$page = sanitize_key( $page );
-		$common_grid = array(
-			self::field( 'quick_add_enabled', __( 'Quick add to cart', 'mobi2app-connector' ), 'checkbox', true ),
-			self::field( 'quick_add_icon_variant', __( 'Quick add icon shape', 'mobi2app-connector' ), 'select', 'bag', array( 'bag' => __( 'Shopping bag', 'mobi2app-connector' ), 'cart' => __( 'Shopping cart', 'mobi2app-connector' ), 'basket' => __( 'Shopping basket', 'mobi2app-connector' ) ) ),
-			self::field( 'quick_add_icon_style', __( 'Quick add icon style', 'mobi2app-connector' ), 'select', 'outline', array( 'outline' => __( 'Outline', 'mobi2app-connector' ), 'filled' => __( 'Filled', 'mobi2app-connector' ), 'rounded' => __( 'Rounded', 'mobi2app-connector' ) ) ),
-			self::field( 'quick_add_icon_size', __( 'Quick add icon size', 'mobi2app-connector' ), 'number', 22, array(), 10, 36 ),
-			self::field( 'quick_add_icon_color', __( 'Quick add icon color', 'mobi2app-connector' ), 'color', '#1F2933' ),
-			self::field( 'quick_add_show_background', __( 'White background behind icon', 'mobi2app-connector' ), 'checkbox', true ),
-			self::field( 'quick_add_background_color', __( 'Quick add background color', 'mobi2app-connector' ), 'color', '#FFFFFF' ),
-			self::field( 'quick_add_background_size', __( 'Quick add background size', 'mobi2app-connector' ), 'number', 40, array(), 10, 64 ),
-			self::field( 'quick_add_radius', __( 'Quick add background radius', 'mobi2app-connector' ), 'number', 24, array(), 0, 40 ),
-			self::field( 'quick_add_position', __( 'Quick add position', 'mobi2app-connector' ), 'product_position', 'bottom_end', array( 'top_start' => __( 'Top start', 'mobi2app-connector' ), 'top_end' => __( 'Top end', 'mobi2app-connector' ), 'bottom_start' => __( 'Bottom start', 'mobi2app-connector' ), 'bottom_end' => __( 'Bottom end', 'mobi2app-connector' ) ) ),
-			self::field( 'show_wishlist', __( 'Product wishlist icon', 'mobi2app-connector' ), 'checkbox', false ),
-			self::field( 'product_wishlist_icon_variant', __( 'Product wishlist icon shape', 'mobi2app-connector' ), 'select', 'heart', array( 'heart' => __( 'Heart', 'mobi2app-connector' ), 'rounded' => __( 'Rounded heart', 'mobi2app-connector' ), 'bookmark' => __( 'Bookmark', 'mobi2app-connector' ) ) ),
-			self::field( 'product_wishlist_icon_style', __( 'Product wishlist icon style', 'mobi2app-connector' ), 'select', 'outline', array( 'outline' => __( 'Outline', 'mobi2app-connector' ), 'filled' => __( 'Filled', 'mobi2app-connector' ) ) ),
-			self::field( 'product_wishlist_icon_size', __( 'Product wishlist icon size', 'mobi2app-connector' ), 'number', 20, array(), 10, 36 ),
-			self::field( 'product_wishlist_icon_color', __( 'Product wishlist icon color', 'mobi2app-connector' ), 'color', '#1F2933' ),
-			self::field( 'product_wishlist_show_background', __( 'Product wishlist background', 'mobi2app-connector' ), 'checkbox', true ),
-			self::field( 'product_wishlist_background_color', __( 'Product wishlist background color', 'mobi2app-connector' ), 'color', '#FFFFFF' ),
-			self::field( 'product_wishlist_background_size', __( 'Product wishlist background size', 'mobi2app-connector' ), 'number', 40, array(), 20, 64 ),
-			self::field( 'product_wishlist_radius', __( 'Product wishlist background radius', 'mobi2app-connector' ), 'number', 24, array(), 0, 40 ),
-			self::field( 'product_wishlist_position', __( 'Product wishlist position', 'mobi2app-connector' ), 'product_position', 'top_end', array( 'top_start' => __( 'Top start', 'mobi2app-connector' ), 'top_end' => __( 'Top end', 'mobi2app-connector' ), 'bottom_start' => __( 'Bottom start', 'mobi2app-connector' ), 'bottom_end' => __( 'Bottom end', 'mobi2app-connector' ) ) ),
-			self::field( 'source', __( 'Source', 'mobi2app-connector' ), 'select', 'latest', array( 'latest' => __( 'Latest', 'mobi2app-connector' ), 'category' => __( 'Category', 'mobi2app-connector' ), 'featured' => __( 'Featured', 'mobi2app-connector' ), 'on_sale' => __( 'On sale', 'mobi2app-connector' ), 'manual' => __( 'Manual IDs', 'mobi2app-connector' ) ) ),
-			self::field( 'category_id', __( 'Category ID', 'mobi2app-connector' ), 'number', 0, array(), 0, 999999999 ),
-			self::field( 'manual_product_ids', __( 'Manual Product IDs', 'mobi2app-connector' ), 'text', '' ),
-			self::field( 'columns', __( 'Columns', 'mobi2app-connector' ), 'number', 2, array(), 1, 4 ),
-			self::field( 'gap', __( 'Gap', 'mobi2app-connector' ), 'number', 12, array(), 0, 32 ),
-			self::field( 'card_style', __( 'Card style', 'mobi2app-connector' ), 'select', 'outlined', array( 'minimal' => __( 'Minimal', 'mobi2app-connector' ), 'no_shadow' => __( 'No shadow', 'mobi2app-connector' ), 'outlined' => __( 'Outlined', 'mobi2app-connector' ), 'elevated' => __( 'Elevated', 'mobi2app-connector' ) ) ),
-			self::field( 'card_outline_color', __( 'Outline color', 'mobi2app-connector' ), 'color', sanitize_hex_color( (string) ( class_exists( 'MobiShop_Setup_Wizard' ) ? ( new MobiShop_Setup_Wizard() )->identity()['primary_color'] ?? '' : '' ) ) ?: '#2F806E' ),
-			self::field( 'card_outline_width', __( 'Outline width', 'mobi2app-connector' ), 'number', 1, array(), 0, 6, 0.5 ),
-			self::field( 'card_radius', __( 'Card radius', 'mobi2app-connector' ), 'number', 16, array(), 0, 40 ),
-			self::field( 'image_ratio', __( 'Image ratio', 'mobi2app-connector' ), 'number', 1, array(), 0.6, 1.8, 0.1 ),
-			self::field( 'outer_horizontal_padding', __( 'Grid side padding', 'mobi2app-connector' ), 'number', 16, array(), 0, 40 ),
-			self::field( 'top_spacing', __( 'Grid top spacing', 'mobi2app-connector' ), 'number', 20, array(), 0, 48 ),
-			self::field( 'image_inset', __( 'Image inner spacing', 'mobi2app-connector' ), 'number', 5, array(), 0, 24 ),
-			self::field( 'image_radius', __( 'Image radius', 'mobi2app-connector' ), 'number', 10, array(), 0, 40 ),
-			self::field( 'content_horizontal_padding', __( 'Product text side padding', 'mobi2app-connector' ), 'number', 9, array(), 0, 24 ),
-			self::field( 'content_top_padding', __( 'Product text top padding', 'mobi2app-connector' ), 'number', 5, array(), 0, 24 ),
-			self::field( 'content_bottom_padding', __( 'Product text bottom padding', 'mobi2app-connector' ), 'number', 9, array(), 0, 24 ),
-			self::field( 'price_prefix', __( 'Price prefix', 'mobi2app-connector' ), 'text', '' ),
-			self::field( 'price_color', __( 'Price color', 'mobi2app-connector' ), 'color', '#1F2933' ),
-			self::field( 'price_size', __( 'Price size', 'mobi2app-connector' ), 'number', 14, array(), 10, 28 ),
-			self::field( 'enable_image_swipe', __( 'Swipe product images on the card', 'mobi2app-connector' ), 'checkbox', false ),
-			self::field( 'show_name', __( 'Show product name', 'mobi2app-connector' ), 'checkbox', true ),
-			self::field( 'show_price', __( 'Show price', 'mobi2app-connector' ), 'checkbox', true ),
-			self::field( 'show_regular_price', __( 'Show regular price', 'mobi2app-connector' ), 'checkbox', true ),
-			self::field( 'show_rating', __( 'Show rating', 'mobi2app-connector' ), 'checkbox', true ),
-			self::field( 'show_badge', __( 'Show badge', 'mobi2app-connector' ), 'checkbox', true ),
-			self::field( 'pagination_mode', __( 'Pagination mode', 'mobi2app-connector' ), 'select', 'load_more', array( 'numbers' => __( 'Page numbers', 'mobi2app-connector' ), 'load_more' => __( 'Load more button', 'mobi2app-connector' ), 'automatic' => __( 'Automatic loading', 'mobi2app-connector' ), 'none' => __( 'No pagination', 'mobi2app-connector' ) ) ),
-			self::field( 'products_per_page', __( 'Products per page', 'mobi2app-connector' ), 'number', 12, array(), 4, 48 ),
-			self::field( 'pagination_label', __( 'Load more label', 'mobi2app-connector' ), 'text', __( 'Load more', 'mobi2app-connector' ) ),
-			self::field( 'pagination_size', __( 'Pagination size', 'mobi2app-connector' ), 'number', 44, array(), 32, 64 ),
-			self::field( 'pagination_radius', __( 'Pagination radius', 'mobi2app-connector' ), 'number', 14, array(), 0, 32 ),
-			self::field( 'pagination_color', __( 'Pagination color', 'mobi2app-connector' ), 'color', '#1F6F61' ),
-			self::field( 'pagination_text_color', __( 'Pagination text color', 'mobi2app-connector' ), 'color', '#FFFFFF' ),
-			self::field( 'pagination_spacing', __( 'Pagination spacing', 'mobi2app-connector' ), 'number', 16, array(), 0, 40 ),
-		);
+		$common_grid = self::product_grid_fields();
+		// Keep the existing Wishlist/Related controls outside this Catalog/Home change.
+		foreach ( $common_grid as &$common_grid_field ) {
+			if ( 'card_outline_width' === $common_grid_field['key'] ) { $common_grid_field['step'] = 0.5; }
+		}
+		unset( $common_grid_field );
 		$quick_add_keys = array( 'quick_add_enabled', 'quick_add_icon_variant', 'quick_add_icon_style', 'quick_add_icon_size', 'quick_add_icon_color', 'quick_add_show_background', 'quick_add_background_color', 'quick_add_background_size', 'quick_add_radius', 'quick_add_position', 'show_wishlist', 'product_wishlist_icon_variant', 'product_wishlist_icon_style', 'product_wishlist_icon_size', 'product_wishlist_icon_color', 'product_wishlist_show_background', 'product_wishlist_background_color', 'product_wishlist_background_size', 'product_wishlist_radius', 'product_wishlist_position' );
-		$catalog_grid_keys = array_merge( $quick_add_keys, array( 'columns', 'gap', 'card_style', 'card_outline_color', 'card_outline_width', 'card_radius', 'image_ratio', 'outer_horizontal_padding', 'top_spacing', 'image_inset', 'image_radius', 'content_horizontal_padding', 'content_top_padding', 'content_bottom_padding', 'price_prefix', 'price_color', 'price_size', 'enable_image_swipe', 'show_name', 'show_price', 'show_regular_price', 'show_rating', 'show_badge', 'pagination_mode', 'products_per_page', 'pagination_label', 'pagination_size', 'pagination_radius', 'pagination_color', 'pagination_text_color', 'pagination_spacing' ) );
 		$wishlist_grid_keys = array_merge( $quick_add_keys, array( 'columns', 'gap', 'card_style', 'card_outline_color', 'card_outline_width', 'card_radius', 'image_ratio', 'outer_horizontal_padding', 'top_spacing', 'image_inset', 'image_radius', 'content_horizontal_padding', 'content_top_padding', 'content_bottom_padding', 'price_prefix', 'price_color', 'price_size', 'enable_image_swipe', 'show_name', 'show_price', 'show_regular_price', 'show_rating', 'show_badge' ) );
-		$catalog_grid = array_values( array_filter( $common_grid, static fn ( array $field ): bool => in_array( $field['key'], $catalog_grid_keys, true ) ) );
-		array_unshift( $catalog_grid, self::field( 'share_style_across_app', __( 'Use this product card throughout the app', 'mobi2app-connector' ), 'checkbox', false ) );
 		$wishlist_grid = array_values( array_filter( $common_grid, static fn ( array $field ): bool => in_array( $field['key'], $wishlist_grid_keys, true ) ) );
 		$wishlist_grid_defaults = array( 'gap' => 8, 'card_style' => 'minimal', 'card_radius' => 0, 'image_ratio' => 0.82, 'show_name' => false, 'show_regular_price' => false, 'show_rating' => false, 'show_badge' => false );
 		foreach ( $wishlist_grid as &$wishlist_grid_field ) {
@@ -406,7 +461,7 @@ final class MobiShop_Page_Layout_Store {
 					self::field( 'icon_color', __( 'Icon color', 'mobi2app-connector' ), 'color', '#1F2933' ),
 					self::field( 'border_color', __( 'Border color', 'mobi2app-connector' ), 'color', '#DDE3E8' )
 				) ),
-				self::element( 'product_grid', __( 'Product Grid', 'mobi2app-connector' ), 'dashicons-grid-view', $catalog_grid ),
+				self::product_grid_definition( 'catalog' ),
 			),
 			'product' => array(
 				self::element( 'product_tabs', __( 'Product Tabs', 'mobi2app-connector' ), 'dashicons-index-card', array( self::field( 'sticky', __( 'Keep tabs visible while scrolling', 'mobi2app-connector' ), 'checkbox', true ), self::field( 'after_summary', __( 'Show tabs after product summary', 'mobi2app-connector' ), 'checkbox', false ), self::field( 'tabs_json', __( 'Visible product tabs', 'mobi2app-connector' ), 'tabs', wp_json_encode( array( array( 'label' => __( 'Overview', 'mobi2app-connector' ), 'target' => 'overview', 'enabled' => true ), array( 'label' => __( 'Reviews', 'mobi2app-connector' ), 'target' => 'reviews', 'enabled' => true ), array( 'label' => __( 'Recommend', 'mobi2app-connector' ), 'target' => 'recommend', 'enabled' => true ) ) ) ), self::field( 'active_color', __( 'Active tab color', 'mobi2app-connector' ), 'color', '#1D1D1D' ), self::field( 'inactive_color', __( 'Inactive tab color', 'mobi2app-connector' ), 'color', '#6B6B6B' ), self::field( 'indicator_width', __( 'Indicator width', 'mobi2app-connector' ), 'number', 96, array(), 24, 160 ), self::field( 'height', __( 'Tabs height', 'mobi2app-connector' ), 'number', 64, array(), 44, 88 ) ) ),
@@ -446,15 +501,7 @@ final class MobiShop_Page_Layout_Store {
 			),
 		);
 
-		$presentation = array(
-			self::field( 'margin_top', __( 'Merge up', 'mobi2app-connector' ), 'number', 0, array(), 0, 80 ),
-			self::field( 'margin_bottom', __( 'Merge down', 'mobi2app-connector' ), 'number', 0, array(), 0, 80 ),
-			self::field( 'space_up', __( 'Space up', 'mobi2app-connector' ), 'number', 0, array(), 0, 80 ),
-			self::field( 'space_down', __( 'Space down', 'mobi2app-connector' ), 'number', 0, array(), 0, 80 ),
-			self::field( 'padding_vertical', __( 'Inner vertical space', 'mobi2app-connector' ), 'number', 0, array(), 0, 40 ),
-			self::field( 'padding_horizontal', __( 'Inner side space', 'mobi2app-connector' ), 'number', 0, array(), 0, 40 ),
-			self::field( 'background_color', __( 'Background color', 'mobi2app-connector' ), 'color', '#FFFFFF' ),
-		);
+		$presentation = self::element_presentation_fields();
 		$result = $definitions[ $page ] ?? array();
 		foreach ( $result as &$definition ) {
 			$keys = array_column( $definition['fields'], 'key' );
@@ -786,7 +833,7 @@ final class MobiShop_Page_Layout_Store {
 			if ( ! array_key_exists( 'space_up', $saved_settings ) ) { $saved_settings['space_up'] = $saved_settings['padding_vertical']; }
 			if ( ! array_key_exists( 'space_down', $saved_settings ) ) { $saved_settings['space_down'] = $saved_settings['padding_vertical']; }
 		}
-		$element['settings'] = $this->sanitize_settings( $saved_settings, $definition['fields'] );
+		$element['settings'] = self::sanitize_settings( $saved_settings, $definition['fields'] );
 		return $element;
 	}
 
@@ -795,7 +842,7 @@ final class MobiShop_Page_Layout_Store {
 		$saved = is_array( $saved ) ? $saved : array();
 		$default['enabled'] = ! empty( $saved['enabled'] );
 		$submitted_settings = is_array( $saved['settings'] ?? null ) ? $saved['settings'] : array();
-		$default['settings'] = $this->sanitize_settings( array_merge( $default['settings'], $submitted_settings ), $fields );
+		$default['settings'] = self::sanitize_settings( array_merge( $default['settings'], $submitted_settings ), $fields );
 		return $default;
 	}
 
@@ -849,7 +896,7 @@ final class MobiShop_Page_Layout_Store {
 	}
 
 	/** @param array<string,mixed> $settings @param array<int,array<string,mixed>> $fields @return array<string,mixed> */
-	private function sanitize_settings( array $settings, array $fields ): array {
+	private static function sanitize_settings( array $settings, array $fields ): array {
 		$clean = array();
 		foreach ( $fields as $field ) {
 			$key = $field['key'];

@@ -193,11 +193,17 @@ $element_category_label = isset( $block_data['element_category_label'] ) ? (stri
 			</div>
 
 			<div class="mobishop-builder-settings-content">
+				<?php if ( 'product_grid' !== $type ) : ?>
 				<div class="mobishop-builder-field mobishop-section-layout-field"><label><?php esc_html_e( 'Merge up', 'mobishop' ); ?></label><input type="number" min="0" max="80" name="blocks[<?php echo esc_attr( (string) $index ); ?>][settings][margin_top]" value="<?php echo esc_attr( (string) ( $settings['margin_top'] ?? 0 ) ); ?>"></div>
 				<div class="mobishop-builder-field mobishop-section-layout-field"><label><?php esc_html_e( 'Merge down', 'mobishop' ); ?></label><input type="number" min="0" max="80" name="blocks[<?php echo esc_attr( (string) $index ); ?>][settings][margin_bottom]" value="<?php echo esc_attr( (string) ( $settings['margin_bottom'] ?? 0 ) ); ?>"></div>
 				<div class="mobishop-builder-field mobishop-section-layout-field"><label><?php esc_html_e( 'Space up', 'mobishop' ); ?></label><input type="number" min="0" max="80" name="blocks[<?php echo esc_attr( (string) $index ); ?>][settings][space_up]" value="<?php echo esc_attr( (string) ( $settings['space_up'] ?? $settings['padding_vertical'] ?? 0 ) ); ?>"></div>
 				<div class="mobishop-builder-field mobishop-section-layout-field"><label><?php esc_html_e( 'Space down', 'mobishop' ); ?></label><input type="number" min="0" max="80" name="blocks[<?php echo esc_attr( (string) $index ); ?>][settings][space_down]" value="<?php echo esc_attr( (string) ( $settings['space_down'] ?? $settings['padding_vertical'] ?? 0 ) ); ?>"></div>
 				<div class="mobishop-builder-field mobishop-builder-field--background mobishop-section-layout-field"><label><?php esc_html_e( 'Background color', 'mobishop' ); ?></label><div class="mobishop-builder-background-control"><input type="color" class="mobishop-block-background-picker" value="<?php echo esc_attr( sanitize_hex_color( (string) ( $settings['block_background'] ?? '' ) ) ?: '#FFFFFF' ); ?>"><input type="text" class="mobishop-block-background-value" name="blocks[<?php echo esc_attr( (string) $index ); ?>][settings][block_background]" value="<?php echo esc_attr( (string) ( $settings['block_background'] ?? '' ) ); ?>" placeholder="transparent"></div></div>
+				<?php else : ?>
+				<?php foreach ( array( 'margin_horizontal' => 0, 'block_radius' => 0, 'content_scale' => 100, 'block_background' => '' ) as $legacy_key => $legacy_default ) : ?>
+				<input type="hidden" name="blocks[<?php echo esc_attr( (string) $index ); ?>][settings][<?php echo esc_attr( $legacy_key ); ?>]" value="<?php echo esc_attr( (string) ( $settings[ $legacy_key ] ?? $legacy_default ) ); ?>">
+				<?php endforeach; ?>
+				<?php endif; ?>
 				<?php
 				$block->render_settings( (int) $index, $settings );
 				$block->render_heading_translations( (int) $index, $settings );

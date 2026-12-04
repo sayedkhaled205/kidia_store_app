@@ -571,6 +571,9 @@ abstract final class HomeBlockModel {
     required bool enabled,
     required Map<String, dynamic> data,
   }) {
+    if (data.containsKey('catalog_settings') && data['catalog_settings'] is! Map) {
+      throw const FormatException('Invalid Catalog Product Grid settings.');
+    }
     final layout = data.containsKey('layout') ? data['layout'] : 'grid';
     if (layout is! String || !const {'grid', 'carousel'}.contains(layout)) {
       throw FormatException('Unsupported product layout: $layout');
@@ -582,6 +585,19 @@ abstract final class HomeBlockModel {
     return ProductGridBlock(
       id: id,
       loadAll: data['limit'] == 'all',
+      catalogSettings: data['catalog_settings'] is Map
+          ? Map<String, dynamic>.unmodifiable(
+              Map<String, dynamic>.from(data['catalog_settings'] as Map),
+            )
+          : null,
+      productLimit: data['limit'] == 'all'
+          ? null
+          : _boundedInt(data, 'limit', fallback: 8, minimum: 1, maximum: 1000),
+      catalogQuery: data['catalog_query'] is Map
+          ? Map<String, dynamic>.unmodifiable(
+              Map<String, dynamic>.from(data['catalog_query'] as Map),
+            )
+          : const {},
       layout: layout,
       itemWidth: _boundedDouble(data, 'item_width', fallback: 168, minimum: 110, maximum: 260),
       source: _optionalString(data, 'source') ?? 'latest',

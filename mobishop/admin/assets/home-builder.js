@@ -68,18 +68,8 @@
 				}
 				var source = input('source'), latest = source && source.querySelector('option[value="latest"]');
 				if (latest) latest.textContent = 'New arrivals / Latest products';
-				['item_width','image_ratio'].forEach(function (key) { var number = input(key); if (number) number.step = 'any'; });
-				var panel = card.querySelector('.mobishop-unified-products'), grid;
-				if (!panel) {
-					panel = card.ownerDocument.createElement('section'); panel.className = 'mobishop-unified-products';
-					var title = card.ownerDocument.createElement('h4'); title.textContent = 'Products & layout';
-					grid = card.ownerDocument.createElement('div'); grid.className = 'mobishop-unified-products__fields';
-					panel.append(title, grid); content.prepend(panel);
-				} else grid = panel.querySelector('.mobishop-unified-products__fields');
-				['source','layout','limit','category_id','product_ids','columns','item_width'].forEach(function (key) {
-					var control = input(key), field = control && control.closest('.mobishop-builder-field');
-					if (field && field.parentElement !== grid) { field.classList.remove('mobishop-builder-field--full'); grid.appendChild(field); }
-				});
+				(input('products_per_page') ? ['item_width'] : ['item_width','image_ratio']).forEach(function (key) { var number = input(key); if (number) number.step = 'any'; });
+				// Keep Product Grid controls in their original fields and sections.
 				card.addEventListener('change', function () { refreshUnifiedProducts(card); });
 			}
 			var countControl = input('limit');
@@ -95,23 +85,7 @@
 				field.hidden = !visible;
 				if (visible) field.style.removeProperty('display'); else field.style.setProperty('display','none','important');
 			});
-			// Grouping adds many nodes in one pass. Clean up empty headings once per card.
-			var queued = refreshUnifiedProducts.queued || (refreshUnifiedProducts.queued = new WeakSet());
-			if (!queued.has(card)) {
-				queued.add(card);
-				setTimeout(function () {
-					queued.delete(card);
-					content.querySelectorAll(':scope > .mobishop-settings-section-title').forEach(function (heading) {
-						var next = heading.nextElementSibling, visible = false;
-						while (next && !next.matches('.mobishop-settings-section-title,.mobishop-product-icon-panel,.mobishop-section-layout-panel')) {
-							if (next.matches('.mobishop-unified-products')) { next = next.nextElementSibling; continue; }
-							if (!next.hidden && getComputedStyle(next).display !== 'none' && next.querySelector('input:not([type="hidden"]),select,textarea')) visible = true;
-							next = next.nextElementSibling;
-						}
-						heading.hidden = !visible;
-					});
-				}, 0);
-			}
+
 		});
 	}
 

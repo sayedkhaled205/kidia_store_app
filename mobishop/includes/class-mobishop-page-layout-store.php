@@ -6,6 +6,114 @@ final class MobiShop_Page_Layout_Store {
 	private const OPTION_PREFIX = 'mobishop_page_layout_';
 	private const VERSION = 25;
 
+
+	/** One Product Grid definition; Home adds section selection to the same controls. */
+	public static function product_grid_definition( string $context = 'catalog' ): array {
+		$fields = array_merge( self::product_grid_fields(), self::element_presentation_fields() );
+		if ( 'home' === $context ) {
+			$counts = array( 'all' => __( 'All', 'mobishop' ) );
+			foreach ( range( 1, 50 ) as $count ) { $counts[ $count ] = (string) $count; }
+			$fields = array_merge( array(
+				self::field( 'title', __( 'Section title', 'mobishop' ), 'text', '' ),
+				self::field( 'subtitle', __( 'Subtitle', 'mobishop' ), 'text', '' ),
+				self::field( 'source', __( 'Product source', 'mobishop' ), 'select', 'latest', array( 'latest' => __( 'New arrivals / Latest products', 'mobishop' ), 'featured' => __( 'Featured products', 'mobishop' ), 'on_sale' => __( 'On sale', 'mobishop' ), 'best_selling' => __( 'Best selling', 'mobishop' ), 'top_rated' => __( 'Top rated', 'mobishop' ), 'category' => __( 'Specific category', 'mobishop' ), 'manual' => __( 'Manual selection', 'mobishop' ), 'random' => __( 'Random (legacy)', 'mobishop' ) ) ),
+				self::field( 'limit', __( 'Products limit', 'mobishop' ), 'select', 8, $counts ),
+				self::field( 'category_id', __( 'Category ID', 'mobishop' ), 'number', 0, array(), 0, 999999999 ),
+				self::field( 'product_ids', __( 'Manual product IDs', 'mobishop' ), 'text', '' ),
+				self::field( 'show_view_all', __( 'Show view all', 'mobishop' ), 'checkbox', true ),
+				self::field( 'view_all_label', __( 'View all label', 'mobishop' ), 'text', '' ),
+				self::field( 'action_type', __( 'View all action', 'mobishop' ), 'select', '', array( '' => __( 'Automatic', 'mobishop' ), 'collection' => __( 'Collection', 'mobishop' ), 'category' => __( 'Category', 'mobishop' ), 'product' => __( 'Product', 'mobishop' ), 'brand' => __( 'Brand', 'mobishop' ), 'brands' => __( 'All brands', 'mobishop' ), 'search' => __( 'Search', 'mobishop' ), 'external' => __( 'External URL', 'mobishop' ) ) ),
+				self::field( 'action_value', __( 'Action value', 'mobishop' ), 'text', '' ),
+				self::field( 'layout', __( 'Layout', 'mobishop' ), 'select', 'grid', array( 'grid' => __( 'Grid', 'mobishop' ), 'carousel' => __( 'Horizontal row', 'mobishop' ) ) ),
+				self::field( 'item_width', __( 'Card width', 'mobishop' ), 'number', 168, array(), 110, 260, 'any' ),
+			), $fields );
+		} else {
+			array_unshift( $fields, self::field( 'share_style_across_app', __( 'Use this product card throughout the app', 'mobishop' ), 'checkbox', false ) );
+		}
+		return self::element( 'product_grid', __( 'Product Grid', 'mobishop' ), 'dashicons-grid-view', $fields );
+	}
+
+	/** Original Catalog fields, in their original order and with their original defaults. */
+	private static function product_grid_fields(): array {
+		return array(
+			self::field( 'quick_add_enabled', __( 'Quick add to cart', 'mobishop' ), 'checkbox', true ),
+			self::field( 'quick_add_icon_variant', __( 'Quick add icon shape', 'mobishop' ), 'select', 'bag', array( 'bag' => __( 'Shopping bag', 'mobishop' ), 'cart' => __( 'Shopping cart', 'mobishop' ), 'basket' => __( 'Shopping basket', 'mobishop' ) ) ),
+			self::field( 'quick_add_icon_style', __( 'Quick add icon style', 'mobishop' ), 'select', 'outline', array( 'outline' => __( 'Outline', 'mobishop' ), 'filled' => __( 'Filled', 'mobishop' ), 'rounded' => __( 'Rounded', 'mobishop' ) ) ),
+			self::field( 'quick_add_icon_size', __( 'Quick add icon size', 'mobishop' ), 'number', 22, array(), 10, 36 ),
+			self::field( 'quick_add_icon_color', __( 'Quick add icon color', 'mobishop' ), 'color', '#1F2933' ),
+			self::field( 'quick_add_show_background', __( 'White background behind icon', 'mobishop' ), 'checkbox', true ),
+			self::field( 'quick_add_background_color', __( 'Quick add background color', 'mobishop' ), 'color', '#FFFFFF' ),
+			self::field( 'quick_add_background_size', __( 'Quick add background size', 'mobishop' ), 'number', 40, array(), 10, 64 ),
+			self::field( 'quick_add_radius', __( 'Quick add background radius', 'mobishop' ), 'number', 24, array(), 0, 40 ),
+			self::field( 'quick_add_position', __( 'Quick add position', 'mobishop' ), 'product_position', 'bottom_end', array( 'top_start' => __( 'Top start', 'mobishop' ), 'top_end' => __( 'Top end', 'mobishop' ), 'bottom_start' => __( 'Bottom start', 'mobishop' ), 'bottom_end' => __( 'Bottom end', 'mobishop' ) ) ),
+			self::field( 'show_wishlist', __( 'Product wishlist icon', 'mobishop' ), 'checkbox', false ),
+			self::field( 'product_wishlist_icon_variant', __( 'Product wishlist icon shape', 'mobishop' ), 'select', 'heart', array( 'heart' => __( 'Heart', 'mobishop' ), 'rounded' => __( 'Rounded heart', 'mobishop' ), 'bookmark' => __( 'Bookmark', 'mobishop' ) ) ),
+			self::field( 'product_wishlist_icon_style', __( 'Product wishlist icon style', 'mobishop' ), 'select', 'outline', array( 'outline' => __( 'Outline', 'mobishop' ), 'filled' => __( 'Filled', 'mobishop' ) ) ),
+			self::field( 'product_wishlist_icon_size', __( 'Product wishlist icon size', 'mobishop' ), 'number', 20, array(), 10, 36 ),
+			self::field( 'product_wishlist_icon_color', __( 'Product wishlist icon color', 'mobishop' ), 'color', '#1F2933' ),
+			self::field( 'product_wishlist_show_background', __( 'Product wishlist background', 'mobishop' ), 'checkbox', true ),
+			self::field( 'product_wishlist_background_color', __( 'Product wishlist background color', 'mobishop' ), 'color', '#FFFFFF' ),
+			self::field( 'product_wishlist_background_size', __( 'Product wishlist background size', 'mobishop' ), 'number', 40, array(), 20, 64 ),
+			self::field( 'product_wishlist_radius', __( 'Product wishlist background radius', 'mobishop' ), 'number', 24, array(), 0, 40 ),
+			self::field( 'product_wishlist_position', __( 'Product wishlist position', 'mobishop' ), 'product_position', 'top_end', array( 'top_start' => __( 'Top start', 'mobishop' ), 'top_end' => __( 'Top end', 'mobishop' ), 'bottom_start' => __( 'Bottom start', 'mobishop' ), 'bottom_end' => __( 'Bottom end', 'mobishop' ) ) ),
+			self::field( 'columns', __( 'Columns', 'mobishop' ), 'number', 2, array(), 1, 4 ),
+			self::field( 'gap', __( 'Gap', 'mobishop' ), 'number', 12, array(), 0, 32 ),
+			self::field( 'card_style', __( 'Card style', 'mobishop' ), 'select', 'outlined', array( 'minimal' => __( 'Minimal', 'mobishop' ), 'no_shadow' => __( 'No shadow', 'mobishop' ), 'outlined' => __( 'Outlined', 'mobishop' ), 'elevated' => __( 'Elevated', 'mobishop' ) ) ),
+			self::field( 'card_outline_color', __( 'Outline color', 'mobishop' ), 'color', sanitize_hex_color( (string) ( class_exists( 'MobiShop_Setup_Wizard' ) ? ( new MobiShop_Setup_Wizard() )->identity()['primary_color'] ?? '' : '' ) ) ?: '#2F806E' ),
+			self::field( 'card_outline_width', __( 'Outline width', 'mobishop' ), 'number', 1, array(), 0, 6, 'any' ),
+			self::field( 'card_radius', __( 'Card radius', 'mobishop' ), 'number', 16, array(), 0, 40 ),
+			self::field( 'image_ratio', __( 'Image ratio', 'mobishop' ), 'number', 1, array(), 0.6, 1.8, 0.1 ),
+			self::field( 'outer_horizontal_padding', __( 'Grid side padding', 'mobishop' ), 'number', 16, array(), 0, 40 ),
+			self::field( 'top_spacing', __( 'Grid top spacing', 'mobishop' ), 'number', 20, array(), 0, 48 ),
+			self::field( 'image_inset', __( 'Image inner spacing', 'mobishop' ), 'number', 5, array(), 0, 24 ),
+			self::field( 'image_radius', __( 'Image radius', 'mobishop' ), 'number', 10, array(), 0, 40 ),
+			self::field( 'content_horizontal_padding', __( 'Product text side padding', 'mobishop' ), 'number', 9, array(), 0, 24 ),
+			self::field( 'content_top_padding', __( 'Product text top padding', 'mobishop' ), 'number', 5, array(), 0, 24 ),
+			self::field( 'content_bottom_padding', __( 'Product text bottom padding', 'mobishop' ), 'number', 9, array(), 0, 24 ),
+			self::field( 'price_prefix', __( 'Price prefix', 'mobishop' ), 'text', '' ),
+			self::field( 'price_color', __( 'Price color', 'mobishop' ), 'color', '#1F2933' ),
+			self::field( 'price_size', __( 'Price size', 'mobishop' ), 'number', 14, array(), 10, 28 ),
+			self::field( 'enable_image_swipe', __( 'Swipe product images on the card', 'mobishop' ), 'checkbox', false ),
+			self::field( 'show_name', __( 'Show product name', 'mobishop' ), 'checkbox', true ),
+			self::field( 'show_price', __( 'Show price', 'mobishop' ), 'checkbox', true ),
+			self::field( 'show_regular_price', __( 'Show regular price', 'mobishop' ), 'checkbox', true ),
+			self::field( 'show_rating', __( 'Show rating', 'mobishop' ), 'checkbox', true ),
+			self::field( 'show_badge', __( 'Show badge', 'mobishop' ), 'checkbox', true ),
+			self::field( 'pagination_mode', __( 'Pagination mode', 'mobishop' ), 'select', 'load_more', array( 'numbers' => __( 'Page numbers', 'mobishop' ), 'load_more' => __( 'Load more button', 'mobishop' ), 'automatic' => __( 'Automatic loading', 'mobishop' ), 'none' => __( 'No pagination', 'mobishop' ) ) ),
+			self::field( 'products_per_page', __( 'Products per page', 'mobishop' ), 'number', 12, array(), 4, 48 ),
+			self::field( 'pagination_label', __( 'Load more label', 'mobishop' ), 'text', __( 'Load more', 'mobishop' ) ),
+			self::field( 'pagination_size', __( 'Pagination size', 'mobishop' ), 'number', 44, array(), 32, 64 ),
+			self::field( 'pagination_radius', __( 'Pagination radius', 'mobishop' ), 'number', 14, array(), 0, 32 ),
+			self::field( 'pagination_color', __( 'Pagination color', 'mobishop' ), 'color', '#1F6F61' ),
+			self::field( 'pagination_text_color', __( 'Pagination text color', 'mobishop' ), 'color', '#FFFFFF' ),
+			self::field( 'pagination_spacing', __( 'Pagination spacing', 'mobishop' ), 'number', 16, array(), 0, 40 ),
+		);
+	}
+
+	/** @return array<int,array<string,mixed>> */
+	private static function element_presentation_fields(): array {
+		return array(
+			self::field( 'margin_top', __( 'Merge up', 'mobishop' ), 'number', 0, array(), 0, 80 ),
+			self::field( 'margin_bottom', __( 'Merge down', 'mobishop' ), 'number', 0, array(), 0, 80 ),
+			self::field( 'space_up', __( 'Space up', 'mobishop' ), 'number', 0, array(), 0, 80 ),
+			self::field( 'space_down', __( 'Space down', 'mobishop' ), 'number', 0, array(), 0, 80 ),
+			self::field( 'padding_vertical', __( 'Inner vertical space', 'mobishop' ), 'number', 0, array(), 0, 40 ),
+			self::field( 'padding_horizontal', __( 'Inner side space', 'mobishop' ), 'number', 0, array(), 0, 40 ),
+			self::field( 'background_color', __( 'Background color', 'mobishop' ), 'color', '#FFFFFF' ),
+		);
+	}
+
+	/** @return array<int,array<string,mixed>> */
+	public static function catalog_product_grid_fields( bool $include_shared_style = true ): array {
+		$fields = self::product_grid_definition( 'catalog' )['fields'];
+		return $include_shared_style ? $fields : array_values( array_filter( $fields, static fn ( array $field ): bool => 'share_style_across_app' !== $field['key'] ) );
+	}
+
+	/** @param array<string,mixed> $settings @return array<string,mixed> */
+	public static function sanitize_catalog_product_grid_settings( array $settings ): array {
+		return self::sanitize_settings( $settings, self::catalog_product_grid_fields( false ) );
+	}
+
 	/** @return array<string,string> */
 	public static function pages(): array {
 		return array(
@@ -251,67 +359,14 @@ final class MobiShop_Page_Layout_Store {
 	/** @return array<int,array<string,mixed>> */
 	public static function element_definitions( string $page ): array {
 		$page = sanitize_key( $page );
-		$common_grid = array(
-			self::field( 'quick_add_enabled', __( 'Quick add to cart', 'mobishop' ), 'checkbox', true ),
-			self::field( 'quick_add_icon_variant', __( 'Quick add icon shape', 'mobishop' ), 'select', 'bag', array( 'bag' => __( 'Shopping bag', 'mobishop' ), 'cart' => __( 'Shopping cart', 'mobishop' ), 'basket' => __( 'Shopping basket', 'mobishop' ) ) ),
-			self::field( 'quick_add_icon_style', __( 'Quick add icon style', 'mobishop' ), 'select', 'outline', array( 'outline' => __( 'Outline', 'mobishop' ), 'filled' => __( 'Filled', 'mobishop' ), 'rounded' => __( 'Rounded', 'mobishop' ) ) ),
-			self::field( 'quick_add_icon_size', __( 'Quick add icon size', 'mobishop' ), 'number', 22, array(), 10, 36 ),
-			self::field( 'quick_add_icon_color', __( 'Quick add icon color', 'mobishop' ), 'color', '#1F2933' ),
-			self::field( 'quick_add_show_background', __( 'White background behind icon', 'mobishop' ), 'checkbox', true ),
-			self::field( 'quick_add_background_color', __( 'Quick add background color', 'mobishop' ), 'color', '#FFFFFF' ),
-			self::field( 'quick_add_background_size', __( 'Quick add background size', 'mobishop' ), 'number', 40, array(), 10, 64 ),
-			self::field( 'quick_add_radius', __( 'Quick add background radius', 'mobishop' ), 'number', 24, array(), 0, 40 ),
-			self::field( 'quick_add_position', __( 'Quick add position', 'mobishop' ), 'product_position', 'bottom_end', array( 'top_start' => __( 'Top start', 'mobishop' ), 'top_end' => __( 'Top end', 'mobishop' ), 'bottom_start' => __( 'Bottom start', 'mobishop' ), 'bottom_end' => __( 'Bottom end', 'mobishop' ) ) ),
-			self::field( 'show_wishlist', __( 'Product wishlist icon', 'mobishop' ), 'checkbox', false ),
-			self::field( 'product_wishlist_icon_variant', __( 'Product wishlist icon shape', 'mobishop' ), 'select', 'heart', array( 'heart' => __( 'Heart', 'mobishop' ), 'rounded' => __( 'Rounded heart', 'mobishop' ), 'bookmark' => __( 'Bookmark', 'mobishop' ) ) ),
-			self::field( 'product_wishlist_icon_style', __( 'Product wishlist icon style', 'mobishop' ), 'select', 'outline', array( 'outline' => __( 'Outline', 'mobishop' ), 'filled' => __( 'Filled', 'mobishop' ) ) ),
-			self::field( 'product_wishlist_icon_size', __( 'Product wishlist icon size', 'mobishop' ), 'number', 20, array(), 10, 36 ),
-			self::field( 'product_wishlist_icon_color', __( 'Product wishlist icon color', 'mobishop' ), 'color', '#1F2933' ),
-			self::field( 'product_wishlist_show_background', __( 'Product wishlist background', 'mobishop' ), 'checkbox', true ),
-			self::field( 'product_wishlist_background_color', __( 'Product wishlist background color', 'mobishop' ), 'color', '#FFFFFF' ),
-			self::field( 'product_wishlist_background_size', __( 'Product wishlist background size', 'mobishop' ), 'number', 40, array(), 20, 64 ),
-			self::field( 'product_wishlist_radius', __( 'Product wishlist background radius', 'mobishop' ), 'number', 24, array(), 0, 40 ),
-			self::field( 'product_wishlist_position', __( 'Product wishlist position', 'mobishop' ), 'product_position', 'top_end', array( 'top_start' => __( 'Top start', 'mobishop' ), 'top_end' => __( 'Top end', 'mobishop' ), 'bottom_start' => __( 'Bottom start', 'mobishop' ), 'bottom_end' => __( 'Bottom end', 'mobishop' ) ) ),
-			self::field( 'source', __( 'Source', 'mobishop' ), 'select', 'latest', array( 'latest' => __( 'Latest', 'mobishop' ), 'category' => __( 'Category', 'mobishop' ), 'featured' => __( 'Featured', 'mobishop' ), 'on_sale' => __( 'On sale', 'mobishop' ), 'manual' => __( 'Manual IDs', 'mobishop' ) ) ),
-			self::field( 'category_id', __( 'Category ID', 'mobishop' ), 'number', 0, array(), 0, 999999999 ),
-			self::field( 'manual_product_ids', __( 'Manual Product IDs', 'mobishop' ), 'text', '' ),
-			self::field( 'columns', __( 'Columns', 'mobishop' ), 'number', 2, array(), 1, 4 ),
-			self::field( 'gap', __( 'Gap', 'mobishop' ), 'number', 12, array(), 0, 32 ),
-			self::field( 'card_style', __( 'Card style', 'mobishop' ), 'select', 'outlined', array( 'minimal' => __( 'Minimal', 'mobishop' ), 'no_shadow' => __( 'No shadow', 'mobishop' ), 'outlined' => __( 'Outlined', 'mobishop' ), 'elevated' => __( 'Elevated', 'mobishop' ) ) ),
-			self::field( 'card_outline_color', __( 'Outline color', 'mobishop' ), 'color', sanitize_hex_color( (string) ( class_exists( 'MobiShop_Setup_Wizard' ) ? ( new MobiShop_Setup_Wizard() )->identity()['primary_color'] ?? '' : '' ) ) ?: '#2F806E' ),
-			self::field( 'card_outline_width', __( 'Outline width', 'mobishop' ), 'number', 1, array(), 0, 6, 0.5 ),
-			self::field( 'card_radius', __( 'Card radius', 'mobishop' ), 'number', 16, array(), 0, 40 ),
-			self::field( 'image_ratio', __( 'Image ratio', 'mobishop' ), 'number', 1, array(), 0.6, 1.8, 0.1 ),
-			self::field( 'outer_horizontal_padding', __( 'Grid side padding', 'mobishop' ), 'number', 16, array(), 0, 40 ),
-			self::field( 'top_spacing', __( 'Grid top spacing', 'mobishop' ), 'number', 20, array(), 0, 48 ),
-			self::field( 'image_inset', __( 'Image inner spacing', 'mobishop' ), 'number', 5, array(), 0, 24 ),
-			self::field( 'image_radius', __( 'Image radius', 'mobishop' ), 'number', 10, array(), 0, 40 ),
-			self::field( 'content_horizontal_padding', __( 'Product text side padding', 'mobishop' ), 'number', 9, array(), 0, 24 ),
-			self::field( 'content_top_padding', __( 'Product text top padding', 'mobishop' ), 'number', 5, array(), 0, 24 ),
-			self::field( 'content_bottom_padding', __( 'Product text bottom padding', 'mobishop' ), 'number', 9, array(), 0, 24 ),
-			self::field( 'price_prefix', __( 'Price prefix', 'mobishop' ), 'text', '' ),
-			self::field( 'price_color', __( 'Price color', 'mobishop' ), 'color', '#1F2933' ),
-			self::field( 'price_size', __( 'Price size', 'mobishop' ), 'number', 14, array(), 10, 28 ),
-			self::field( 'enable_image_swipe', __( 'Swipe product images on the card', 'mobishop' ), 'checkbox', false ),
-			self::field( 'show_name', __( 'Show product name', 'mobishop' ), 'checkbox', true ),
-			self::field( 'show_price', __( 'Show price', 'mobishop' ), 'checkbox', true ),
-			self::field( 'show_regular_price', __( 'Show regular price', 'mobishop' ), 'checkbox', true ),
-			self::field( 'show_rating', __( 'Show rating', 'mobishop' ), 'checkbox', true ),
-			self::field( 'show_badge', __( 'Show badge', 'mobishop' ), 'checkbox', true ),
-			self::field( 'pagination_mode', __( 'Pagination mode', 'mobishop' ), 'select', 'load_more', array( 'numbers' => __( 'Page numbers', 'mobishop' ), 'load_more' => __( 'Load more button', 'mobishop' ), 'automatic' => __( 'Automatic loading', 'mobishop' ), 'none' => __( 'No pagination', 'mobishop' ) ) ),
-			self::field( 'products_per_page', __( 'Products per page', 'mobishop' ), 'number', 12, array(), 4, 48 ),
-			self::field( 'pagination_label', __( 'Load more label', 'mobishop' ), 'text', __( 'Load more', 'mobishop' ) ),
-			self::field( 'pagination_size', __( 'Pagination size', 'mobishop' ), 'number', 44, array(), 32, 64 ),
-			self::field( 'pagination_radius', __( 'Pagination radius', 'mobishop' ), 'number', 14, array(), 0, 32 ),
-			self::field( 'pagination_color', __( 'Pagination color', 'mobishop' ), 'color', '#1F6F61' ),
-			self::field( 'pagination_text_color', __( 'Pagination text color', 'mobishop' ), 'color', '#FFFFFF' ),
-			self::field( 'pagination_spacing', __( 'Pagination spacing', 'mobishop' ), 'number', 16, array(), 0, 40 ),
-		);
+		$common_grid = self::product_grid_fields();
+		// Keep the existing Wishlist/Related controls outside this Catalog/Home change.
+		foreach ( $common_grid as &$common_grid_field ) {
+			if ( 'card_outline_width' === $common_grid_field['key'] ) { $common_grid_field['step'] = 0.5; }
+		}
+		unset( $common_grid_field );
 		$quick_add_keys = array( 'quick_add_enabled', 'quick_add_icon_variant', 'quick_add_icon_style', 'quick_add_icon_size', 'quick_add_icon_color', 'quick_add_show_background', 'quick_add_background_color', 'quick_add_background_size', 'quick_add_radius', 'quick_add_position', 'show_wishlist', 'product_wishlist_icon_variant', 'product_wishlist_icon_style', 'product_wishlist_icon_size', 'product_wishlist_icon_color', 'product_wishlist_show_background', 'product_wishlist_background_color', 'product_wishlist_background_size', 'product_wishlist_radius', 'product_wishlist_position' );
-		$catalog_grid_keys = array_merge( $quick_add_keys, array( 'columns', 'gap', 'card_style', 'card_outline_color', 'card_outline_width', 'card_radius', 'image_ratio', 'outer_horizontal_padding', 'top_spacing', 'image_inset', 'image_radius', 'content_horizontal_padding', 'content_top_padding', 'content_bottom_padding', 'price_prefix', 'price_color', 'price_size', 'enable_image_swipe', 'show_name', 'show_price', 'show_regular_price', 'show_rating', 'show_badge', 'pagination_mode', 'products_per_page', 'pagination_label', 'pagination_size', 'pagination_radius', 'pagination_color', 'pagination_text_color', 'pagination_spacing' ) );
 		$wishlist_grid_keys = array_merge( $quick_add_keys, array( 'columns', 'gap', 'card_style', 'card_outline_color', 'card_outline_width', 'card_radius', 'image_ratio', 'outer_horizontal_padding', 'top_spacing', 'image_inset', 'image_radius', 'content_horizontal_padding', 'content_top_padding', 'content_bottom_padding', 'price_prefix', 'price_color', 'price_size', 'enable_image_swipe', 'show_name', 'show_price', 'show_regular_price', 'show_rating', 'show_badge' ) );
-		$catalog_grid = array_values( array_filter( $common_grid, static fn ( array $field ): bool => in_array( $field['key'], $catalog_grid_keys, true ) ) );
-		array_unshift( $catalog_grid, self::field( 'share_style_across_app', __( 'Use this product card throughout the app', 'mobishop' ), 'checkbox', false ) );
 		$wishlist_grid = array_values( array_filter( $common_grid, static fn ( array $field ): bool => in_array( $field['key'], $wishlist_grid_keys, true ) ) );
 		$wishlist_grid_defaults = array( 'gap' => 8, 'card_style' => 'minimal', 'card_radius' => 0, 'image_ratio' => 0.82, 'show_name' => false, 'show_regular_price' => false, 'show_rating' => false, 'show_badge' => false );
 		foreach ( $wishlist_grid as &$wishlist_grid_field ) {
@@ -400,7 +455,7 @@ final class MobiShop_Page_Layout_Store {
 					self::field( 'icon_color', __( 'Icon color', 'mobishop' ), 'color', '#1F2933' ),
 					self::field( 'border_color', __( 'Border color', 'mobishop' ), 'color', '#DDE3E8' )
 				) ),
-				self::element( 'product_grid', __( 'Product Grid', 'mobishop' ), 'dashicons-grid-view', $catalog_grid ),
+				self::product_grid_definition( 'catalog' ),
 			),
 			'product' => array(
 				self::element( 'product_tabs', __( 'Product Tabs', 'mobishop' ), 'dashicons-index-card', array( self::field( 'sticky', __( 'Keep tabs visible while scrolling', 'mobishop' ), 'checkbox', true ), self::field( 'tabs_json', __( 'Visible product tabs', 'mobishop' ), 'tabs', wp_json_encode( array( array( 'label' => __( 'Overview', 'mobishop' ), 'target' => 'overview', 'enabled' => true ), array( 'label' => __( 'Reviews', 'mobishop' ), 'target' => 'reviews', 'enabled' => true ), array( 'label' => __( 'Recommend', 'mobishop' ), 'target' => 'recommend', 'enabled' => true ) ) ) ), self::field( 'active_color', __( 'Active tab color', 'mobishop' ), 'color', '#1D1D1D' ), self::field( 'inactive_color', __( 'Inactive tab color', 'mobishop' ), 'color', '#6B6B6B' ), self::field( 'indicator_width', __( 'Indicator width', 'mobishop' ), 'number', 96, array(), 24, 160 ), self::field( 'height', __( 'Tabs height', 'mobishop' ), 'number', 64, array(), 44, 88 ) ) ),
@@ -440,15 +495,7 @@ final class MobiShop_Page_Layout_Store {
 			),
 		);
 
-		$presentation = array(
-			self::field( 'margin_top', __( 'Merge up', 'mobishop' ), 'number', 0, array(), 0, 80 ),
-			self::field( 'margin_bottom', __( 'Merge down', 'mobishop' ), 'number', 0, array(), 0, 80 ),
-			self::field( 'space_up', __( 'Space up', 'mobishop' ), 'number', 0, array(), 0, 80 ),
-			self::field( 'space_down', __( 'Space down', 'mobishop' ), 'number', 0, array(), 0, 80 ),
-			self::field( 'padding_vertical', __( 'Inner vertical space', 'mobishop' ), 'number', 0, array(), 0, 40 ),
-			self::field( 'padding_horizontal', __( 'Inner side space', 'mobishop' ), 'number', 0, array(), 0, 40 ),
-			self::field( 'background_color', __( 'Background color', 'mobishop' ), 'color', '#FFFFFF' ),
-		);
+		$presentation = self::element_presentation_fields();
 		$result = $definitions[ $page ] ?? array();
 		foreach ( $result as &$definition ) {
 			$keys = array_column( $definition['fields'], 'key' );
@@ -780,7 +827,7 @@ final class MobiShop_Page_Layout_Store {
 			if ( ! array_key_exists( 'space_up', $saved_settings ) ) { $saved_settings['space_up'] = $saved_settings['padding_vertical']; }
 			if ( ! array_key_exists( 'space_down', $saved_settings ) ) { $saved_settings['space_down'] = $saved_settings['padding_vertical']; }
 		}
-		$element['settings'] = $this->sanitize_settings( $saved_settings, $definition['fields'] );
+		$element['settings'] = self::sanitize_settings( $saved_settings, $definition['fields'] );
 		return $element;
 	}
 
@@ -789,7 +836,7 @@ final class MobiShop_Page_Layout_Store {
 		$saved = is_array( $saved ) ? $saved : array();
 		$default['enabled'] = ! empty( $saved['enabled'] );
 		$submitted_settings = is_array( $saved['settings'] ?? null ) ? $saved['settings'] : array();
-		$default['settings'] = $this->sanitize_settings( array_merge( $default['settings'], $submitted_settings ), $fields );
+		$default['settings'] = self::sanitize_settings( array_merge( $default['settings'], $submitted_settings ), $fields );
 		return $default;
 	}
 
@@ -843,7 +890,7 @@ final class MobiShop_Page_Layout_Store {
 	}
 
 	/** @param array<string,mixed> $settings @param array<int,array<string,mixed>> $fields @return array<string,mixed> */
-	private function sanitize_settings( array $settings, array $fields ): array {
+	private static function sanitize_settings( array $settings, array $fields ): array {
 		$clean = array();
 		foreach ( $fields as $field ) {
 			$key = $field['key'];

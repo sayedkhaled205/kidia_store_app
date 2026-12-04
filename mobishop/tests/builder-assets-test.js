@@ -526,7 +526,9 @@ function runMergeControlsContractTest() {
   assert.match(pageStore, /self::field\( 'margin_bottom', __\( 'Merge down'/, "Every page element must expose Merge down through shared presentation fields.");
   assert.match(pageStore, /self::field\( 'space_up', __\( 'Space up'/, "Every page element must expose Space up through shared presentation fields.");
   assert.match(pageStore, /self::field\( 'space_down', __\( 'Space down'/, "Every page element must expose Space down through shared presentation fields.");
-  assert.match(pageBuilder, /return 'Section Layout Settings'/, "Page elements must group the five shared controls in Section Layout Settings.");
+  assert.match(pageBuilder, /partials\/page-builder-fields\.php/, "Page elements must use the shared Catalog field renderer.");
+  const sharedPageFields = fs.readFileSync(path.join(pluginRoot, "admin", "partials", "page-builder-fields.php"), "utf8");
+  assert.match(sharedPageFields, /return 'Section Layout Settings'/, "Page elements must group the five shared controls in Section Layout Settings.");
   assert.match(categoryBuilder, /Merge up[\s\S]*Merge down[\s\S]*Space up[\s\S]*Space down[\s\S]*element_background_color/, "Category must expose the same five Section Layout values.");
   assert.match(homePreview, /marginBottom - marginTop/, "Home preview must pull elements together instead of adding positive margins.");
   assert.match(pagePreview, /mergeDown-mergeUp/, "Page preview must pull elements together instead of adding positive margins.");
@@ -1108,7 +1110,8 @@ function runPageBuilderTest() {
   assert.match(catalogCardSource, /enable_image_swipe[\s\S]*ProductImageSwiper/, "Catalog and related product cards must consume the image-swipe On/Off setting.");
   assert.match(wishlistSource, /enable_image_swipe[\s\S]*ProductImageSwiper/, "Wishlist products and recommendations must consume the image-swipe On/Off setting.");
   assert.match(homeBlockSource, /imageSwipeEnabled[\s\S]*ProductCard/, "Home Product Grid and Product Carousel must pass image-swipe settings into the shared product card.");
-	const pageTemplateSource = fs.readFileSync(path.join(pluginRoot, "admin", "pages", "page-builder.php"), "utf8");
+	const pageTemplateSource = fs.readFileSync(path.join(pluginRoot, "admin", "pages", "page-builder.php"), "utf8")
+		+ fs.readFileSync(path.join(pluginRoot, "admin", "partials", "page-builder-fields.php"), "utf8");
 	const sharedToolbarSource = fs.readFileSync(path.join(pluginRoot, "admin", "pages", "builder-toolbar.php"), "utf8");
 	assert.match(pageTemplateSource, /wishlist_preview_state[\s\S]*Sign-in Wishlist[\s\S]*Empty Wishlist Settings[\s\S]*Product Wishlist[\s\S]*data-wishlist-state/, "Wishlist access choices must expose three independent state editor cards beneath them.");
 	assert.match(pageTemplateSource, /data-instance-id[\s\S]*mobishop-page-duplicate[\s\S]*mobishop-page-remove/, "Every Wishlist state element must expose duplicate-under-current and removable repeated instances.");
@@ -1119,7 +1122,7 @@ function runPageBuilderTest() {
 	assert.doesNotMatch(pageTemplateSource, /mobishop-wishlist-element-toolbar/, "Wishlist must not keep the old permanent Add Element row below its state choices.");
 	assert.match(pageTemplateSource, /mobishop-wishlist-element-picker[\s\S]*data-wishlist-add-type[\s\S]*data-wishlist-state/, "The top Wishlist Add Element action must open a state-aware element picker.");
 	assert.match(readAsset("page-builder.js"), /openWishlistPicker[\s\S]*data-wishlist-add-type[\s\S]*source\.dataset\.wishlistState !== wishlistPreviewState\(\)/, "Wishlist Add Element must stay inside the currently selected state without switching states.");
-	assert.match(pageTemplateSource, /mobishop-product-tabs-editor[\s\S]*mobishop-product-tab-target[\s\S]*mobishop-product-tab-add/, "Product Tabs must expose labels, destinations, visibility, remove, and Add tab controls.");
+	assert.match(fs.readFileSync(path.join(pluginRoot, "admin", "partials", "page-builder-fields.php"), "utf8"), /mobishop-product-tabs-editor[\s\S]*mobishop-product-tab-target[\s\S]*mobishop-product-tab-add/, "The shared field renderer must preserve Product Tabs labels, destinations, visibility, remove, and Add tab controls.");
 	assert.match(readAsset("page-builder.js"), /syncProductTabs[\s\S]*slice\(0, 10\)[\s\S]*mobishop-product-tab-add[\s\S]*length < 10/, "Product Tabs must save and preview up to ten merchant-defined tabs.");
 	assert.match(readAsset("admin-theme.css"), /\.mobishop-wishlist-access-mode \.mobishop-category-navigation-modes span\s*\{[\s\S]*min-height:\s*60px;[\s\S]*grid-template-areas:[\s\S]*"icon title"[\s\S]*"description description";[\s\S]*padding:\s*12px 16px;/, "All four Wishlist choices must keep their icon beside the title and use the same compact height.");
 	assert.match(readAsset("admin-theme.css"), /Field values stay visually secondary[\s\S]*font-size:\s*13px\s*!important;[\s\S]*font-weight:\s*400\s*!important;/, "All CMS field values must use the smaller regular-weight typography.");
@@ -1142,7 +1145,7 @@ function runPageBuilderTest() {
 	assert.match(categoryTemplateSource, /Colors & Appearance[\s\S]*Background color[\s\S]*category_general\[element_background_color\]/, "Category element background must use the same label and Colors & Appearance section.");
   assert.doesNotMatch(pageTemplateSource, /Product General Settings/, "Quick add must not live in a separate global section.");
   assert.doesNotMatch(pageTemplateSource, /product_quick_add_enabled/, "The obsolete global quick-add control must be removed.");
-  assert.match(storeSource, /\$catalog_grid_keys = array_merge\( \$quick_add_keys/, "Catalog Product Grid must own its quick-add settings.");
+  assert.match(storeSource, /product_grid_fields\(\)[\s\S]*self::field\( 'quick_add_enabled'/, "The single Catalog Product Grid definition must own its quick-add settings.");
   assert.match(storeSource, /\$wishlist_grid_keys = array_merge\( \$quick_add_keys/, "Wishlist Products must own its quick-add settings.");
   const markup = `<!doctype html><html><body>
     <div class="mobishop-page-builder" data-page="catalog">

@@ -16,7 +16,10 @@ import 'package:mobishop_store_app/features/catalog/domain/repositories/catalog_
 import 'package:mobishop_store_app/features/catalog/presentation/catalog_copy.dart';
 import 'package:mobishop_store_app/features/catalog/presentation/controllers/catalog_product_list_controller.dart';
 import 'package:mobishop_store_app/features/catalog/presentation/providers/catalog_product_list_provider.dart';
-import 'package:mobishop_store_app/features/catalog/presentation/widgets/catalog_product_card.dart';
+import 'package:mobishop_store_app/features/catalog/presentation/widgets/catalog_product_grid.dart';
+import 'package:mobishop_store_app/features/catalog/presentation/widgets/catalog_pagination_footer.dart';
+import 'package:mobishop_store_app/shared/widgets/product/shared_product_card_provider.dart';
+import 'package:mobishop_store_app/shared/widgets/product/store_product_card_data.dart';
 import 'package:mobishop_store_app/features/catalog/presentation/widgets/catalog_product_filter_sheet.dart';
 import 'package:mobishop_store_app/features/catalog/presentation/widgets/catalog_size_sheet.dart';
 import 'package:mobishop_store_app/features/catalog/presentation/widgets/catalog_sort_sheet.dart';
@@ -355,7 +358,7 @@ class _ProductListContent extends StatelessWidget {
                     .string('pagination_mode', 'load_more') !=
                 'none')
               SliverToBoxAdapter(
-                child: _PaginationFooter(
+                child: CatalogPaginationFooter(
                   state: state,
                   onRetry: controller.loadMore,
                   onLoadMore: controller.loadMore,
@@ -861,114 +864,34 @@ class _FlatToolbarButton extends StatelessWidget {
   }
 }
 
-class _CatalogProductGrid extends StatelessWidget {
+class _CatalogProductGrid extends ConsumerWidget {
   const _CatalogProductGrid({
     required this.items,
     required this.settings,
     required this.pageLayout,
   });
-
   final List<CatalogProduct> items;
   final CmsPageComponent settings;
   final CmsPageLayout pageLayout;
-
   @override
-  Widget build(BuildContext context) {
-    final double width = MediaQuery.sizeOf(context).width;
-    final int columns = settings
-        .number('columns', 2)
-        .round()
-        .clamp(1, 4)
-        .toInt();
-    final double gap = settings.number('gap', 12).clamp(0, 32).toDouble();
-    final double outerHorizontalPadding = cmsContentHorizontalPadding(
-      pageLayout,
-      component: settings,
-    );
-    final double topSpacing = settings
-        .number('top_spacing', (width * 0.05).clamp(18, 24))
-        .clamp(0, 48)
-        .toDouble();
-
-    final double mergeUp = settings
-        .number('margin_top', 0)
-        .clamp(0, 80)
-        .toDouble();
-    final double mergeDown = settings
-        .number('margin_bottom', 0)
-        .clamp(0, 80)
-        .toDouble();
-    const EdgeInsets outerSpacing = EdgeInsets.zero;
-    final EdgeInsetsGeometry innerSpacing = EdgeInsetsDirectional.fromSTEB(
-      outerHorizontalPadding +
-          settings.number('padding_horizontal', 0).clamp(0, 40),
-      (topSpacing - mergeUp).clamp(0, topSpacing).toDouble() +
-          settings.number('padding_vertical', 0).clamp(0, 40),
-      outerHorizontalPadding +
-          settings.number('padding_horizontal', 0).clamp(0, 40),
-      (20 - mergeDown).clamp(0, 20).toDouble() +
-          settings.number('padding_vertical', 0).clamp(0, 40),
-    );
-    return SliverPadding(
-      key: const Key('catalog-product-grid-padding'),
-      padding: outerSpacing,
-      sliver: DecoratedSliver(
-        decoration: BoxDecoration(
-          color: _cmsElementColor(
-            settings.string('background_color', '#FFFFFF'),
-          ),
-        ),
-        sliver: SliverPadding(
-          padding: innerSpacing,
-          sliver: SliverList.builder(
-            itemCount: (items.length / columns).ceil(),
-            itemBuilder: (BuildContext context, int rowIndex) {
-              return Padding(
-                padding: EdgeInsets.only(bottom: gap),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    for (
-                      int column = 0;
-                      column < columns;
-                      column++
-                    ) ...<Widget>[
-                      if (column > 0) SizedBox(width: gap),
-                      Expanded(
-                        child: rowIndex * columns + column < items.length
-                            ? PreviewEditRegion(
-                                page: 'catalog',
-                                target: settings.id,
-                                child: CatalogProductCard(
-                                  key: ValueKey<int>(
-                                    items[rowIndex * columns + column].id,
-                                  ),
-                                  product: items[rowIndex * columns + column],
-                                  settings: settings,
-                                  fitImageRatio: true,
-                                  onTap: () => context.push(
-                                    '/product/${items[rowIndex * columns + column].id}',
-                                  ),
-                                ),
-                              )
-                            : const SizedBox.shrink(),
-                      ),
-                    ],
-                  ],
-                ),
-              );
-            },
-          ),
-        ),
-      ),
+  Widget build(BuildContext context, WidgetRef ref) {
+    final shared = ref.watch(sharedProductCardProvider);
+    return CatalogProductGrid(
+      items: items
+          .map(
+            (item) =>
+                StoreProductCardData.catalog(item, shared: shared != null),
+          )
+          .toList(growable: false),
+      settings: settings,
+      cardSettings: shared ?? settings,
+      pageLayout: pageLayout,
+      onTap: (index) =>
+          () => context.push('/product/${items[index].id}'),
+      decorateCard: (card, index) =>
+          PreviewEditRegion(page: 'catalog', target: settings.id, child: card),
     );
   }
-}
-
-Color _cmsElementColor(String value) {
-  final String hex = value.trim().replaceFirst('#', '');
-  if (!RegExp(r'^[0-9a-fA-F]{6}$').hasMatch(hex)) return Colors.white;
-  return Color(int.parse('FF$hex', radix: 16));
 }
 
 class _CatalogLoadingGrid extends StatelessWidget {
@@ -997,186 +920,6 @@ class _CatalogLoadingGrid extends StatelessWidget {
           ),
         ),
       ),
-    );
-  }
-}
-
-class _PaginationFooter extends StatelessWidget {
-  const _PaginationFooter({
-    required this.state,
-    required this.onRetry,
-    required this.onLoadMore,
-    required this.onLoadPage,
-    required this.settings,
-  });
-
-  final CatalogProductListState state;
-  final VoidCallback onRetry;
-  final VoidCallback onLoadMore;
-  final ValueChanged<int> onLoadPage;
-  final CmsPageComponent settings;
-
-  @override
-  Widget build(BuildContext context) {
-    final CatalogCopy copy = CatalogCopy.of(context);
-    if (state.isLoadingMore) {
-      return Padding(
-        padding: const EdgeInsets.fromLTRB(16, 4, 16, 28),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: <Widget>[
-            const SizedBox.square(
-              dimension: 20,
-              child: CircularProgressIndicator(strokeWidth: 2),
-            ),
-            const SizedBox(width: 10),
-            Text(copy.loadingMore),
-          ],
-        ),
-      );
-    }
-    if (state.loadMoreError != null) {
-      return Padding(
-        padding: const EdgeInsets.fromLTRB(16, 4, 16, 28),
-        child: Center(
-          child: TextButton.icon(
-            onPressed: onRetry,
-            icon: const Icon(Icons.refresh_rounded),
-            label: Text('${copy.loadMoreFailed} · ${copy.retry}'),
-          ),
-        ),
-      );
-    }
-    final String mode = settings.string('pagination_mode', 'load_more');
-    if (!state.hasNextPage && !(mode == 'numbers' && state.hasPreviousPage)) {
-      return SizedBox(height: settings.number('pagination_spacing', 16));
-    }
-    if (mode == 'automatic') return const SizedBox(height: 16);
-    final Color background = _cmsColor(
-      settings.string('pagination_color', '#1F6F61'),
-      Theme.of(context).colorScheme.primary,
-    );
-    final Color foreground = _cmsColor(
-      settings.string('pagination_text_color', '#FFFFFF'),
-      Colors.white,
-    );
-    final double height = settings
-        .number('pagination_size', 44)
-        .clamp(32, 64)
-        .toDouble();
-    final double radius = settings
-        .number('pagination_radius', 14)
-        .clamp(0, 32)
-        .toDouble();
-    // Shopify's ProductConnection has no exact totals. Render only reachable
-    // adjacent pages, never numbered/last-page buttons based on guessedcounts.
-    if (state.cursorPagination && mode == 'numbers') {
-      final bool rtl = Directionality.of(context) == TextDirection.rtl;
-      return Padding(
-        padding: EdgeInsets.fromLTRB(
-          16,
-          settings.number('pagination_spacing', 16),
-          16,
-          28,
-        ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: <Widget>[
-            IconButton(
-              tooltip: rtl ? 'الصفحة السابقة' : 'Previous page',
-              onPressed: state.hasPreviousPage
-                  ? () => onLoadPage(state.page - 1)
-                  : null,
-              icon: const Icon(Icons.navigate_before_rounded),
-            ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              child: Text('${state.page}'),
-            ),
-            IconButton(
-              tooltip: rtl ? 'الصفحة التالية' : 'Next page',
-              onPressed: state.hasNextPage
-                  ? () => onLoadPage(state.page + 1)
-                  : null,
-              icon: const Icon(Icons.navigate_next_rounded),
-            ),
-          ],
-        ),
-      );
-    }
-    if (!state.hasNextPage && mode != 'numbers') {
-      return const SizedBox(height: 16);
-    }
-    int pageStart = 1;
-    int pageEnd = 0;
-    if (mode == 'numbers' && (state.totalPages ?? 0) > 0) {
-      final int totalPages = state.totalPages!;
-      final int visiblePageCount = totalPages.clamp(1, 7).toInt();
-      final int latestStart = (totalPages - visiblePageCount + 1)
-          .clamp(1, totalPages)
-          .toInt();
-      pageStart = (state.page - (visiblePageCount ~/ 2))
-          .clamp(1, latestStart)
-          .toInt();
-      pageEnd = (pageStart + visiblePageCount - 1)
-          .clamp(pageStart, totalPages)
-          .toInt();
-    }
-    return Padding(
-      padding: EdgeInsets.fromLTRB(
-        16,
-        settings.number('pagination_spacing', 16),
-        16,
-        28,
-      ),
-      child: mode == 'numbers'
-          ? Wrap(
-              alignment: WrapAlignment.center,
-              runSpacing: 6,
-              children: <Widget>[
-                for (int page = pageStart; page <= pageEnd; page++)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 3),
-                    child: SizedBox.square(
-                      dimension: height,
-                      child: OutlinedButton(
-                        onPressed: page == state.page
-                            ? null
-                            : () => onLoadPage(page),
-                        style: OutlinedButton.styleFrom(
-                          backgroundColor: page == state.page
-                              ? background
-                              : null,
-                          foregroundColor: page == state.page
-                              ? foreground
-                              : background,
-                          disabledForegroundColor: foreground,
-                          disabledBackgroundColor: background,
-                          padding: EdgeInsets.zero,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(radius),
-                          ),
-                        ),
-                        child: Text('$page'),
-                      ),
-                    ),
-                  ),
-              ],
-            )
-          : SizedBox(
-              height: height,
-              child: FilledButton(
-                onPressed: onLoadMore,
-                style: FilledButton.styleFrom(
-                  backgroundColor: background,
-                  foregroundColor: foreground,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(radius),
-                  ),
-                ),
-                child: Text(settings.string('pagination_label', copy.loadMore)),
-              ),
-            ),
     );
   }
 }
