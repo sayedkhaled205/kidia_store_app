@@ -128,9 +128,16 @@ foreach ( $live as $field ) {
         $types[] = strtolower( $node->nodeName ) === 'select' ? 'select-one' : $node->getAttribute( 'type' );
         foreach ( $node->getElementsByTagName( 'option' ) as $option ) { $options[] = array( 'value' => $option->getAttribute( 'value' ), 'text' => $option->textContent ); }
     }
-    check( $types === $field['types'], 'Same control type as captured live Catalog: ' . $field['key'] );
+    check( $types === ( $field['key'] === 'price_prefix' ? array( 'hidden' ) : $field['types'] ), 'Same Catalog controls, with obsolete prefix hidden: ' . $field['key'] );
     if ( isset( $field['options'] ) ) { check( $options == $field['options'], 'Same select options as captured live Catalog: ' . $field['key'] ); }
 }
+
+$prefix = $xpath->query( '//*[@name="blocks[7][settings][price_prefix]"]' );
+check( $prefix->length === 1 && $prefix[0]->getAttribute( 'type' ) === 'hidden', 'Price prefix has no visible editor or duplicate input.' );
+check( $prefix[0]->getAttribute( 'value' ) === $clean['price_prefix'], 'Hiding Price prefix preserves the existing sanitized saved value.' );
+$prefix_fields = array_values( array_filter( $catalog_fields, static fn ( $field ) => $field['key'] === 'price_prefix' ) );
+ob_start(); mobishop_render_page_fields( 'layout[elements][1]', $prefix_fields, array( 'price_prefix' => '' ) ); $prefix_only = (string) ob_get_clean();
+check( ! str_contains( $prefix_only, 'mobishop-settings-section-title' ), 'Removing the last visible General field removes its empty heading.' );
 
 // Optional baseline comparison proves moving the original renderer does not change any page controls.
 if ( isset( $argv[1] ) ) {
@@ -166,6 +173,13 @@ if ( isset( $argv[1] ) ) {
     eval( substr( $old_page, $start, $end - $start ) );
     ob_start(); $render_fields( 'layout[elements][1]', $catalog['fields'], $custom ); $before = (string) ob_get_clean();
     ob_start(); mobishop_render_page_fields( 'layout[elements][1]', $catalog['fields'], $custom ); $after = (string) ob_get_clean();
-    check( str_replace( "\r\n", "\n", $before ) === str_replace( "\r\n", "\n", $after ), 'Original Catalog editor output unchanged apart from source line endings.' );
+    $controls_except_prefix = static function ( string $html ): array {
+        $xpath = fields_dom( $html ); $result = array();
+        foreach ( $xpath->query( '//*[@name and not(contains(@name,"[price_prefix]"))]' ) as $node ) {
+            $result[] = $node->C14N();
+        }
+        return $result;
+    };
+    check( $controls_except_prefix( $before ) === $controls_except_prefix( $after ), 'Original Catalog inputs remain identical except for the retired Price prefix control.' );
 }
 echo json_encode( array( 'passed' => $checks, 'catalog_fields' => count( $catalog['fields'] ), 'home_fields' => count( $home['fields'] ), 'baseline_checked' => isset( $argv[1] ) ), JSON_THROW_ON_ERROR ) . PHP_EOL;

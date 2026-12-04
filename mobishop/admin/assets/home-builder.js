@@ -2,6 +2,114 @@
 	"use strict";
 
 	function refreshUnifiedProducts(scope) {
+		function refreshCategorySource(card) {
+			function control(key) { return card.querySelector('[name$="[settings][' + key + ']"]'); }
+			var source = control('source'), category = control('category_id');
+			var sourceField = source && source.closest('.mobishop-builder-field');
+			var categoryField = category && category.closest('.mobishop-builder-field');
+			if (!sourceField || !categoryField) return;
+			var choices = typeof actionChoices !== 'undefined' && actionChoices.category || [];
+			var catalog = new Map();
+			choices.forEach(function (item) {
+				var id = String(item.value == null ? item.id : item.value);
+				var parent = /^(0|[1-9][0-9]*)$/.test(String(item.parent)) && Number.isSafeInteger(Number(item.parent)) ? Number(item.parent) : null;
+				if (/^[1-9][0-9]*$/.test(id) && Number.isSafeInteger(Number(id))) catalog.set(id, {id:id, label:String(item.label || item.name || id), parent:parent});
+			});
+			function caption(item) {
+				var parts = [item.label], seen = new Set([item.id]), parent = catalog.get(String(item.parent));
+				// The central editor already supplies a breadcrumb; WordPress supplies individual names.
+				if (item.label.indexOf(' / ') !== -1) return item.label;
+				while (parent && !seen.has(parent.id)) { seen.add(parent.id); parts.unshift(parent.label); parent = catalog.get(String(parent.parent)); }
+				return parts.join(' / ');
+			}
+			var sourceChoice = sourceField.querySelector('[data-grid-source-choice]');
+			if (!sourceChoice) {
+				sourceChoice = card.ownerDocument.createElement('select');
+				sourceChoice.dataset.gridSourceChoice = '1'; sourceChoice.setAttribute('aria-label', 'Product source');
+				source.insertAdjacentElement('afterend', sourceChoice);
+			}
+			var categoryChoice = categoryField.querySelector('[data-grid-category-choice]');
+			if (!categoryChoice) {
+				categoryChoice = card.ownerDocument.createElement('select'); categoryChoice.dataset.gridCategoryChoice = '1';
+				category.insertAdjacentElement('afterend', categoryChoice);
+			}
+			// Only the original canonical controls are submitted. Friendly source modes never enter saved data.
+			source.hidden = true; source.style.setProperty('display', 'none', 'important'); source.tabIndex = -1;
+			category.type = 'hidden'; category.setCustomValidity('');
+			var sourceOptions = Array.from(source.options).map(function (option) { return [option.value,option.textContent]; });
+			var sourceSignature = JSON.stringify(sourceOptions);
+			var selected = String(category.value || ''), selectedItem = catalog.get(selected);
+			var mode = source.value === 'category'
+				? (selectedItem && selectedItem.parent !== null ? (selectedItem.parent > 0 ? 'subcategory' : 'category') : (sourceChoice.value === 'subcategory' ? 'subcategory' : 'category'))
+				: source.value;
+			if (sourceChoice.dataset.optionsSignature !== sourceSignature) {
+				sourceChoice.replaceChildren();
+				sourceOptions.forEach(function (option) {
+					sourceChoice.add(new Option(option[0] === 'category' ? 'Specific category' : option[1], option[0]));
+					if (option[0] === 'category') sourceChoice.add(new Option('Specific subcategory', 'subcategory'));
+				});
+				sourceChoice.dataset.optionsSignature = sourceSignature;
+			}
+			sourceChoice.value = mode;
+			// cloneNode otherwise restores a select's original selected option instead of its current value.
+			var savedSource = source.value;
+			Array.from(source.options).forEach(function (option) { var selectedOption = option.value === savedSource; if (option.defaultSelected !== selectedOption) option.defaultSelected = selectedOption; });
+			source.value = savedSource;
+			var categoryMode = source.value === 'category', subcategory = mode === 'subcategory';
+			var options = Array.from(catalog.values()).filter(function (item) { return subcategory ? item.parent > 0 : item.parent === 0 || item.parent === null; })
+				.map(function (item) { return [item.id, caption(item)]; });
+			if (selected && selected !== '0' && !options.some(function (item) { return item[0] === selected; })) {
+				options.push([selected, selectedItem ? caption(selectedItem) : 'Current selection (#' + selected + ')']);
+			}
+			var categorySignature = JSON.stringify([subcategory,options]);
+			if (categoryChoice.dataset.optionsSignature !== categorySignature) {
+				categoryChoice.replaceChildren(new Option(subcategory ? 'Choose a subcategory' : 'Choose a category', ''));
+				options.forEach(function (item) { categoryChoice.add(new Option(item[1],item[0])); });
+				categoryChoice.dataset.optionsSignature = categorySignature;
+			}
+			categoryChoice.value = selected === '0' ? '' : selected;
+			categoryChoice.setAttribute('aria-label', subcategory ? 'Subcategory' : 'Category');
+			var categoryLabel = categoryField.querySelector('label');
+			var categoryCaption = subcategory ? 'Subcategory' : 'Category';
+			if (categoryLabel && categoryLabel.textContent !== categoryCaption) categoryLabel.textContent = categoryCaption;
+			var enabled = Array.from(card.querySelectorAll('input[type="checkbox"][name]')).find(function (input) { return /^blocks\[[^\]]+\]\[enabled\]$/.test(input.name); });
+			var status = card.querySelector('.mobishop-block-status-select') || card.querySelector('.mobishop-block-status');
+			var active = (!enabled || enabled.checked) && (!status || status.value === 'published');
+			categoryChoice.disabled = !categoryMode; categoryChoice.required = active && categoryMode;
+			var max = Number(category.getAttribute('max')) || Number.MAX_SAFE_INTEGER;
+			var valid = /^[1-9][0-9]*$/.test(selected) && Number.isSafeInteger(Number(selected)) && Number(selected) <= max;
+			categoryChoice.setCustomValidity(categoryChoice.required && !valid ? 'Choose a category or subcategory.' : '');
+			categoryField.hidden = !categoryMode;
+			if (categoryMode) categoryField.style.removeProperty('display'); else categoryField.style.setProperty('display', 'none', 'important');
+			var bound = refreshUnifiedProducts.categoryControls || (refreshUnifiedProducts.categoryControls = new WeakSet());
+			if (!bound.has(sourceChoice)) {
+				bound.add(sourceChoice);
+				sourceChoice.addEventListener('change', function () {
+					var choice = sourceChoice.value;
+					source.value = choice === 'subcategory' ? 'category' : choice;
+					var currentChoices = typeof actionChoices !== 'undefined' && actionChoices.category || [];
+					var current = currentChoices.find(function (item) { return String(item.value == null ? item.id : item.value) === String(category.value); });
+					var parentKnown = current && /^(0|[1-9][0-9]*)$/.test(String(current.parent)) && Number.isSafeInteger(Number(current.parent));
+					if ((choice === 'category' || choice === 'subcategory') && parentKnown && (Number(current.parent) > 0) !== (choice === 'subcategory')) category.value = '';
+					source.dispatchEvent(new Event('input', {bubbles:true})); source.dispatchEvent(new Event('change', {bubbles:true}));
+					refreshUnifiedProducts(card);
+				});
+			}
+			if (!bound.has(categoryChoice)) {
+				bound.add(categoryChoice);
+				categoryChoice.addEventListener('change', function () {
+					category.value = categoryChoice.value;
+					category.dispatchEvent(new Event('input', {bubbles:true})); category.dispatchEvent(new Event('change', {bubbles:true}));
+					refreshUnifiedProducts(card);
+				});
+			}
+		}
+		var categoryDocument = scope.ownerDocument || scope;
+		var categoryDocuments = refreshUnifiedProducts.categoryDocuments || (refreshUnifiedProducts.categoryDocuments = new WeakSet());
+		if (!categoryDocuments.has(categoryDocument)) {
+			categoryDocuments.add(categoryDocument);
+			categoryDocument.addEventListener('mobishop:action-choices', function () { refreshUnifiedProducts(categoryDocument); });
+		}
 		var legacy = Array.from(scope.querySelectorAll('.mobishop-builder-block[data-type="product_carousel"]'));
 		if (scope.matches && scope.matches('.mobishop-builder-block[data-type="product_carousel"]')) legacy.unshift(scope);
 		legacy.forEach(function (card) {
@@ -72,6 +180,7 @@
 				// Keep Product Grid controls in their original fields and sections.
 				card.addEventListener('change', function () { refreshUnifiedProducts(card); });
 			}
+			refreshCategorySource(card);
 			var countControl = input('limit');
 			if (countControl) {
 				countControl.required = true;

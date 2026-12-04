@@ -67,6 +67,14 @@
 				Array.prototype.slice.call(grid.children).forEach(function (field) { container.insertBefore(field, grid); });
 				grid.remove();
 			});
+			// Older captured templates still contain this retired visible field.
+			container.querySelectorAll('input[name$="[settings][price_prefix]"]').forEach(function (input) {
+				var field = input.closest('.mobishop-page-field,.mobishop-builder-field');
+				if (!field || field.parentElement !== container) return;
+				input.type = 'hidden';
+				container.appendChild(input);
+				field.remove();
+			});
 		}
 		var children = Array.prototype.filter.call(container.children, function (node) {
 			return !node.classList.contains("mobishop-settings-section-title") && (node.querySelector("input,select,textarea,button") || node.matches("label"));
@@ -196,6 +204,9 @@
 			var key = productSettingKey(field);
 			field.classList.add("mobishop-product-icon-field", "mobishop-product-icon-field--" + key);
 			if (key === enabledKey) {
+				var toggle = field.querySelector('input[type="checkbox"]');
+				var label = field.querySelector('label:not(.mobishop-page-toggle)');
+				if (toggle && label) toggle.setAttribute('aria-label', label.textContent.trim());
 				heading.appendChild(field);
 				heading.classList.add("has-product-icon-toggle");
 			} else {

@@ -21,7 +21,14 @@ function mobishop_page_field_section( string $key ): string {
 
 function mobishop_render_page_fields( string $name_prefix, array $fields, array $settings, string $extra_field_class = '' ): void {
 	$groups = array();
-	foreach ( $fields as $field ) { $groups[ mobishop_page_field_section( $field['key'] ) ][] = $field; }
+	foreach ( $fields as $field ) {
+		if ( 'price_prefix' === $field['key'] ) {
+			// Preserve the saved contract value without offering a second currency label.
+			?><input type="hidden" name="<?php echo esc_attr( $name_prefix . '[settings][price_prefix]' ); ?>" value="<?php echo esc_attr( (string) ( $settings['price_prefix'] ?? $field['default'] ) ); ?>"><?php
+			continue;
+		}
+		$groups[ mobishop_page_field_section( $field['key'] ) ][] = $field;
+	}
 	foreach ( $groups as $section => $section_fields ) {
 		?><div class="mobishop-settings-section-title"><?php echo esc_html( $section ); ?></div><?php
 	foreach ( $section_fields as $field ) {
