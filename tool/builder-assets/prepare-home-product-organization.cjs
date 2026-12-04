@@ -17,7 +17,8 @@ function prepare(parentDirectory,outputDirectory){
  if(!html.includes(frameName)||!frame.includes(sectionsName))throw new Error('Parent chain mismatch');
  if(sections.includes('function compactHomeProductGrid('))throw new Error('Organization already installed');
  const root=path.resolve(__dirname,'../..'),authored=fs.readFileSync(path.join(root,'mobishop/admin/assets/settings-sections.js'),'utf8');
- const nextSectionsSource=once(sections,editorFunction(sections,'addHeadings'),editorFunction(authored,'addHeadings'));
+ const headingsSource=once(sections,editorFunction(sections,'addHeadings'),editorFunction(authored,'addHeadings'));
+ const nextSectionsSource=once(headingsSource,editorFunction(headingsSource,'bootSettingsSections'),editorFunction(authored,'bootSettingsSections'));
  const anchor=editorFunction(authored,'compactHomeProductGrid');
  const combined=once(nextSectionsSource,'\n\t/*\n\t * Mount the shared layout controls','\n'+anchor+'\n\n\t/*\n\t * Mount the shared layout controls');
  const css=fs.readFileSync(path.join(root,'mobishop/admin/assets/home-builder.css'),'utf8');

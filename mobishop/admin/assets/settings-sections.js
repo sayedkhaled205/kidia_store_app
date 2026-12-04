@@ -442,7 +442,12 @@
 		});
 		document.addEventListener("input", function (event) { if (event.target.matches && event.target.matches('input[type="range"]')) { updateRange(event.target); } });
 		if (window.MutationObserver) {
-			new MutationObserver(function (records) { records.forEach(function (record) { record.addedNodes.forEach(function (node) { if (node.nodeType === 1) { sectionAll(node); } }); }); }).observe(document.body, { childList: true, subtree: true });
+			new MutationObserver(function (records) { records.forEach(function (record) {
+				record.addedNodes.forEach(function (node) { if (node.nodeType === 1) { sectionAll(node); } });
+				var target = record.target.nodeType === 1 ? record.target : record.target.parentElement;
+				var container = target && target.closest('.mobishop-builder-settings-content');
+				if (container && container.dataset.mobishopSectioned === '1' && container.closest('.mobishop-builder-block[data-type="product_grid"]')) compactHomeProductGrid(container);
+			}); }).observe(document.body, { childList: true, subtree: true });
 		}
 	}
 
