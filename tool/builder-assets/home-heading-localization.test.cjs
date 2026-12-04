@@ -45,6 +45,7 @@ function setup(html = block(0)) {
   };
   w.TextEncoder = TextEncoder; w.TextDecoder = TextDecoder;
   w.eval(source);
+  w.eval(fixture.actionValueRequired);
   w.eval(fixture.applicationSave);
   w.eval(fixture.homePreviewContract);
   w.KidiaProductOutline = {savedEntries: entries => entries, prepare: () => {}};

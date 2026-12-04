@@ -33,10 +33,12 @@ const receiptStart=frame.indexOf('    apply: async state => {');
 const receiptEnd=frame.indexOf('\n    }\n  });',receiptStart);
 assert.ok(receiptStart>-1&&receiptEnd>receiptStart,'Missing saved-receipt callback');
 const saveReceiptApply=frame.slice(receiptStart+'    apply: '.length,receiptEnd)+'\n    }';
+assert.ok(frame.startsWith('(function (scope) {') && frame.indexOf('scope.KidiaActionValueRequired =') < frame.indexOf('})(window);') && frame.indexOf('})(window);') > 0, 'Missing current action validation dependency');
 const fixture={
+  actionValueRequired: frame.slice(0,frame.indexOf('})(window);')+'})(window);'.length),
   saveReceiptApply,
   provenance:{description:'Relevant functions extracted without editing their bodies from reviewed public builder assets. Regenerate with the command documented in generate-home-heading-fixture.cjs.',editor:provenance(editorPath),frame:provenance(framePath),central:provenance(centralPath)},
-  editorFunctions:capture(editor,['toArray','getBlocks','settingPath','assignSetting','serializeBlocks','updateIndexes','reindexHeroItems','reindexRepeatableItems']),
+  editorFunctions:capture(editor,['refreshQuickLinkNavigation','toArray','getBlocks','settingPath','assignSetting','serializeBlocks','updateIndexes','reindexHeroItems','reindexRepeatableItems']),
   frameFunctions:capture(frame,['serialize','scalarBooleanCheckboxes','setHydratedFieldValue','homePreviewLayout','valuesByName','hydrate','sendFlutterPreview']),
   centralFunctions:capture(central,['sendMobilePreview','handleMobileMessage']),
   applicationSave:appSource,

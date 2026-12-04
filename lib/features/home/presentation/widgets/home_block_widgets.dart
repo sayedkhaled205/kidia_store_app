@@ -2,6 +2,7 @@ import 'package:mobishop_store_app/features/page_builder/domain/cms_page_layout.
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mobishop_store_app/shared/widgets/product/shared_product_card_provider.dart';
 import 'shared_home_product_collection.dart';
+import 'quick_links_carousel.dart';
 import 'package:flutter/gestures.dart';
 import 'package:mobishop_store_app/features/search/presentation/voice_search_dialog.dart';
 import 'dart:async';
@@ -1193,27 +1194,22 @@ class QuickLinksBlockWidget extends StatelessWidget {
                 final double artworkItemSize = block.imageShape == 'square'
                     ? itemSize
                     : rowItemSize;
-                return SizedBox(
+                return QuickLinksCarousel(
+                  block: block,
                   height:
                       artworkItemSize * _quickArtworkScale(context, block) +
                       (block.showLabels ? 54 : 8),
-                  child: ListView.separated(
-                    padding: EdgeInsets.zero,
-                    scrollDirection: Axis.horizontal,
-                    itemCount: block.items.length,
-                    separatorBuilder: (_, _) => SizedBox(width: rowGap),
-                    itemBuilder: (BuildContext context, int index) {
-                      return SizedBox(
-                        width: itemWidth,
-                        child: _QuickLinkCard(
-                          item: block.items[index],
-                          block: block,
-                          itemSize: rowItemSize,
-                          artworkItemSize: artworkItemSize,
-                          onAction: onAction,
-                        ),
-                      );
-                    },
+                  itemWidth: itemWidth,
+                  gap: rowGap,
+                  itemBuilder: (BuildContext context, int index) => SizedBox(
+                    width: itemWidth,
+                    child: _QuickLinkCard(
+                      item: block.items[index],
+                      block: block,
+                      itemSize: rowItemSize,
+                      artworkItemSize: artworkItemSize,
+                      onAction: onAction,
+                    ),
                   ),
                 );
               },

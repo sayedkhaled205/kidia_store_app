@@ -379,8 +379,7 @@ abstract final class HomeBlockModel {
     required Map<String, dynamic> data,
   }) {
     final String layout = _optionalString(data, 'layout') ?? 'carousel';
-    final String imageShape =
-        _optionalString(data, 'image_shape') ?? 'circle';
+    final String imageShape = _optionalString(data, 'image_shape') ?? 'circle';
     if (!const <String>{'carousel', 'grid', 'service'}.contains(layout)) {
       throw FormatException('Unsupported quick links layout: $layout');
     }
@@ -394,15 +393,70 @@ abstract final class HomeBlockModel {
       title: _optionalString(data, 'title'),
       subtitle: _optionalString(data, 'subtitle'),
       layout: layout,
-      columns: _boundedInt(data, 'columns', fallback: 4, minimum: 2, maximum: 6),
+      columns: _boundedInt(
+        data,
+        'columns',
+        fallback: 4,
+        minimum: 2,
+        maximum: 6,
+      ),
       imageShape: imageShape,
-      itemSize: _boundedDouble(data, 'item_size', fallback: 76, minimum: 48, maximum: 140),
+      itemSize: _boundedDouble(
+        data,
+        'item_size',
+        fallback: 76,
+        minimum: 48,
+        maximum: 140,
+      ),
       gap: _boundedDouble(data, 'gap', fallback: 12, minimum: 0, maximum: 32),
       showLabels: _optionalBool(data, 'show_labels', fallback: true),
       labelColor: _hexColor(data, 'label_color', fallback: '#1F2933'),
-      labelSize: _boundedDouble(data, 'label_size', fallback: 13, minimum: 10, maximum: 22),
-      labelWeight: _boundedInt(data, 'label_weight', fallback: 700, minimum: 400, maximum: 700),
-      items: _requiredMapList(data, 'items').map(_parseQuickLinkItem).toList(growable: false),
+      labelSize: _boundedDouble(
+        data,
+        'label_size',
+        fallback: 13,
+        minimum: 10,
+        maximum: 22,
+      ),
+      labelWeight: _boundedInt(
+        data,
+        'label_weight',
+        fallback: 700,
+        minimum: 400,
+        maximum: 700,
+      ),
+      showArrows: _optionalBool(data, 'show_arrows', fallback: false),
+      arrowStyle:
+          const <String>{
+            'circle',
+            'rounded',
+            'plain',
+          }.contains(data['arrow_style'])
+          ? data['arrow_style'] as String
+          : 'circle',
+      arrowSize: _boundedDouble(
+        data,
+        'arrow_size',
+        fallback: 22,
+        minimum: 16,
+        maximum: 32,
+      ),
+      arrowColor: _hexColor(data, 'arrow_color', fallback: '#1F2933'),
+      arrowBackground: _hexColor(data, 'arrow_background', fallback: '#FFFFFF'),
+      showDots: _optionalBool(data, 'show_dots', fallback: false),
+      autoPlay: _optionalBool(data, 'auto_play', fallback: false),
+      intervalMilliseconds: _boundedInt(
+        data,
+        'interval_ms',
+        fallback: 4500,
+        minimum: 2000,
+        maximum: 15000,
+      ),
+      loop: _optionalBool(data, 'loop', fallback: true),
+      items: _requiredMapList(
+        data,
+        'items',
+      ).map(_parseQuickLinkItem).toList(growable: false),
     );
   }
 
