@@ -264,6 +264,7 @@ class _HorizontalCatalogProductsState
           .toDouble(),
       color: _elementColor(widget.settings.string('arrow_color', '#1F2933')),
       style: IconButton.styleFrom(
+        minimumSize: const Size(48, 48),
         backgroundColor: style == 'plain'
             ? Colors.transparent
             : _elementColor(
@@ -340,15 +341,18 @@ class _HorizontalCatalogProductsState
     if (!widget.settings.boolean('show_arrows', false) || !_overflow) {
       return viewport;
     }
-    if (widget.settings.string('arrow_position', 'sides') == 'bottom') {
+    final position = widget.settings.string('arrow_position', 'sides');
+    if (position == 'top' || position == 'bottom') {
+      final arrows = Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [_arrow(-1), _arrow(1)],
+      );
       return Column(
         mainAxisSize: MainAxisSize.min,
         children: [
+          if (position == 'top') arrows,
           viewport,
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [_arrow(-1), _arrow(1)],
-          ),
+          if (position == 'bottom') arrows,
         ],
       );
     }

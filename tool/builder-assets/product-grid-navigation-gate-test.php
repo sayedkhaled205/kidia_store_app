@@ -11,7 +11,7 @@ $clean=$home->invoke(null,'product_grid',$valid);
 check($clean['show_arrows']===true && $clean['arrow_style']==='rounded' && $clean['arrow_position']==='bottom');
 check($clean['arrow_size']===25.5 && $clean['arrow_color']==='#AbC');
 $layout->invoke(null,[]);check(true);check($home->invoke(null,'product_grid',[])===[]);
-foreach (['circle','rounded','plain'] as $style) foreach(['sides','bottom'] as $position) {$layout->invoke(null,['arrow_style'=>$style,'arrow_position'=>$position]);check(true);}
+foreach (['circle','rounded','plain'] as $style) foreach(['sides','top','bottom'] as $position) {$out=$home->invoke(null,'product_grid',['arrow_style'=>$style,'arrow_position'=>$position]);check($out['arrow_style']===$style && $out['arrow_position']===$position);}
 foreach ([16,22,36,25.5,'16','36'] as $value) {$layout->invoke(null,['arrow_size'=>$value]);check(true);}
 foreach (['',0,'0',false,1,'1',true] as $value) {$layout->invoke(null,['show_arrows'=>$value]);check(true);}
 foreach (['#fff','#AbC','#123456','#ABCDEF'] as $value) {$layout->invoke(null,['arrow_color'=>$value,'arrow_background'=>$value]);check(true);}

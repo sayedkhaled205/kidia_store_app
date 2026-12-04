@@ -33,6 +33,7 @@ Future<void> _pump(
   ScrollController? controller,
   int count = 8,
   bool reduced = false,
+  ValueChanged<int>? onTap,
 }) async {
   tester.view.physicalSize = const Size(390, 900);
   tester.view.devicePixelRatio = 1;
@@ -63,7 +64,10 @@ Future<void> _pump(
                   ...settings,
                 },
               ),
-              onTap: (_) => null,
+              onTap: onTap == null
+                  ? (_) => null
+                  : (index) =>
+                        () => onTap(index),
             ),
           ),
         ),
@@ -76,31 +80,130 @@ Future<void> _pump(
 }
 
 void main() {
-  test(
-    'Home-only arrow fields merge into local catalog settings without losing appearance',
-    () {
-      final block =
-          HomeBlockModel.fromJson({
-                'id': 'p',
-                'type': 'product_grid',
-                'enabled': true,
-                'data': {
-                  'items': <dynamic>[],
-                  'catalog_settings': {'card_radius': 6},
-                  'show_arrows': true,
-                  'arrow_style': 'plain',
-                  'arrow_position': 'bottom',
-                  'arrow_size': 25,
-                  'arrow_color': '#123456',
-                  'arrow_background': '#ABCDEF',
-                },
-              })
-              as ProductGridBlock;
-      expect(block.catalogSettings!['card_radius'], 6);
-      expect(block.catalogSettings!['show_arrows'], true);
-      expect(block.catalogSettings!['arrow_position'], 'bottom');
-    },
-  );
+  for (final position in ['sides', 'top', 'bottom']) {
+    for (final direction in TextDirection.values) {
+      testWidgets(
+        'position $position keeps product size and center tap $direction',
+        (tester) async {
+          final controller = ScrollController();
+          addTearDown(controller.dispose);
+          final tapped = <int>[];
+          await _pump(
+            tester,
+            direction: direction,
+            controller: controller,
+            onTap: tapped.add,
+          );
+          final viewportSize = tester.getSize(find.byType(ListView));
+          final cardSize = tester.getSize(find.byKey(const ValueKey<int>(1)));
+          await _pump(
+            tester,
+            direction: direction,
+            controller: controller,
+            onTap: tapped.add,
+            settings: {'show_arrows': true, 'arrow_position': position},
+          );
+          final viewport = tester.getRect(find.byType(ListView));
+          expect(viewport.size, viewportSize);
+          expect(tester.getSize(find.byKey(const ValueKey<int>(1))), cardSize);
+          expect(cardSize.width, 164);
+          for (final directionName in ['previous', 'next']) {
+            final finder = _button(directionName);
+            final rect = tester.getRect(finder);
+            expect(rect.width, greaterThanOrEqualTo(48));
+            expect(rect.height, greaterThanOrEqualTo(48));
+            if (position == 'top') {
+              expect(rect.bottom, lessThanOrEqualTo(viewport.top));
+            } else if (position == 'bottom') {
+              expect(rect.top, greaterThanOrEqualTo(viewport.bottom));
+            } else {
+              expect(rect.center.dy, closeTo(viewport.center.dy, .01));
+            }
+            final iconFinder = find.descendant(
+              of: finder,
+              matching: find.byType(Icon),
+            );
+            final icon = tester.widget<Icon>(iconFinder);
+            final glyph = find.descendant(
+              of: iconFinder,
+              matching: find.byType(RichText),
+            );
+            final scale = tester
+                .renderObject(glyph)
+                .getTransformTo(tester.renderObject(iconFinder))
+                .storage[0];
+            final logical = icon.icon == Icons.chevron_left ? -1.0 : 1.0;
+            expect(scale.abs(), closeTo(1, .001));
+            expect(
+              logical * scale,
+              (directionName == 'previous' ? -1 : 1) *
+                  (direction == TextDirection.rtl ? -1 : 1),
+            );
+          }
+          expect(
+            tester.widget<IconButton>(_button('previous')).onPressed,
+            isNull,
+          );
+          await tester.tap(find.byKey(const ValueKey<int>(1)));
+          expect(tapped, [0]);
+          await tester.tap(_button('next'));
+          await tester.pumpAndSettle();
+          expect(controller.offset, greaterThan(0));
+          expect(
+            tester.widget<IconButton>(_button('previous')).onPressed,
+            isNotNull,
+          );
+          controller.jumpTo(controller.position.maxScrollExtent);
+          await tester.pump();
+          expect(tester.widget<IconButton>(_button('next')).onPressed, isNull);
+          await _pump(
+            tester,
+            direction: direction,
+            controller: controller,
+            settings: {'show_arrows': false, 'arrow_position': position},
+          );
+          expect(_button('next'), findsNothing);
+          expect(tester.getSize(find.byType(ListView)), viewportSize);
+          expect(tester.takeException(), isNull);
+        },
+      );
+    }
+    testWidgets('position $position has no controls without overflow', (
+      tester,
+    ) async {
+      for (final count in [0, 1, 2]) {
+        await _pump(
+          tester,
+          count: count,
+          settings: {'show_arrows': true, 'arrow_position': position},
+        );
+        expect(_button('next'), findsNothing);
+        expect(_button('previous'), findsNothing);
+        expect(tester.takeException(), isNull);
+      }
+    });
+  }
+
+  test('Home-only arrow fields merge into local catalog settings without losing appearance', () {
+    final block = HomeBlockModel.fromJson({
+      'id': 'p',
+      'type': 'product_grid',
+      'enabled': true,
+      'data': {
+        'items': <dynamic>[],
+        'catalog_settings': {'card_radius': 6},
+        'show_arrows': true,
+        'arrow_style': 'plain',
+        'arrow_position': 'bottom',
+        'arrow_size': 25,
+        'arrow_color': '#123456',
+        'arrow_background': '#ABCDEF',
+      },
+    }) as ProductGridBlock;
+    expect(block.catalogSettings!['card_radius'], 6);
+    expect(block.catalogSettings!['show_arrows'], true);
+    expect(block.catalogSettings!['arrow_position'], 'bottom');
+  });
   for (final unified in [true, false]) {
     for (final layout in ['grid', 'carousel']) {
       testWidgets(
@@ -363,18 +466,16 @@ void main() {
     'MORE uses legacy fallback and null action is disabled; hidden stays absent',
     (tester) async {
       for (final visible in [true, false]) {
-        final block =
-            HomeBlockModel.fromJson({
-                  'id': 'fallback',
-                  'type': 'product_grid',
-                  'enabled': true,
-                  'data': {
-                    'items': <dynamic>[],
-                    'show_view_all': visible,
-                    'catalog_settings': {'show_name': false},
-                  },
-                })
-                as ProductGridBlock;
+        final block = HomeBlockModel.fromJson({
+          'id': 'fallback',
+          'type': 'product_grid',
+          'enabled': true,
+          'data': {
+            'items': <dynamic>[],
+            'show_view_all': visible,
+            'catalog_settings': {'show_name': false},
+          },
+        }) as ProductGridBlock;
         await tester.pumpWidget(
           ProviderScope(
             overrides: [sharedProductCardProvider.overrideWithValue(null)],

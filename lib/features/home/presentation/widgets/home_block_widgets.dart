@@ -1171,52 +1171,52 @@ class QuickLinksBlockWidget extends StatelessWidget {
               },
             ),
           )
-        : Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: LayoutBuilder(
-              builder: (BuildContext context, BoxConstraints constraints) {
-                final int effectiveColumns = block.items.isEmpty
-                    ? block.columns
-                    : block.items.length.clamp(1, block.columns);
-                final double maximumGap = effectiveColumns > 1
-                    ? ((constraints.maxWidth - effectiveColumns) /
-                              (effectiveColumns - 1))
-                          .clamp(0, double.infinity)
-                          .toDouble()
-                    : 0;
-                final double rowGap = gap < maximumGap ? gap : maximumGap;
-                final double itemWidth =
-                    ((constraints.maxWidth - (effectiveColumns - 1) * rowGap) /
-                            effectiveColumns)
+        : LayoutBuilder(
+            builder: (BuildContext context, BoxConstraints constraints) {
+              final double contentWidth = (constraints.maxWidth - 32)
+                  .clamp(0, double.infinity)
+                  .toDouble();
+              final int effectiveColumns = block.items.isEmpty
+                  ? block.columns
+                  : block.items.length.clamp(1, block.columns);
+              final double maximumGap = effectiveColumns > 1
+                  ? ((contentWidth - effectiveColumns) / (effectiveColumns - 1))
                         .clamp(0, double.infinity)
-                        .toDouble();
-                // Columns bound visual and touch slots; square artwork keeps its requested canvas.
-                final double rowItemSize = itemSize < itemWidth
-                    ? itemSize
-                    : itemWidth;
-                final double artworkItemSize = block.imageShape == 'square'
-                    ? itemSize
-                    : rowItemSize;
-                return QuickLinksCarousel(
-                  block: block,
-                  height:
-                      artworkItemSize * _quickArtworkScale(context, block) +
-                      (block.showLabels ? 54 : 8),
-                  itemWidth: itemWidth,
-                  gap: rowGap,
-                  itemBuilder: (BuildContext context, int index) => SizedBox(
-                    width: itemWidth,
-                    child: _QuickLinkCard(
-                      item: block.items[index],
-                      block: block,
-                      itemSize: rowItemSize,
-                      artworkItemSize: artworkItemSize,
-                      onAction: onAction,
-                    ),
+                        .toDouble()
+                  : 0;
+              final double rowGap = gap < maximumGap ? gap : maximumGap;
+              final double itemWidth =
+                  ((contentWidth - (effectiveColumns - 1) * rowGap) /
+                          effectiveColumns)
+                      .clamp(0, double.infinity)
+                      .toDouble();
+              // Columns bound visual and touch slots; square artwork keeps its requested canvas.
+              final double rowItemSize = itemSize < itemWidth
+                  ? itemSize
+                  : itemWidth;
+              final double artworkItemSize = block.imageShape == 'square'
+                  ? itemSize
+                  : rowItemSize;
+              return QuickLinksCarousel(
+                block: block,
+                contentPadding: 16,
+                height:
+                    artworkItemSize * _quickArtworkScale(context, block) +
+                    (block.showLabels ? 54 : 8),
+                itemWidth: itemWidth,
+                gap: rowGap,
+                itemBuilder: (BuildContext context, int index) => SizedBox(
+                  width: itemWidth,
+                  child: _QuickLinkCard(
+                    item: block.items[index],
+                    block: block,
+                    itemSize: rowItemSize,
+                    artworkItemSize: artworkItemSize,
+                    onAction: onAction,
                   ),
-                );
-              },
-            ),
+                ),
+              );
+            },
           );
 
     return Padding(

@@ -434,6 +434,10 @@ abstract final class HomeBlockModel {
           }.contains(data['arrow_style'])
           ? data['arrow_style'] as String
           : 'circle',
+      arrowPosition:
+          const <String>{'sides', 'top', 'bottom'}.contains(data['arrow_position'])
+          ? data['arrow_position'] as String
+          : 'sides',
       arrowSize: _boundedDouble(
         data,
         'arrow_size',

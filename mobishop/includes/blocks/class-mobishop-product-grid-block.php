@@ -211,7 +211,7 @@ final class MobiShop_Product_Grid_Block extends MobiShop_Block {
 			? array(
 			'show_arrows'    => ! empty( $settings['show_arrows'] ),
 			'arrow_style'    => in_array( $settings['arrow_style'] ?? '', array( 'circle', 'rounded', 'plain' ), true ) ? $settings['arrow_style'] : 'circle',
-			'arrow_position' => in_array( $settings['arrow_position'] ?? '', array( 'sides', 'bottom' ), true ) ? $settings['arrow_position'] : 'sides',
+			'arrow_position' => in_array( $settings['arrow_position'] ?? '', array( 'sides', 'top', 'bottom' ), true ) ? $settings['arrow_position'] : 'sides',
 			'arrow_size'     => max( 16, min( 36, (float) ( $settings['arrow_size'] ?? 22 ) ) ),
 			'arrow_color'    => sanitize_hex_color( $settings['arrow_color'] ?? '' ) ?: '#1F2933',
 			'arrow_background' => sanitize_hex_color( $settings['arrow_background'] ?? '' ) ?: '#FFFFFF',

@@ -84,7 +84,7 @@
 				}
 			});
 		}
-		if (container.dataset.mobishopSectioned === "1") { compactHomeProductGrid(container); return; }
+		if (container.dataset.mobishopSectioned === "1") { compactHomeProductGrid(container); groupArrowControls(container); return; }
 		Array.prototype.forEach.call(container.querySelectorAll(":scope > .mobishop-settings-section-title"), function (heading) { heading.remove(); });
 		var children = Array.prototype.filter.call(container.children, function (node) {
 			return !node.classList.contains("mobishop-settings-section-title") && (node.querySelector("input,select,textarea,button") || node.matches("label"));
@@ -173,6 +173,27 @@
 		}
 		container.dataset.mobishopSectioned = "1";
 		compactHomeProductGrid(container);
+		groupArrowControls(container);
+	}
+
+	// Move the existing controls into one row; their names, values and listeners stay intact.
+	function groupArrowControls(container) {
+		var block = container.closest('.mobishop-builder-block[data-type="product_grid"],.mobishop-builder-block[data-type="quick_links"]');
+		if (!block || !container.classList.contains('mobishop-builder-settings-content')) return;
+		var toggle = container.querySelector('input[type="checkbox"][name$="[settings][show_arrows]"]');
+		var toggleField = toggle && toggle.closest('.mobishop-builder-field');
+		if (!toggleField) return;
+		var row = container.querySelector('.mobishop-carousel-arrow-row');
+		if (!row) {
+			row = container.ownerDocument.createElement('div');
+			row.className = 'mobishop-carousel-arrow-row';
+			toggleField.before(row);
+		}
+		['show_arrows','arrow_position','arrow_style','arrow_size','arrow_color','arrow_background'].forEach(function (key) {
+			var control = key === 'show_arrows' ? toggle : container.querySelector('[name$="[settings][' + key + ']"]');
+			var field = control && control.closest('.mobishop-builder-field');
+			if (field && field.parentElement !== row) row.appendChild(field);
+		});
 	}
 
 	// Home Product Grid editor organization only. Move existing controls, never clone values.
@@ -446,7 +467,7 @@
 				record.addedNodes.forEach(function (node) { if (node.nodeType === 1) { sectionAll(node); } });
 				var target = record.target.nodeType === 1 ? record.target : record.target.parentElement;
 				var container = target && target.closest('.mobishop-builder-settings-content');
-				if (container && container.dataset.mobishopSectioned === '1' && container.closest('.mobishop-builder-block[data-type="product_grid"]')) compactHomeProductGrid(container);
+				if (container && container.dataset.mobishopSectioned === '1') { compactHomeProductGrid(container); groupArrowControls(container); }
 			}); }).observe(document.body, { childList: true, subtree: true });
 		}
 	}
