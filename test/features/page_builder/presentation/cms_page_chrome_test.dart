@@ -593,6 +593,157 @@ void main() {
     expect(decoration.color, const Color(0xFFC84F6A));
     expect(decoration.borderRadius, BorderRadius.circular(11));
   });
+
+  testWidgets(
+    'cart opens on the first tap over its badge in either direction',
+    (WidgetTester tester) async {
+      await tester.binding.setSurfaceSize(const Size(320, 700));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final button = find.byKey(const Key('cart-first-tap-button'));
+      final badge = find.byKey(const Key('cms-cart-count-badge'));
+      for (final rtl in [false, true]) {
+        for (final compact in [false, true]) {
+          var taps = 0;
+          await tester.pumpWidget(
+            ProviderScope(
+              overrides: [cartBadgeCountProvider.overrideWithValue(99)],
+              child: _cartTapApp(
+                onTap: () => taps++,
+                rtl: rtl,
+                compact: compact,
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          final buttonRect = tester.getRect(button);
+          final badgeRect = tester.getRect(badge);
+          final target = buttonRect.intersect(badgeRect);
+          expect(target.isEmpty, isFalse);
+          await tester.tapAt(target.center);
+          expect(
+            taps,
+            1,
+            reason: 'badge swallowed tap: compact=$compact, rtl=$rtl',
+          );
+          expect(badgeRect.left, greaterThanOrEqualTo(buttonRect.left));
+          expect(badgeRect.top, greaterThanOrEqualTo(buttonRect.top));
+          expect(badgeRect.right, lessThanOrEqualTo(buttonRect.right));
+          expect(badgeRect.bottom, lessThanOrEqualTo(buttonRect.bottom));
+          await tester.pumpWidget(const SizedBox.shrink());
+        }
+      }
+    },
+  );
+
+  testWidgets(
+    'an in-progress cart tap survives the badge appearing or disappearing',
+    (WidgetTester tester) async {
+      final container = ProviderContainer(
+        overrides: [cartBadgeCountProvider.overrideWithValue(0)],
+      );
+      addTearDown(container.dispose);
+      var taps = 0;
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: _cartTapApp(onTap: () => taps++),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final button = find.byKey(const Key('cart-first-tap-button'));
+      final badge = find.byKey(const Key('cms-cart-count-badge'));
+
+      for (final nextCount in [7, 0]) {
+        final oldButton = tester.element(button);
+        final expectedTaps = taps + 1;
+        final gesture = await tester.startGesture(tester.getCenter(button));
+        container.updateOverrides([
+          cartBadgeCountProvider.overrideWithValue(nextCount),
+        ]);
+        await tester.pump();
+        expect(badge, nextCount == 0 ? findsNothing : findsOneWidget);
+        await gesture.up();
+        await tester.pumpAndSettle();
+        expect(
+          taps,
+          expectedTaps,
+          reason: 'badge update dropped the pending tap',
+        );
+        expect(tester.element(button), same(oldButton));
+      }
+    },
+  );
+}
+
+Widget _cartTapApp({
+  required VoidCallback onTap,
+  bool rtl = false,
+  bool compact = false,
+}) {
+  final base = CmsPageLayout.fallback('product');
+  const rows = {
+    'rows': [
+      {
+        'columns': [
+          {
+            'width': 20,
+            'align': 'left',
+            'items': ['back'],
+          },
+          {
+            'width': 60,
+            'align': 'center',
+            'items': ['title'],
+          },
+          {
+            'width': 20,
+            'align': 'right',
+            'items': ['cart'],
+          },
+        ],
+      },
+    ],
+  };
+  final layout = CmsPageLayout(
+    page: base.page,
+    header: CmsPageComponent(
+      id: base.header.id,
+      type: base.header.type,
+      enabled: true,
+      settings: {
+        ...base.header.settings,
+        'layout_json': rows,
+        'compact_layout_json': rows,
+        'cart_badge_shape': 'pill',
+        'cart_badge_size': 30,
+      },
+    ),
+    elements: base.elements,
+    footer: base.footer,
+  );
+  return MaterialApp(
+    builder: (context, child) => Directionality(
+      textDirection: rtl ? TextDirection.rtl : TextDirection.ltr,
+      child: child!,
+    ),
+    home: Scaffold(
+      appBar: CmsPageAppBar(
+        layout: layout,
+        defaultTitle: 'Product',
+        compact: compact,
+        actions: [
+          CmsPageHeaderAction(
+            key: const Key('cart-first-tap-button'),
+            type: 'cart',
+            icon: Icons.shopping_bag_outlined,
+            tooltip: 'Cart',
+            onPressed: onTap,
+          ),
+        ],
+      ),
+    ),
+  );
 }
 
 CmsPageAppBar _appBar(WidgetTester tester) => tester.widget<CmsPageAppBar>(

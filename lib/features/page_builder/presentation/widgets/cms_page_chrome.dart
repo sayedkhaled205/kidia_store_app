@@ -1612,7 +1612,6 @@ class CmsPageAppBar extends StatelessWidget implements PreferredSizeWidget {
             .watch(cartBadgeCountProvider)
             .clamp(0, 99)
             .toInt();
-        if (count == 0) return CartCountPulse(count: count, child: child!);
         final double badgeSize = _header
             .number('cart_badge_size', 18)
             .clamp(12, 30)
@@ -1625,46 +1624,57 @@ class CmsPageAppBar extends StatelessWidget implements PreferredSizeWidget {
             : badgeSize * 0.28;
         return CartCountPulse(
           count: count,
+          // Keep the same tappable IconButton mounted while the count loads.
           child: Stack(
             clipBehavior: Clip.none,
             children: <Widget>[
               child!,
-              PositionedDirectional(
-                top: -2,
-                end: -2,
-                child: Container(
-                  key: const Key('cms-cart-count-badge'),
-                  constraints: BoxConstraints(
-                    minWidth: badgeSize,
-                    minHeight: badgeSize,
-                  ),
-                  height: badgeSize,
-                  padding: EdgeInsets.symmetric(
-                    horizontal: badgeShape == 'pill' ? 4 : 0,
-                  ),
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: _color(
-                      _header.string('cart_badge_background', '#E94B5F'),
-                      Theme.of(context).colorScheme.error,
-                    ),
-                    borderRadius: BorderRadius.circular(badgeRadius),
-                  ),
-                  child: Text(
-                    '$count',
-                    maxLines: 1,
-                    style: TextStyle(
-                      color: _color(
-                        _header.string('cart_badge_text_color', '#FFFFFF'),
-                        Theme.of(context).colorScheme.onError,
+              if (count > 0)
+                Positioned.fill(
+                  // The badge stays inside the button and passes taps to it.
+                  child: IgnorePointer(
+                    child: Align(
+                      alignment: AlignmentDirectional.topEnd,
+                      child: Container(
+                        key: const Key('cms-cart-count-badge'),
+                        constraints: BoxConstraints(
+                          minWidth: badgeSize,
+                          minHeight: badgeSize,
+                        ),
+                        height: badgeSize,
+                        padding: EdgeInsets.symmetric(
+                          horizontal: badgeShape == 'pill' ? 4 : 0,
+                        ),
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: _color(
+                            _header.string('cart_badge_background', '#E94B5F'),
+                            Theme.of(context).colorScheme.error,
+                          ),
+                          borderRadius: BorderRadius.circular(badgeRadius),
+                        ),
+                        child: Text(
+                          '$count',
+                          maxLines: 1,
+                          style: TextStyle(
+                            color: _color(
+                              _header.string(
+                                'cart_badge_text_color',
+                                '#FFFFFF',
+                              ),
+                              Theme.of(context).colorScheme.onError,
+                            ),
+                            fontSize: (badgeSize * 0.52)
+                                .clamp(7, 15)
+                                .toDouble(),
+                            fontWeight: FontWeight.w700,
+                            height: 1,
+                          ),
+                        ),
                       ),
-                      fontSize: (badgeSize * 0.52).clamp(7, 15).toDouble(),
-                      fontWeight: FontWeight.w700,
-                      height: 1,
                     ),
                   ),
                 ),
-              ),
             ],
           ),
         );
