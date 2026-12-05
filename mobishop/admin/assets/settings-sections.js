@@ -84,7 +84,7 @@
 				}
 			});
 		}
-		if (container.dataset.mobishopSectioned === "1") { compactHomeProductGrid(container); groupArrowControls(container); return; }
+		if (container.dataset.mobishopSectioned === "1") { compactHomeProductGrid(container); groupArrowControls(container); groupViewAllControls(container); return; }
 		Array.prototype.forEach.call(container.querySelectorAll(":scope > .mobishop-settings-section-title"), function (heading) { heading.remove(); });
 		var children = Array.prototype.filter.call(container.children, function (node) {
 			return !node.classList.contains("mobishop-settings-section-title") && (node.querySelector("input,select,textarea,button") || node.matches("label"));
@@ -102,7 +102,7 @@
 				var productMatch = productInput && productInput.name.match(/\[settings\]\[([^\]]+)\]/);
 				var productKey = productMatch ? productMatch[1] : "";
 				if (/^(title|subtitle|source|limit|category_id|product_ids)$/.test(productKey)) { section = "content_data"; }
-				else if (/^(show_view_all|view_all_label|action_type|action_value|show_arrows|arrow_style|arrow_position|arrow_size|arrow_color|arrow_background)$/.test(productKey)) { section = "carousel_actions"; }
+				else if (/^(show_view_all|view_all_(label|position|alignment|style|shape)|action_type|action_value|show_arrows|arrow_style|arrow_position|arrow_size|arrow_color|arrow_background)$/.test(productKey)) { section = "carousel_actions"; }
 				else if (/^(card_style|item_width|columns|gap|image_ratio|card_radius|enable_image_swipe)$/.test(productKey)) { section = "card_layout"; }
 				else if (/^(show_name|show_price|show_regular_price|show_badge|show_rating)$/.test(productKey)) { section = "carousel_visibility"; }
 				else if (/^quick_add_/.test(productKey)) { section = "quick_add"; }
@@ -174,6 +174,25 @@
 		container.dataset.mobishopSectioned = "1";
 		compactHomeProductGrid(container);
 		groupArrowControls(container);
+		groupViewAllControls(container);
+	}
+
+	// One Home row; move existing named controls so save and destination listeners stay intact.
+	function groupViewAllControls(container) {
+		if (!container.closest('.mobishop-builder-block[data-type="product_grid"]') || !container.classList.contains('mobishop-builder-settings-content')) return;
+		var toggle = container.querySelector('input[type="checkbox"][name$="[settings][show_view_all]"]');
+		var toggleField = toggle && toggle.closest('.mobishop-builder-field');
+		if (!toggleField) return;
+		var row = container.querySelector('.mobishop-product-view-all-row');
+		if (!row) { row = container.ownerDocument.createElement('div'); row.className = 'mobishop-product-view-all-row'; toggleField.before(row); }
+		if (toggleField.parentElement !== row) row.prepend(toggleField);
+		var controls = row.querySelector('.mobishop-product-view-all-controls');
+		if (!controls) { controls = container.ownerDocument.createElement('div'); controls.className = 'mobishop-product-view-all-controls'; row.appendChild(controls); }
+		['view_all_label','action_type','action_value','view_all_position','view_all_alignment','view_all_style','view_all_shape'].forEach(function (key) {
+			var input = container.querySelector('[name$="[settings][' + key + ']"]'), field = input && input.closest('.mobishop-builder-field');
+			if (field && field.parentElement !== controls) controls.appendChild(field);
+		});
+		controls.hidden = !toggle.checked;
 	}
 
 	// Move the existing controls into one row; their names, values and listeners stay intact.
@@ -467,7 +486,7 @@
 				record.addedNodes.forEach(function (node) { if (node.nodeType === 1) { sectionAll(node); } });
 				var target = record.target.nodeType === 1 ? record.target : record.target.parentElement;
 				var container = target && target.closest('.mobishop-builder-settings-content');
-				if (container && container.dataset.mobishopSectioned === '1') { compactHomeProductGrid(container); groupArrowControls(container); }
+				if (container && container.dataset.mobishopSectioned === '1') { compactHomeProductGrid(container); groupArrowControls(container); groupViewAllControls(container); }
 			}); }).observe(document.body, { childList: true, subtree: true });
 		}
 	}

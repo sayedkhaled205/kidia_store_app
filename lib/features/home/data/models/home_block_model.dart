@@ -586,6 +586,15 @@ abstract final class HomeBlockModel {
     if (!const <String>{'outlined', 'elevated', 'minimal', 'no_shadow'}.contains(cardStyle)) {
       throw FormatException('Unsupported product card style: $cardStyle');
     }
+    String viewAllOption(String key, String fallback, Set<String> allowed) {
+      if (!data.containsKey(key)) return fallback;
+      final value = data[key];
+      if (value is! String || !allowed.contains(value)) {
+        throw FormatException('Unsupported Product Grid $key: $value');
+      }
+      return value;
+    }
+
     return ProductGridBlock(
       id: id,
       loadAll: data['limit'] == 'all',
@@ -627,6 +636,25 @@ abstract final class HomeBlockModel {
       showViewAll: _optionalBool(data, 'show_view_all', fallback: false),
       viewAllLabel: _optionalString(data, 'view_all_label'),
       viewAllAction: _parseAction(data['view_all_action']),
+      viewAllPosition: viewAllOption('view_all_position', 'bottom', {
+        'top',
+        'bottom',
+      }),
+      viewAllAlignment: viewAllOption('view_all_alignment', 'center', {
+        'start',
+        'center',
+        'end',
+      }),
+      viewAllStyle: viewAllOption('view_all_style', 'text', {
+        'text',
+        'filled',
+        'outlined',
+      }),
+      viewAllShape: viewAllOption('view_all_shape', 'pill', {
+        'rectangle',
+        'rounded',
+        'pill',
+      }),
       cardStyle: cardStyle,
       imageRatio: _boundedDouble(data, 'image_ratio', fallback: 1, minimum: 0.6, maximum: 1.8),
       cardRadius: _boundedDouble(data, 'card_radius', fallback: 20, minimum: 0, maximum: 40),

@@ -56,6 +56,20 @@ jobs:
             build/${{ matrix.platform }}-*.log
           if-no-files-found: error
 
+  home-grid-php80:
+    name: Home Product Grid on minimum PHP 8.0
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.0'
+          coverage: none
+      - name: Check brand filtering and View All save readback
+        run: |
+          php mobishop/tests/product-view-all-test.php
+          php mobishop/tests/product-brand-source-test.php connectors/woocommerce/source
+
   plugin:
     name: WordPress plugin
     runs-on: ubuntu-latest
@@ -76,6 +90,8 @@ jobs:
           node --test mobishop/tests/product-brand-source-test.js
           php mobishop/tests/product-brand-source-test.php
           php mobishop/tests/product-brand-source-test.php connectors/woocommerce/source
+      - name: Check Product Grid View All controls and save readback
+        run: php mobishop/tests/product-view-all-test.php
       - name: Validate signed dual-platform build workflow
         run: |
           python3 -m pip install PyYAML==6.0.2

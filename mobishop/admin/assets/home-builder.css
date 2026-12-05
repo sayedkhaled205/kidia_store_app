@@ -1922,6 +1922,22 @@ body.mobishop-modal-open {
 }
 
 /* Home Product Grid organization; no Catalog or other block layout changes. */
+.mobishop-builder-settings-content .mobishop-product-view-all-row {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: minmax(130px, 1.2fr) repeat(7, minmax(0, 1fr));
+  align-items: end;
+  gap: 12px;
+  min-width: 0;
+}
+.mobishop-product-view-all-controls { display: contents; }
+.mobishop-product-view-all-controls[hidden] { display: none !important; }
+.mobishop-product-view-all-row .mobishop-builder-field { min-width: 0; grid-column: auto !important; }
+.mobishop-product-view-all-row :is(input,select):not([type="checkbox"]):not([type="hidden"]) { width: 100%; max-width: 100%; min-width: 0; }
+.mobishop-product-view-all-row .mobishop-unified-boolean { margin: 0 !important; }
+@media (max-width: 782px) {
+  .mobishop-builder-settings-content .mobishop-product-view-all-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 .mobishop-builder-settings-content .mobishop-carousel-arrow-row {
   grid-column: 1 / -1;
   display: grid;
