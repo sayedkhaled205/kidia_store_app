@@ -105,7 +105,8 @@ class _HomePageState extends ConsumerState<HomePage> {
     );
     // The read session already recovers verified Home content in this scope.
     // On retry after a real error, replace the error with loading immediately.
-    final bool canReuseHome = homeLayoutAsync.hasValue && !homeLayoutAsync.hasError;
+    final bool canReuseHome =
+        homeLayoutAsync.hasValue && !homeLayoutAsync.hasError;
     final AsyncValue<CmsPageLayout> chromeState = ref.watch(
       cmsPageLayoutProvider('home'),
     );

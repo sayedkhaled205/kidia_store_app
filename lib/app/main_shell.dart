@@ -16,8 +16,8 @@ import '../core/analytics/mobile_analytics.dart';
 import '../features/page_builder/domain/cms_page_layout.dart';
 import '../features/page_builder/domain/cms_footer_label.dart';
 import '../features/page_builder/presentation/providers/cms_page_layout_providers.dart';
-import '../features/home/presentation/providers/home_providers.dart';
 import '../features/home/data/home_read_session.dart';
+import '../features/home/presentation/providers/home_providers.dart';
 import '../features/catalog/presentation/providers/catalog_category_providers.dart';
 
 class MainShell extends ConsumerStatefulWidget {
