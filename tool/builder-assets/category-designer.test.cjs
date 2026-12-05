@@ -5,7 +5,7 @@ const path = require('node:path');
 const {JSDOM} = require('jsdom');
 const source = fs.readFileSync(path.join(__dirname, 'category-designer.js'), 'utf8');
 function setup() {
-  const dom = new JSDOM(`<form><section class="mobishop-category-general"><select name="category_general[category_layout]"><option value="default">Default</option><option value="visual_grid" selected>Old grid</option></select><select name="category_general[navigation_mode]"><option value="separate_page">Separate</option></select><input name="category_general[grid_columns]" value="3"><input name="category_general[card_height]" value="0"><input name="category_general[image_fit]" value="cover"></section><section class="mobishop-category-items"><ul class="mobishop-category-list"><li class="mobishop-category-row" data-term-id="999">Old QA category<input name="categories[999][hidden]" value="0"></li></ul></section></form>`, {url:'https://builder.example/',runScripts:'outside-only'});
+  const dom = new JSDOM(`<form><section class="mobishop-category-general"><select name="category_general[category_layout]"><option value="default">Default</option><option value="visual_grid" selected>Old grid</option></select><label>Open categories<select name="category_general[navigation_mode]"><option value="separate_page">Separate</option><option value="expand_inline">Inline</option></select></label><label class="mobishop-category-toggle-field"><b>Show arrow</b><span class="mobishop-page-master-toggle"><input type="hidden" name="category_general[show_arrow]" value="0"><input type="checkbox" name="category_general[show_arrow]" value="1" checked><span class="mobishop-toggle-state"></span></span></label><input name="category_general[grid_columns]" value="3"><input name="category_general[card_height]" value="0"><input name="category_general[image_fit]" value="cover"></section><section class="mobishop-category-items"><ul class="mobishop-category-list"><li class="mobishop-category-row" data-term-id="999">Old QA category<input name="categories[999][hidden]" value="0"></li></ul></section></form>`, {url:'https://builder.example/',runScripts:'outside-only'});
   dom.window.eval(source);
   return {dom, w:dom.window, root:dom.window.document.querySelector('form'), api:dom.window.KidiaCategoryDesigner};
 }
@@ -103,12 +103,46 @@ test('view all settings survive design choices and use ordinary form persistence
   const navigation=s.root.querySelector('[name="category_general[navigation_mode]"]');
   navigation.value='products_with_children';
   assert.equal(s.root.querySelectorAll('[name="category_general[root_view_all_mode]"]').length,1);
+  const viewAll=s.root.querySelector('.kidia-category-view-all');
+  assert.equal(s.root.querySelectorAll('.kidia-category-view-all').length,1);
+  assert.equal(viewAll.querySelector('h4').textContent,'View all button');
+  assert.ok(viewAll.contains(root)&&viewAll.contains(style));
+  assert.deepEqual(Array.from(root.options,n=>[n.value,n.textContent]),[['hidden','Hide heading and button'],['visible','Show heading and button']]);
+  assert.deepEqual(Array.from(style.options,n=>n.value),['outline','soft']);
+  assert.match(s.root.querySelector('#'+root.getAttribute('aria-describedby')).textContent,/still appears inside a category/);
   assert.equal(root.value,'hidden'); assert.equal(style.value,'outline');
   root.value='visible'; style.value='soft';
   for(const button of s.root.querySelectorAll('.kidia-category-design'))button.click();
   const form=new s.w.FormData(s.root);
   assert.equal(form.get(root.name),'visible'); assert.equal(form.get(style.name),'soft');
   assert.equal(form.get(navigation.name),'products_with_children');
+  s.dom.window.close();
+});
+test('arrow switch stays independent of View all and category navigation settings', () => {
+  const s=setup();s.api.prepare(s.root);s.api.prepare(s.root);
+  const arrow=s.root.querySelector('[name="category_general[show_arrow]"][type="checkbox"]');
+  const navigation=s.root.querySelector('[name="category_general[navigation_mode]"]');
+  const mode=s.root.querySelector('[name="category_general[root_view_all_mode]"]');
+  const style=s.root.querySelector('[name="category_general[view_all_style]"]');
+  assert.equal(arrow.getAttribute('aria-label'),'Show arrows on category cards');
+  assert.equal(arrow.getAttribute('aria-describedby'),'kidia-category-arrow-help');
+  assert.match(s.root.querySelector('#kidia-category-arrow-help').textContent,/still opens when tapped/);
+  assert.equal(navigation.options[1].textContent,'Expand subcategories here');
+  assert.equal(s.root.querySelectorAll('#kidia-category-arrow-help').length,1);
+  assert.equal(s.root.querySelectorAll('#kidia-category-navigation-help').length,1);
+  mode.value='visible';style.value='soft';navigation.value='products_with_children';
+  arrow.click();
+  let values=new s.w.FormData(s.root);
+  assert.deepEqual(values.getAll(arrow.name),['0']);
+  assert.equal(values.get(mode.name),'visible');
+  assert.equal(values.get(style.name),'soft');
+  assert.equal(values.get(navigation.name),'products_with_children');
+  arrow.click();mode.value='hidden';
+  values=new s.w.FormData(s.root);
+  assert.deepEqual(values.getAll(arrow.name),['0','1']);
+  assert.equal(values.get(mode.name),'hidden');
+  assert.equal(values.get(style.name),'soft');
+  assert.equal(values.get(navigation.name),'products_with_children');
   s.dom.window.close();
 });
 test('captured QA categories cannot leak into another connected merchant', () => {
