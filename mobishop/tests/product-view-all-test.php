@@ -7,9 +7,9 @@ function update_option(string $name,$value,bool $autoload=false):bool{$GLOBALS['
 function current_time(string $type,bool $gmt=false):string{return '2026-12-05 00:00:00';}
 define('MOBISHOP_PATH',$plugin.'/');require $plugin.'/includes/class-mobishop-block-registry.php';require $plugin.'/includes/class-mobishop-layout-store.php';MobiShop_Block_Registry::register($grid);
 $options=['view_all_position'=>['bottom','top'],'view_all_alignment'=>['center','start','end'],'view_all_style'=>['text','filled','outlined'],'view_all_shape'=>['pill','rectangle','rounded']];$base=$grid->get_default_settings();
-$catalog=MobiShop_Page_Layout_Store::catalog_product_grid_fields(false);brand_check(count($catalog)===58,'Catalog stays 58 fields');
+$catalog=MobiShop_Page_Layout_Store::catalog_product_grid_fields(false);brand_check(count($catalog)===59,'Catalog includes the price area background field');
 foreach($options as $key=>$allowed){brand_check(!in_array($key,array_column($catalog,'key'),true),'Appearance is Home-only');brand_check($base[$key]===$allowed[0],'Exact legacy visual default');
-    foreach($allowed as $value){$s=array_replace($base,[$key=>$value,'source'=>'brand','brand_id'=>7]);$canonical=$grid->sanitize_settings($s);$data=$grid->build_api_data($s);brand_check($canonical[$key]===$value&&$data[$key]===$value,'Selected appearance reaches native data');brand_check($data['catalog_query']['brand_id']===7&&count($data['catalog_settings'])===58,'Brand query and Catalog settings preserved');}
+    foreach($allowed as $value){$s=array_replace($base,[$key=>$value,'source'=>'brand','brand_id'=>7]);$canonical=$grid->sanitize_settings($s);$data=$grid->build_api_data($s);brand_check($canonical[$key]===$value&&$data[$key]===$value,'Selected appearance reaches native data');brand_check($data['catalog_query']['brand_id']===7&&count($data['catalog_settings'])===59,'Brand query and Catalog settings preserved');}
     foreach(['',null,[],false,7,'unsupported'] as $bad){$s=$grid->sanitize_settings(array_replace($base,[$key=>$bad]));brand_check($s[$key]===$allowed[0],'Defensive WordPress fallback is bounded');}
 }
 $legacy=$base;foreach(array_keys($options) as $key)unset($legacy[$key]);unset($legacy['products_per_page']);$legacy=$grid->get_instance_default_settings($legacy);
