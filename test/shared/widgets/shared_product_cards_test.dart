@@ -38,7 +38,7 @@ const style = <String, dynamic>{'share_style_across_app': true, 'card_style': 'o
   'card_outline_color': '#A1CCC4', 'card_outline_width': .75, 'card_radius': 8,
   'image_inset': 0, 'image_radius': 0, 'image_ratio': .9, 'show_name': false,
   'show_price': true, 'show_badge': false, 'show_rating': false,
-  'price_size': 16, 'price_color': '#4EA999', 'content_horizontal_padding': 12,
+  'price_size': 16, 'price_color': '#4EA999', 'price_area_background_color': '#E9F5F2', 'content_horizontal_padding': 12,
   'content_top_padding': 10, 'content_bottom_padding': 12,
   'show_wishlist': true, 'quick_add_enabled': true, 'enable_image_swipe': true};
 CmsPageLayout catalog(Map<String,dynamic> settings) => CmsPageLayout.fromJson({
@@ -111,16 +111,18 @@ void main() {
         expect(card.settings!.string('card_outline_color',''), '#A1CCC4');
         expect(card.settings!.number('card_outline_width',0), .75);
         expect(card.settings!.string('price_color',''), '#4EA999');
+        expect(card.settings!.string('price_area_background_color',''), '#E9F5F2');
       }
       await tester.tap(find.text('1085 EGP').first);
       expect(taps, 1);
       await tester.tap(find.byKey(const Key('product-card-wishlist-14')).first);
       await tester.pumpAndSettle();
       expect(wishlist.ids, [14]);
-      await pump({...style, 'card_outline_width': 1.25, 'price_color':'#123456'});
+      await pump({...style, 'card_outline_width': 1.25, 'price_color':'#123456', 'price_area_background_color':'#FFEEDD'});
       for (final card in tester.widgetList<StoreProductCard>(find.byType(StoreProductCard))) {
         expect(card.settings!.number('card_outline_width',0), 1.25);
         expect(card.settings!.string('price_color',''), '#123456');
+        expect(card.settings!.string('price_area_background_color',''), '#FFEEDD');
       }
       expect(tester.takeException(), isNull);
     });

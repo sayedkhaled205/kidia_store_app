@@ -59,13 +59,17 @@ foreach ( MobiShop_Page_Layout_Store::element_definitions( 'catalog' ) as $eleme
 }
 
 $defaults = $block->get_default_settings();
+check( $defaults['price_area_background_color'] === '#FFFFFF', 'Price area background defaults to white.' );
+check( mobishop_page_field_section( 'price_area_background_color' ) === 'Colors & appearance', 'Price area color is exposed as an appearance control.' );
+ob_start(); mobishop_render_page_fields( 'blocks[0]', $schema['fields'], $defaults ); $price_color_html = ob_get_clean();
+check( substr_count( $price_color_html, 'name="blocks[0][settings][price_area_background_color]"' ) === 1, 'One actual price area color picker is rendered.' );
 $custom = array_merge( $defaults, array(
     'source' => 'manual', 'product_ids' => '42, 17, 42, 9', 'limit' => 'all',
     'layout' => 'carousel', 'item_width' => 115.5, 'card_radius' => 20, 'show_rating' => false,
     'gap' => 7, 'outer_horizontal_padding' => 13, 'top_spacing' => 9, 'image_inset' => 4,
     'image_radius' => 6, 'content_horizontal_padding' => 3, 'content_top_padding' => 8,
     'content_bottom_padding' => 11, 'price_prefix' => 'From <b>EGP</b>', 'price_size' => 18,
-    'price_color' => '#123456', 'pagination_mode' => 'numbers', 'products_per_page' => 16,
+    'price_color' => '#123456', 'price_area_background_color' => '#E9F5F2', 'pagination_mode' => 'numbers', 'products_per_page' => 16,
     'pagination_label' => 'Next', 'pagination_size' => 40, 'pagination_radius' => 3,
     'pagination_color' => '#112233', 'pagination_text_color' => '#FFFFFF', 'pagination_spacing' => 12,
     'padding_vertical' => 6, 'padding_horizontal' => 4, 'margin_top' => 2, 'background_color' => '#eeeeee',
@@ -81,6 +85,8 @@ check( $clean['item_width'] === 115.5 && $clean['layout'] === 'carousel', 'Exist
 $api = $block->build_api_block( array( 'id' => 'existing_section_8', 'enabled' => true, 'settings' => $custom ) );
 check( $api['id'] === 'existing_section_8' && $api['type'] === 'product_grid', 'Section identity and type unchanged.' );
 check( $api['data']['catalog_settings'] === $expected, 'Full sanitized Catalog payload reaches Home data.catalog_settings.' );
+check( $api['data']['catalog_settings']['price_area_background_color'] === '#E9F5F2', 'Custom price area color reaches the shared native settings.' );
+check( $block->sanitize_settings( array_merge( $custom, array( 'price_area_background_color' => 'javascript:x' ) ) )['price_area_background_color'] === '#FFFFFF', 'Invalid price area colors use the default.' );
 check( $api['data']['title_ar'] === 'منتجات' && $api['data']['subtitle_ar'] === '', 'Bilingual headings retain explicit blank translations.' );
 check( $GLOBALS['query']['include'] === array( 42, 17, 9 ) && $GLOBALS['query']['orderby'] === 'include', 'Manual query order preserved.' );
 check( $GLOBALS['query']['limit'] === 20, 'Legacy bounded All seed unchanged.' );

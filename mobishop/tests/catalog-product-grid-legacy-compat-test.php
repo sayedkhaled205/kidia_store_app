@@ -54,10 +54,12 @@ foreach ( $fixture['cases'] as $name=>$case ) {
  check($GLOBALS['compat_writes']===0,'v4 runtime read remains read only: '.$name);
  // Remaining compatibility paths are private helpers used for library updates/copying.
  $append=new ReflectionMethod($store,'append_missing_library_items');
+ if(PHP_VERSION_ID<80100)$append->setAccessible(true);
  $appended=$append->invoke($store,array());
  no_catalog_marker($appended[0]['settings'],'Append library retains legacy contract: '.$name);
  same_json(MobiShop_Block_Registry::build_api_block($appended[0]),$case['api'],'Appended API unchanged: '.$name);
  $preserve=new ReflectionMethod($store,'preserve_library_state');
+ if(PHP_VERSION_ID<80100)$preserve->setAccessible(true);
  $preserved=$preserve->invoke($store,array($reference));
  no_catalog_marker($preserved[0]['settings'],'Preserve existing library retains legacy contract: '.$name);
  same_json(MobiShop_Block_Registry::build_api_block($preserved[0]),$case['api'],'Preserved API unchanged: '.$name);
@@ -77,21 +79,22 @@ check($partial_api['data']['card_radius']===20 && $partial_api['data']['show_rat
 check($partial_api['data']['show_price']===false && $partial_api['data']['card_outline_width']===0.75,'Partial values false/decimal survive.');
 check(!isset($partial_api['data']['catalog_settings']),'Legacy API never sends invented Catalog map.');
 
-// Explicit migration uses all 58 shared fields, including zero, false and fractional values.
+// Explicit migration uses the canonical shared fields, including zero, false and fractional values.
 $canonical=array_merge($block->get_default_settings(),array('products_per_page'=>16,'card_outline_width'=>0.75,'gap'=>0,'show_price'=>false,'show_wishlist'=>false,'quick_add_enabled'=>false,'price_color'=>'#abc','pagination_mode'=>'none','space_up'=>17,'space_down'=>9));
 $canonical_expected=MobiShop_Page_Layout_Store::sanitize_catalog_product_grid_settings($canonical);
 $migrated=$partial; $migrated['settings']=$canonical;
 $GLOBALS['compat_options']=array('mobishop_home_layout_v5'=>array($migrated));
 $runtime=$store->get_runtime_layout();
 $api=MobiShop_Block_Registry::build_api_block($runtime[0]);
-same_json($api['data']['catalog_settings'],$canonical_expected,'Explicit migration keeps the exact 58-field Catalog map.');
-check(count($api['data']['catalog_settings'])===58,'All shared fields delivered.');
+same_json($api['data']['catalog_settings'],$canonical_expected,'Explicit migration keeps the exact canonical Catalog map.');
+check($api['data']['catalog_settings']['price_area_background_color']==='#FFFFFF','New price area color uses its canonical default.');
 $store->save_layout(array($migrated));
 $reloaded=$store->get_layout();
 same_json(MobiShop_Block_Registry::build_api_block($reloaded[0])['data']['catalog_settings'],$canonical_expected,'Canonical shared settings survive actual save/reload.');
 check($reloaded[0]['settings']['card_outline_width']===0.75 && $reloaded[0]['settings']['show_price']===false && $reloaded[0]['settings']['gap']===0,'False, zero and fractional values persist without fallback.');
 // A new record without a source still intentionally gets canonical defaults.
 $preserve=new ReflectionMethod($store,'preserve_library_state');
+if(PHP_VERSION_ID<80100)$preserve->setAccessible(true);
 $fresh=$partial; $fresh['id']='new_record'; $fresh['library_id']='new_record';
 $new=$preserve->invoke($store,array($fresh));
 check(isset($new[0]['settings']['products_per_page']),'Genuinely new record remains canonical.');
