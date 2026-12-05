@@ -2287,7 +2287,9 @@ class _PurchaseBar extends StatelessWidget {
       disabledBackgroundColor: purchaseButtonBackground.withValues(alpha: 0.42),
       disabledForegroundColor: buttonText.withValues(alpha: 0.62),
       textStyle: TextStyle(
-        fontSize: footerLabelSize,
+        fontSize: usesHostedOdooCart297
+            ? footerLabelSize
+            : footerLabelSize * 1.10,
         fontWeight: FontWeight.w600,
       ),
       side: BorderSide(color: buttonBorderColor, width: buttonBorderWidth),
@@ -2386,22 +2388,56 @@ class _PurchaseBar extends StatelessWidget {
                 key: const Key('product-add-to-cart-size'),
                 width: double.infinity,
                 height: buttonHeight,
-                child: showButtonIcon || controller.isAdding
+                child: controller.isAdding
+                    ? FilledButton(
+                        key: const Key('add-to-cart-button'),
+                        style: purchaseButtonStyle,
+                        onPressed: purchaseOnPressed,
+                        child: LayoutBuilder(
+                          builder: (context, constraints) {
+                            final double labelInset = (constraints.maxWidth / 5)
+                                .clamp(0.0, footerIconSize + 6)
+                                .toDouble();
+                            final double indicatorSize = labelInset
+                                .clamp(0.0, footerIconSize)
+                                .clamp(0.0, constraints.maxHeight)
+                                .toDouble();
+                            return Stack(
+                              fit: StackFit.expand,
+                              children: [
+                                Padding(
+                                  // Reserve equal space so the label, not the
+                                  // indicator-plus-label group, is centered.
+                                  padding: EdgeInsets.symmetric(
+                                    horizontal: labelInset,
+                                  ),
+                                  child: Center(child: purchaseLabel),
+                                ),
+                                if (indicatorSize > 0)
+                                  Align(
+                                    alignment: AlignmentDirectional.centerStart,
+                                    child: SizedBox.square(
+                                      dimension: indicatorSize,
+                                      child: CircularProgressIndicator(
+                                        color: buttonText,
+                                        strokeWidth: 2,
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            );
+                          },
+                        ),
+                      )
+                    : showButtonIcon
                     ? FilledButton.icon(
                         key: const Key('add-to-cart-button'),
                         style: purchaseButtonStyle,
                         onPressed: purchaseOnPressed,
-                        icon: controller.isAdding
-                            ? SizedBox.square(
-                                dimension: footerIconSize,
-                                child: const CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                ),
-                              )
-                            : Icon(
-                                Icons.shopping_bag_outlined,
-                                size: footerIconSize,
-                              ),
+                        icon: Icon(
+                          Icons.shopping_bag_outlined,
+                          size: footerIconSize,
+                        ),
                         label: purchaseLabel,
                       )
                     : FilledButton(

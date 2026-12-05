@@ -196,11 +196,43 @@ void main() {
           ),
           findsOneWidget,
         );
-        await tester.tap(find.byKey(const Key('add-to-cart-button')));
-        await tester.pump();
+        final purchase = find.byKey(const Key('add-to-cart-button'));
+        final purchaseBox = find.byKey(const Key('product-add-to-cart-size'));
+        final originalRect = tester.getRect(purchaseBox);
+        final configuredFontSize = _layout(
+          'product',
+        ).footer.number('label_size', 11);
+        final idleStyle = tester.widget<FilledButton>(purchase).style!;
         expect(
-          find.text(locale == 'ar' ? 'جارٍ الإضافة…' : 'Adding…'),
+          idleStyle.textStyle!.resolve(const <WidgetState>{})!.fontSize,
+          closeTo(configuredFontSize * 1.10, 0.001),
+        );
+        await tester.tap(purchase);
+        await tester.pump();
+        final addingLabel = find.text(
+          locale == 'ar' ? 'جارٍ الإضافة…' : 'Adding…',
+        );
+        expect(addingLabel, findsOneWidget);
+        expect(tester.getRect(purchaseBox), originalRect);
+        expect(
+          tester.getCenter(addingLabel).dx,
+          closeTo(originalRect.center.dx, 0.5),
+        );
+        expect(
+          tester.getCenter(addingLabel).dy,
+          closeTo(originalRect.center.dy, 0.5),
+        );
+        expect(
+          find.descendant(
+            of: purchase,
+            matching: find.byType(CircularProgressIndicator),
+          ),
           findsOneWidget,
+        );
+        final loadingStyle = tester.widget<FilledButton>(purchase).style!;
+        expect(
+          loadingStyle.textStyle!.resolve(const <WidgetState>{})!.fontSize,
+          closeTo(configuredFontSize * 1.10, 0.001),
         );
         adding.complete();
         await tester.pumpAndSettle();
