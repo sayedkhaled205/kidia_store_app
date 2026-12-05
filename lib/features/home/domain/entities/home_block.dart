@@ -1,3 +1,6 @@
+import 'package:mobishop_store_app/features/catalog/domain/entities/catalog_page.dart';
+import 'package:mobishop_store_app/features/catalog/domain/queries/catalog_product_query.dart';
+import 'package:mobishop_store_app/features/catalog/domain/repositories/catalog_repository.dart';
 import 'package:mobishop_store_app/shared/widgets/product/product_quick_add_appearance.dart';
 import 'package:mobishop_store_app/shared/widgets/product/product_wishlist_appearance.dart';
 
@@ -479,7 +482,7 @@ class ProductCarouselBlock extends HomeBlock {
     this.contentBottomPadding = 12,
     this.imageSwipeEnabled = false,
     this.quickAddAppearance = const ProductQuickAddAppearance(),
-	this.wishlistAppearance = const ProductWishlistAppearance(),
+    this.wishlistAppearance = const ProductWishlistAppearance(),
     this.cardOutlineColor,
     this.cardOutlineWidth = 1,
   }) : super(type: HomeBlockType.productCarousel);
@@ -506,6 +509,15 @@ class ProductCarouselBlock extends HomeBlock {
   final ProductWishlistAppearance wishlistAppearance;
   final String? cardOutlineColor;
   final double cardOutlineWidth;
+}
+
+/// The actual first page read by native hydration, not an unverified CMS preview.
+class HomeProductSeedPage {
+  const HomeProductSeedPage(this.page, this.catalog, {this.query});
+
+  final CatalogPage<HomeProductItem> page;
+  final CatalogRepository catalog;
+  final CatalogProductQuery? query;
 }
 
 class ProductGridBlock extends HomeBlock {
@@ -537,6 +549,7 @@ class ProductGridBlock extends HomeBlock {
     this.catalogSettings,
     this.productLimit,
     this.catalogQuery = const {},
+    this.seedPage,
     this.layout = 'grid',
     this.itemWidth = 168,
     this.source = 'latest',
@@ -555,6 +568,7 @@ class ProductGridBlock extends HomeBlock {
   final Map<String, dynamic>? catalogSettings;
   final int? productLimit;
   final Map<String, dynamic> catalogQuery;
+  final HomeProductSeedPage? seedPage;
   final String layout;
   final double itemWidth;
   final String source;
@@ -902,6 +916,10 @@ class CatalogLoadingBlock extends HomeBlock {
 /// A failed live section keeps its place without inventing merchandise.
 class CatalogUnavailableBlock extends HomeBlock {
   CatalogUnavailableBlock(HomeBlock original)
-      : super(id: original.id, type: original.type, enabled: original.enabled,
-          presentation: original.presentation);
+    : super(
+        id: original.id,
+        type: original.type,
+        enabled: original.enabled,
+        presentation: original.presentation,
+      );
 }

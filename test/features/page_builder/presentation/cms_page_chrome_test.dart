@@ -594,6 +594,42 @@ void main() {
     expect(decoration.borderRadius, BorderRadius.circular(11));
   });
 
+  testWidgets('the cart count stays compact without crowding two digits', (
+    WidgetTester tester,
+  ) async {
+    final badge = find.byKey(const Key('cms-cart-count-badge'));
+    for (final rtl in [false, true]) {
+      for (final shape in ['circle', 'pill']) {
+        for (final count in [3, 10, 99]) {
+          await tester.pumpWidget(
+            ProviderScope(
+              overrides: [cartBadgeCountProvider.overrideWithValue(count)],
+              child: _cartTapApp(
+                onTap: () {},
+                rtl: rtl,
+                badgeShape: shape,
+                badgeSize: 18,
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+          final badgeRect = tester.getRect(badge);
+          final labelRect = tester.getRect(
+            find.descendant(of: badge, matching: find.text('$count')),
+          );
+          expect(badgeRect.height, 18);
+          if (count < 10 || shape == 'circle') {
+            expect(badgeRect.width, 18, reason: '$shape count=$count rtl=$rtl');
+          } else {
+            expect(badgeRect.width, inInclusiveRange(18, 28));
+          }
+          expect(labelRect.center, badgeRect.center);
+          await tester.pumpWidget(const SizedBox.shrink());
+        }
+      }
+    }
+  });
+
   testWidgets(
     'cart opens on the first tap over its badge in either direction',
     (WidgetTester tester) async {
@@ -680,6 +716,8 @@ Widget _cartTapApp({
   required VoidCallback onTap,
   bool rtl = false,
   bool compact = false,
+  String badgeShape = 'pill',
+  double badgeSize = 30,
 }) {
   final base = CmsPageLayout.fallback('product');
   const rows = {
@@ -715,8 +753,8 @@ Widget _cartTapApp({
         ...base.header.settings,
         'layout_json': rows,
         'compact_layout_json': rows,
-        'cart_badge_shape': 'pill',
-        'cart_badge_size': 30,
+        'cart_badge_shape': badgeShape,
+        'cart_badge_size': badgeSize,
       },
     ),
     elements: base.elements,

@@ -88,8 +88,9 @@ final homeReadSessionProvider = Provider<HomeReadSession>((ref) {
 // Future provider still completes only when every section has settled.
 final homeLayoutProgressProvider = Provider.autoDispose
     .family<ValueNotifier<HomeLayout?>, String>((ref, locale) {
-      ref.watch(portableAppDesign58Provider);
-      ref.watch(catalogRepositoryProvider);
+      if (ref.watch(portableAppDesign58Provider) != null) {
+        ref.watch(catalogRepositoryProvider);
+      }
       final progress = ValueNotifier<HomeLayout?>(null);
       ref.onDispose(progress.dispose);
       return progress;
@@ -125,26 +126,11 @@ final homeLayoutProvider = FutureProvider.autoDispose.family<HomeLayout, String>
       publish(null);
       ref.watch(homeImagePrefetchProvider);
       final catalog = ref.watch(catalogRepositoryProvider);
-      Timer? directRefresh;
-      ref.onDispose(() => directRefresh?.cancel());
-      try {
-        return await ref
-            .read(homeReadSessionProvider)
-            .load(
-              locale,
-              () => design.hydrateHome(
-                catalog,
-                locale: locale,
-                onProgress: publish,
-              ),
-            );
-      } finally {
-        if (active && ref.mounted) {
-          directRefresh = Timer(const Duration(minutes: 1), () {
-            if (active && ref.mounted) ref.invalidateSelf();
-          });
-        }
-      }
+      return _readHomeWithRefresh(
+        ref,
+        locale,
+        () => design.hydrateHome(catalog, locale: locale, onProgress: publish),
+      );
     }
     // Await the first real packet, rather than manufacturing a Future that
     // can never complete when the preview is first opened from another page.
@@ -164,20 +150,43 @@ final homeLayoutProvider = FutureProvider.autoDispose.family<HomeLayout, String>
       throw StateError('The builder has not supplied a Home layout.');
     }
     final HomeRepository repository = ref.watch(homeRepositoryProvider);
-    Timer? refreshTimer;
-    ref.onDispose(() => refreshTimer?.cancel());
-    try {
-      return await ref
-          .read(homeReadSessionProvider)
-          .load(locale, () => repository.getHomeLayout(locale: locale));
-    } finally {
-      // A slow initial read must be allowed to finish. Start the next refresh
-      // interval only after this request settles, not while it is in flight.
-      if (ref.mounted) {
-        refreshTimer = Timer(const Duration(minutes: 1), () {
-          if (ref.mounted) ref.invalidateSelf();
-        });
-      }
-    }
+    return _readHomeWithRefresh(
+      ref,
+      locale,
+      () => repository.getHomeLayout(locale: locale),
+    );
   },
+  // The read session handles one bounded transient retry. Riverpod's default
+  // retry would also replay terminal auth or malformed responses.
+  retry: (_, _) => null,
 );
+
+Future<HomeLayout> _readHomeWithRefresh(
+  Ref ref,
+  String locale,
+  Future<HomeLayout> Function() read,
+) async {
+  var active = true;
+  Timer? refresh;
+  ref.onDispose(() {
+    active = false;
+    refresh?.cancel();
+  });
+  var pollAgain = true;
+  try {
+    return await ref
+        .read(homeReadSessionProvider)
+        .load(locale, read, isActive: () => active && ref.mounted);
+  } catch (error) {
+    pollAgain = HomeReadSession.isTransient(error);
+    rethrow;
+  } finally {
+    // Let the request settle before scheduling refresh. Terminal failures
+    // stay visible until the caller retries or the verified source changes.
+    if (active && ref.mounted && pollAgain) {
+      refresh = Timer(const Duration(minutes: 1), () {
+        if (active && ref.mounted) ref.invalidateSelf();
+      });
+    }
+  }
+}

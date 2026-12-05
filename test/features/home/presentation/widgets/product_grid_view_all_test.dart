@@ -323,7 +323,14 @@ void main() {
                 .onLoadMore();
             await tester.pumpAndSettle();
           } else {
-            scroll.jumpTo(scroll.position.maxScrollExtent);
+            // These two cards fit the viewport. Forward motion on the
+            // section still asks for the next page along its own axis.
+            await tester.drag(
+              find.byType(ProductGridBlockWidget),
+              layout == 'carousel'
+                  ? const Offset(-260, 0)
+                  : const Offset(0, -260),
+            );
             await tester.pumpAndSettle();
           }
           final rendered = tester

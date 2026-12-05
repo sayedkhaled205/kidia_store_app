@@ -9,16 +9,26 @@ import 'package:mobishop_store_app/features/home/domain/entities/home_layout.dar
 class HomeReadSession {
   final _saved = <String, (HomeLayout, DateTime)>{};
   final _stale = <String>{};
+  final _latestRead = <String, int>{};
   bool isStale(String locale) => _stale.contains(locale);
 
   Future<HomeLayout> load(
     String locale,
     Future<HomeLayout> Function() read, {
     Future<void> Function()? pause,
+    bool Function()? isActive,
   }) async {
+    final int generation = (_latestRead[locale] ?? 0) + 1;
+    _latestRead[locale] = generation;
+    bool isCurrent() =>
+        _latestRead[locale] == generation && (isActive?.call() ?? true);
+
     for (var attempt = 0; ; attempt++) {
       try {
         final layout = await read();
+        // A replaced or disposed provider may still complete its network read.
+        // Its result belongs to that caller, not to the next Home refresh.
+        if (!isCurrent()) return layout;
         if (layout.blocks.any((block) => block is CatalogUnavailableBlock)) {
           _stale.add(locale);
           final previous = _saved[locale];
@@ -33,6 +43,7 @@ class HomeReadSession {
         _stale.remove(locale);
         return layout;
       } catch (error) {
+        if (!isCurrent()) rethrow;
         if (!isTransient(error)) {
           _saved.remove(locale);
           _stale.remove(locale);
@@ -41,6 +52,7 @@ class HomeReadSession {
         if (attempt == 0) {
           await (pause?.call() ??
               Future<void>.delayed(const Duration(milliseconds: 650)));
+          if (!isCurrent()) rethrow;
           continue;
         }
         final previous = _saved[locale];

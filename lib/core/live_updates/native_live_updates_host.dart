@@ -8,6 +8,7 @@ import 'package:mobishop_store_app/features/account/presentation/providers/custo
 import 'package:mobishop_store_app/features/auth/domain/entities/auth_session.dart';
 import 'package:mobishop_store_app/features/auth/presentation/providers/auth_providers.dart';
 import 'package:mobishop_store_app/features/cart/presentation/providers/cart_state_providers.dart';
+import 'package:mobishop_store_app/features/home/data/home_read_session.dart';
 import 'package:mobishop_store_app/features/home/presentation/providers/home_providers.dart';
 import 'package:mobishop_store_app/features/orders/presentation/providers/customer_orders_providers.dart';
 
@@ -49,13 +50,44 @@ final nativeStoreLiveUpdatesProvider = Provider<StoreLiveUpdates>((Ref ref) {
     currentSessionToken: currentToken,
   );
   final catalogBus = ref.read(storeCatalogChangeBusProvider);
+  final queuedHomeRefreshes = <String>{};
   final changes = updates.changes.listen((domains) {
     if (!ref.mounted) return;
     if (domains.contains(StoreChangeDomain.catalog) ||
         domains.contains(StoreChangeDomain.stock)) {
       catalogBus.notifyCatalogChanged();
-      final home = homeLayoutProvider(ref.read(appLocaleProvider).languageCode);
-      if (ref.exists(home)) ref.invalidate(home);
+      final locale = ref.read(appLocaleProvider).toLanguageTag();
+      final home = homeLayoutProvider(locale);
+      if (ref.exists(home)) {
+        final state = ref.read(home);
+        if (state.isLoading) {
+          // Don't restart a cold load. If visible content is refreshing,
+          // replay just one change once that read settles successfully.
+          if (state.hasValue && queuedHomeRefreshes.add(locale)) {
+            unawaited(
+              ref.read(home.future).then<void>(
+                (_) {
+                  queuedHomeRefreshes.remove(locale);
+                  if (ref.mounted &&
+                      ref.read(appLocaleProvider).toLanguageTag() == locale &&
+                      ref.exists(home)) {
+                    final current = ref.read(home);
+                    if (!current.isLoading && !current.hasError) {
+                      ref.invalidate(home);
+                    }
+                  }
+                },
+                onError: (Object _, StackTrace _) {
+                  queuedHomeRefreshes.remove(locale);
+                },
+              ),
+            );
+          }
+        } else if (!state.hasError ||
+            HomeReadSession.isTransient(state.error!)) {
+          ref.invalidate(home);
+        }
+      }
       // Only already loaded carts are refreshed. Reads use the normal customer
       // platform transport; mutations remain guarded by the existing controller.
       if (ref.exists(cartControllerProvider) &&

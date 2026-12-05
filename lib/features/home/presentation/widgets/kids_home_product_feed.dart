@@ -1,3 +1,4 @@
+import 'package:mobishop_store_app/features/catalog/data/repositories/shopify_catalog_repository.dart';
 import 'package:mobishop_store_app/features/catalog/domain/entities/catalog_page.dart';
 import 'package:mobishop_store_app/features/catalog/domain/repositories/catalog_repository.dart';
 import 'dart:convert';
@@ -5,7 +6,9 @@ import 'dart:math' as math;
 import 'package:mobishop_store_app/features/catalog/presentation/controllers/catalog_product_list_controller.dart';
 import 'package:mobishop_store_app/features/catalog/presentation/widgets/catalog_pagination_footer.dart';
 import 'package:mobishop_store_app/features/page_builder/domain/cms_page_layout.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mobishop_store_app/core/app_design/app_design_hydration58.dart';
 import 'package:mobishop_store_app/features/catalog/domain/queries/catalog_product_query.dart';
@@ -32,7 +35,8 @@ class KidsHomeProductFeed extends ConsumerStatefulWidget {
       _KidsHomeProductFeedState();
 }
 
-class _KidsHomeProductFeedState extends ConsumerState<KidsHomeProductFeed> {
+class _KidsHomeProductFeedState extends ConsumerState<KidsHomeProductFeed>
+    with AutomaticKeepAliveClientMixin<KidsHomeProductFeed> {
   List<HomeProductItem> _items = const [];
   int _page = 0;
   int _generation = 0;
@@ -42,6 +46,18 @@ class _KidsHomeProductFeedState extends ConsumerState<KidsHomeProductFeed> {
   String? _locale;
   int? _totalPages;
   int _requestedPage = 1;
+  final _shopifyAnchors = <int, String>{};
+  final _manualItems = <int, HomeProductItem>{};
+  double? _lastPixels;
+  int? _edgePointer;
+  Offset? _edgeStart;
+  final _productBounds = GlobalKey();
+  static const _preloadDistance = 120.0;
+
+  @override
+  bool get wantKeepAlive => _page > 1;
+
+  CatalogRepository get _catalog => ref.read(catalogRepositoryProvider);
   CmsPageComponent? get _settings => widget.block.catalogSettings == null
       ? null
       : CmsPageComponent(
@@ -52,47 +68,76 @@ class _KidsHomeProductFeedState extends ConsumerState<KidsHomeProductFeed> {
         );
   String get _mode =>
       _settings?.string('pagination_mode', 'load_more') ?? 'automatic';
-  int get _pageSize {
-    final size = (_settings?.number('products_per_page', 20) ?? 20)
-        .round()
-        .clamp(1, 100);
-    return _settings == null || widget.block.productLimit == null
-        ? size
-        : math.min(size, widget.block.productLimit!);
+  bool get _automatic =>
+      _mode == 'automatic' || (_mode == 'none' && widget.block.loadAll);
+  int get _pageSize => homeProductBatchSize58(
+    widget.block,
+    _catalog,
+    fallback: widget.block.seedPage?.page.perPage ?? 20,
+  );
+
+  bool get _carousel => widget.block.layout == 'carousel';
+  final _rowController = ScrollController();
+  ScrollController get _activeController =>
+      _carousel ? _rowController : widget.scrollController;
+
+  CatalogProductQuery _queryFor(int page) {
+    final block = widget.block;
+    return homeProductQuery58(
+      {
+        if (block.catalogQuery.isEmpty) 'sort': 'newest',
+        ...block.catalogQuery,
+        'mode': block.catalogQuery['mode'] ?? block.source,
+        if (block.source == 'category') 'category_id': block.categoryId,
+        if (block.source == 'search')
+          'search': block.catalogQuery['search'] ?? '',
+      },
+      page: page,
+      perPage: _pageSize,
+    );
   }
 
-  List<HomeProductItem> get _seed => _settings == null
-      ? widget.block.items
-      : widget.block.items.take(_pageSize).toList(growable: false);
-  void _scheduleFirstPage() {
+  bool _matchesSeed(HomeProductSeedPage seed) {
+    if (!identical(seed.catalog, _catalog) ||
+        seed.page.page != 1 ||
+        seed.page.perPage != _pageSize) {
+      return false;
+    }
+    if (widget.block.source == 'manual') return seed.query == null;
+    final query = seed.query;
+    return query != null &&
+        jsonEncode(query.toStoreApiQuery()) ==
+            jsonEncode(_queryFor(1).toStoreApiQuery());
+  }
+
+  void _initializePage() {
+    final seed = widget.block.seedPage;
+    if (seed != null && _matchesSeed(seed)) {
+      _acceptPage(seed.page, 1);
+      return;
+    }
+    // A CMS/legacy payload can still paint immediately. Establish a real
+    // page-1 session only when the customer actually asks for more.
+    _items = widget.block.items.take(_pageSize).toList(growable: false);
+    if (_items.isNotEmpty) return;
     final generation = _generation;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || generation != _generation) return;
-      if (_settings != null) {
-        // The seed has no cursor-session identity. Establish page 1 at this
-        // exact page size before asking a cursor-backed repository for page 2.
-        _loadPage(1);
-      } else {
-        _onScroll();
-      }
+      if (mounted && generation == _generation) _loadPage(1);
     });
   }
 
-  final _rowController = ScrollController();
-  ScrollController get _activeController => widget.block.layout == 'carousel'
-      ? _rowController
-      : widget.scrollController;
-
   void _reset() {
     _generation++;
-    _items = _seed;
     _page = 0;
+    _shopifyAnchors.clear();
+    _manualItems.clear();
     _totalPages = null;
     _requestedPage = 1;
     _loading = false;
     _hasMore = true;
     _failed = false;
-    _scheduleFirstPage();
+    _initializePage();
+    updateKeepAlive();
   }
 
   @override
@@ -106,9 +151,8 @@ class _KidsHomeProductFeedState extends ConsumerState<KidsHomeProductFeed> {
   @override
   void initState() {
     super.initState();
-    _items = _seed;
-    _activeController.addListener(_onScroll);
-    _scheduleFirstPage();
+    _initializePage();
+    _attachScrollListener();
   }
 
   @override
@@ -120,17 +164,19 @@ class _KidsHomeProductFeedState extends ConsumerState<KidsHomeProductFeed> {
               ? _rowController
               : oldWidget.scrollController)
           .removeListener(_onScroll);
-      _activeController.addListener(_onScroll);
-      WidgetsBinding.instance.addPostFrameCallback((_) => _onScroll());
+      _attachScrollListener();
     }
-    // Home refreshes every 15 seconds. Preserve appended pages when the seed
-    // is unchanged, but reset when its product order or locale changes.
+    // Preserve pages already loaded when product details refresh in place.
+    // A different result order or filter establishes a new paging sequence.
     if (oldWidget.block.items.map((p) => p.id).join(',') !=
             widget.block.items.map((p) => p.id).join(',') ||
         oldWidget.block.source != widget.block.source ||
         oldWidget.block.categoryId != widget.block.categoryId ||
         oldWidget.block.productIds.join(',') !=
             widget.block.productIds.join(',') ||
+        oldWidget.block.loadAll != widget.block.loadAll ||
+        oldWidget.block.seedPage?.page.nextCursor !=
+            widget.block.seedPage?.page.nextCursor ||
         oldWidget.block.productLimit != widget.block.productLimit ||
         jsonEncode(oldWidget.block.catalogSettings) !=
             jsonEncode(widget.block.catalogSettings) ||
@@ -141,6 +187,7 @@ class _KidsHomeProductFeedState extends ConsumerState<KidsHomeProductFeed> {
       // Refresh product details without discarding pages the customer loaded.
       final fresh = {for (final item in widget.block.items) item.id: item};
       _items = [for (final item in _items) fresh[item.id] ?? item];
+      if (widget.block.source == 'manual') _manualItems.addAll(fresh);
     }
   }
 
@@ -152,21 +199,122 @@ class _KidsHomeProductFeedState extends ConsumerState<KidsHomeProductFeed> {
     super.dispose();
   }
 
+  void _attachScrollListener() {
+    final controller = _activeController;
+    _lastPixels = controller.hasClients ? controller.position.pixels : null;
+    controller.addListener(_onScroll);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted &&
+          identical(controller, _activeController) &&
+          controller.hasClients) {
+        _lastPixels ??= controller.position.pixels;
+      }
+    });
+  }
+
+  bool _nearSectionEnd(ScrollPosition position) {
+    if (_carousel) return position.extentAfter <= _preloadDistance;
+    final box = _productBounds.currentContext?.findRenderObject();
+    if (box is! RenderBox || !box.attached || !box.hasSize) return false;
+    final Object? viewport = RenderAbstractViewport.maybeOf(box);
+    if (viewport is! RenderBox || !viewport.hasSize) return false;
+    final bottom = box
+        .localToGlobal(Offset(0, box.size.height), ancestor: viewport)
+        .dy;
+    return bottom >= 0 && bottom <= viewport.size.height + _preloadDistance;
+  }
+
   void _onScroll() {
+    if (!_activeController.hasClients) return;
+    final position = _activeController.position;
+    final previous = _lastPixels;
+    _lastPixels = position.pixels;
+    if (previous != null && position.pixels > previous) _requestAtEnd();
+  }
+
+  void _requestAtEnd() {
     if (!mounted ||
+        !_automatic ||
         _loading ||
-        _mode != 'automatic' ||
         _failed ||
         !_hasMore ||
-        !_activeController.hasClients) {
+        !_activeController.hasClients ||
+        !_nearSectionEnd(_activeController.position)) {
       return;
     }
-    if (_activeController.position.extentAfter < 600) _loadMore();
+    _loadMore();
+  }
+
+  // A short page may not move the scroll position at all, especially a
+  // carousel that fits on screen. A forward gesture at its edge is still
+  // a request for more, without enabling blank scrolling or a new button.
+  void _startEdgeGesture(PointerDownEvent event) {
+    if (!_automatic ||
+        !_activeController.hasClients ||
+        _activeController.position.extentAfter > .5) {
+      return;
+    }
+    _edgePointer = event.pointer;
+    _edgeStart = event.position;
+  }
+
+  void _finishEdgeGesture(PointerEvent event) {
+    if (event.pointer == _edgePointer) {
+      _edgePointer = null;
+      _edgeStart = null;
+    }
+  }
+
+  void _moveEdgeGesture(PointerMoveEvent event) {
+    final start = _edgeStart;
+    if (start == null || event.pointer != _edgePointer) return;
+    final delta = event.position - start;
+    final forward = !_carousel
+        ? -delta.dy
+        : Directionality.of(context) == TextDirection.rtl
+        ? delta.dx
+        : -delta.dx;
+    final cross = _carousel ? delta.dy : delta.dx;
+    if (forward > 15 && forward > cross.abs()) {
+      _finishEdgeGesture(event);
+      _requestAtEnd();
+    }
+  }
+
+  void _onPointerSignal(PointerSignalEvent event) {
+    if (event is! PointerScrollEvent ||
+        !_activeController.hasClients ||
+        _activeController.position.extentAfter > .5) {
+      return;
+    }
+    final horizontal = Directionality.of(context) == TextDirection.rtl
+        ? -event.scrollDelta.dx
+        : event.scrollDelta.dx;
+    final forward = _carousel ? horizontal : event.scrollDelta.dy;
+    if (forward > 0) _requestAtEnd();
   }
 
   Future<void> _loadMore() async {
-    if (!_hasMore) return;
-    await _loadPage(_page + 1);
+    if (!_hasMore || _loading) return;
+    await _pageRequested(_page == 0 && _items.isNotEmpty ? 2 : _page + 1);
+  }
+
+  Future<void> _pageRequested(int target) async {
+    if (_loading || target < 1) return;
+    if (_page == 0 && target == 2) {
+      final generation = _generation;
+      await _loadPage(1);
+      // At most one continuation for this explicit scroll/button intent.
+      // Without it, an unchanged seed could leave the user stuck at the edge.
+      if (!mounted ||
+          generation != _generation ||
+          _page != 1 ||
+          !_hasMore ||
+          _failed) {
+        return;
+      }
+    }
+    await _loadPage(target);
   }
 
   Future<void> _loadPage(int target) async {
@@ -219,56 +367,21 @@ class _KidsHomeProductFeedState extends ConsumerState<KidsHomeProductFeed> {
       if (widget.block.source == 'manual') {
         page = await _manualPage(target, repository, generation);
       } else {
-        final result = await repository.getProducts(
-          CatalogProductQuery(
-            page: target,
-            perPage: _pageSize,
-            search: widget.block.source == 'search'
-                ? '${widget.block.catalogQuery['search'] ?? ''}'
-                : '',
-            sort: homeCatalogSort58({
-              if (widget.block.catalogQuery.isEmpty) 'sort': 'newest',
-              ...widget.block.catalogQuery,
-              'mode': widget.block.catalogQuery['mode'] ?? widget.block.source,
-            }),
-            categoryIds: widget.block.source == 'category'
-                ? [widget.block.categoryId]
-                : const [],
-            brandIds: widget.block.source == 'brand'
-                ? [widget.block.catalogQuery['brand_id'] as int]
-                : const [],
-            featured: widget.block.source == 'featured' ? true : null,
-            onSale: widget.block.source == 'on_sale' ? true : null,
-          ),
-        );
+        final query = _queryFor(target);
+        final result = await (repository is ShopifyCatalogRepository
+            ? repository.getHomeProducts(query, after: _shopifyAnchors[target])
+            : repository.getProducts(query));
         if (widget.block.source == 'brand') {
           validateHomeBrandProducts58(result.items, widget.block.catalogQuery);
         }
         page = result.map(homeProductFromCatalog);
       }
       if (!mounted || generation != _generation) return;
-      final cap = _settings == null ? null : widget.block.productLimit;
-      final remaining = cap == null
-          ? page.items.length
-          : math.max(0, cap - (target - 1) * _pageSize);
-      final unique = <int, HomeProductItem>{
-        if (_page > 0 && _mode != 'numbers' && target > 1)
-          for (final item in _items) item.id: item,
-        for (final product in page.items.take(remaining)) product.id: product,
-      };
       setState(() {
-        _items = unique.values.toList(growable: false);
-        _page = page.page;
-        _totalPages = page.totalPages == null
-            ? null
-            : cap == null
-            ? page.totalPages
-            : math.min(page.totalPages!, (cap / _pageSize).ceil());
-        _hasMore =
-            page.hasNextPage && (cap == null || target * _pageSize < cap);
+        _acceptPage(page, target);
         _loading = false;
       });
-      WidgetsBinding.instance.addPostFrameCallback((_) => _onScroll());
+      updateKeepAlive();
     } catch (_) {
       if (!mounted || generation != _generation) return;
       setState(() {
@@ -276,6 +389,39 @@ class _KidsHomeProductFeedState extends ConsumerState<KidsHomeProductFeed> {
         _failed = true;
       });
     }
+  }
+
+  void _acceptPage(CatalogPage<HomeProductItem> page, int target) {
+    if (_catalog is ShopifyCatalogRepository &&
+        widget.block.source != 'manual') {
+      final next = page.nextCursor;
+      if (next != null &&
+          _shopifyAnchors.entries.any(
+            (entry) => entry.key <= target && entry.value == next,
+          )) {
+        throw const FormatException('Shopify catalog cursor did not advance.');
+      }
+      if (next == null || _shopifyAnchors[target + 1] != next) {
+        _shopifyAnchors.removeWhere((number, _) => number > target);
+      }
+      if (next != null) _shopifyAnchors[target + 1] = next;
+    }
+    final cap = widget.block.productLimit;
+    final remaining = cap == null
+        ? page.items.length
+        : math.max(0, cap - (target - 1) * _pageSize);
+    final unique = <int, HomeProductItem>{
+      if (_page > 0 && _mode != 'numbers' && target > 1)
+        for (final item in _items) item.id: item,
+      for (final product in page.items.take(remaining)) product.id: product,
+    };
+    _items = unique.values.toList(growable: false);
+    if (widget.block.source == 'manual') _manualItems.addAll(unique);
+    _page = page.page;
+    _totalPages = page.totalPages == null || cap == null
+        ? page.totalPages
+        : math.min(page.totalPages!, (cap / _pageSize).ceil());
+    _hasMore = page.hasNextPage && (cap == null || target * _pageSize < cap);
   }
 
   Future<CatalogPage<HomeProductItem>> _manualPage(
@@ -287,17 +433,18 @@ class _KidsHomeProductFeedState extends ConsumerState<KidsHomeProductFeed> {
         .where((id) => id > 0)
         .toSet()
         .toList();
-    final cap = _settings == null
-        ? allIds.length
-        : math.min(allIds.length, widget.block.productLimit ?? allIds.length);
+    final cap = math.min(
+      allIds.length,
+      widget.block.productLimit ?? allIds.length,
+    );
     final ids = allIds
         .take(cap)
         .skip((target - 1) * _pageSize)
         .take(_pageSize)
         .toList();
-    // Manual selections already have complete detail records after hydration.
-    // Reuse any of those records, including products beyond the visible page.
+    // Reuse existing details and load only the requested part of the saved IDs.
     final known = <int, HomeProductItem>{
+      ..._manualItems,
       for (final item in widget.block.items) item.id: item,
       for (final item in _items) item.id: item,
     };
@@ -331,6 +478,7 @@ class _KidsHomeProductFeedState extends ConsumerState<KidsHomeProductFeed> {
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     final b = widget.block;
     final block = ProductGridBlock(
       id: b.id,
@@ -374,16 +522,14 @@ class _KidsHomeProductFeedState extends ConsumerState<KidsHomeProductFeed> {
     );
     return Column(
       children: [
-        NotificationListener<ScrollMetricsNotification>(
-          onNotification: (notification) {
-            if (b.layout == 'carousel' &&
-                notification.depth == 0 &&
-                notification.metrics.axis == Axis.horizontal) {
-              WidgetsBinding.instance.addPostFrameCallback((_) => _onScroll());
-            }
-            return false;
-          },
+        Listener(
+          onPointerDown: _startEdgeGesture,
+          onPointerMove: _moveEdgeGesture,
+          onPointerUp: _finishEdgeGesture,
+          onPointerCancel: _finishEdgeGesture,
+          onPointerSignal: _onPointerSignal,
           child: ProductGridBlockWidget(
+            key: _productBounds,
             block: block,
             onAction: widget.onAction,
             horizontalScrollController: _rowController,
@@ -394,7 +540,7 @@ class _KidsHomeProductFeedState extends ConsumerState<KidsHomeProductFeed> {
             settings: _settings!,
             state: CatalogProductListState(
               search: '',
-              page: _page,
+              page: math.max(1, _page),
               totalPages: _totalPages,
               cursorPagination: _totalPages == null,
               cursorHasNextPage: _hasMore,
@@ -404,7 +550,7 @@ class _KidsHomeProductFeedState extends ConsumerState<KidsHomeProductFeed> {
             ),
             onRetry: () => _loadPage(_requestedPage),
             onLoadMore: _loadMore,
-            onLoadPage: _loadPage,
+            onLoadPage: _pageRequested,
           ),
         if (_settings == null && _loading)
           const Padding(
