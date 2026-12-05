@@ -7,7 +7,10 @@ const root=path.resolve(__dirname,'../..'),base=path.join(task,'baseline/public/
 const read=n=>fs.readFileSync(path.join(base,n),'utf8');
 const frameBefore=read('assets/screen-frame-product-brand-a62f671d34dc.js'),frame=layer.transform(Buffer.from(frameBefore));
 const editor=layer.transformHomeEditor(read('assets/home-product-brand-72d132f08481.js'),fs.readFileSync(path.join(root,'mobishop/admin/assets/home-builder.js'),'utf8'));
-const sections=layer.patchSections(read('assets/settings-arrow-controls-0c9a5cb979c2.js'),fs.readFileSync(path.join(root,'mobishop/admin/assets/settings-sections.js'),'utf8'));
+const editorSettings=fs.readFileSync(path.join(root,'mobishop/admin/assets/settings-sections.js'),'utf8');
+const viewAllSections=layer.patchSections(read('assets/settings-arrow-controls-0c9a5cb979c2.js'),editorSettings);
+const {patchBrandPickerPlacement}=require('./patch-brand-picker-placement.cjs');
+const sections=patchBrandPickerPlacement(viewAllSections,editorSettings);
 const central=read('assets/central-team-product-brand-077a0b3be6d8.js'),contract=JSON.parse(fs.readFileSync(path.join(task,'editor-contract.view-all.json'),'utf8'));
 const keys=['view_all_position','view_all_alignment','view_all_style','view_all_shape'];
 function fixture(t,{count=1,type='product_grid',oldRequired=false}={}){
@@ -39,6 +42,28 @@ function blocks(state){return JSON.parse(Buffer.from(new Map(state.entries).get(
 function phpJson(script,args,input){const out=cp.spawnSync(php,[path.join(__dirname,script),...args],{input:JSON.stringify(input),encoding:'utf8'});assert.equal(out.status,0,out.stdout+out.stderr);return JSON.parse(out.stdout);}
 const gate=state=>phpJson('product-category-save-gate-test.php',[path.join(task,'workspace/app/Services/SavedBuilderNativeDesign.php'),'--command'],{state,platform:'woocommerce'});
 const save=state=>phpJson('product-brand-home-save-fixture.php',[path.join(root,'mobishop')],blocks(state));
+test('Home Brand picker appears alongside the product source and retains the selection when toggled',async t=>{
+  const h=fixture(t);
+  const sectionFor=element=>{
+    let row=element.closest('.mobishop-builder-field');
+    while(row&&!row.matches('.mobishop-settings-section-title')) row=row.previousElementSibling;
+    return row;
+  };
+  const source=h.card().querySelector('[data-grid-source-choice]');
+  const setChoice=(control,value)=>{control.value=value;control.dispatchEvent(new h.w.Event('change',{bubbles:true}));};
+  setChoice(source,'brand');await settle();
+  const brand=h.card().querySelector('[data-grid-brand-choice]');
+  assert.equal(sectionFor(brand),sectionFor(h.field('source')));
+  assert.equal(sectionFor(brand),sectionFor(h.field('limit')));
+  assert.equal(sectionFor(brand).textContent,'Content & Data');
+  assert(!brand.closest('.mobishop-builder-field').hidden);
+  setChoice(brand,'7');setChoice(source,'latest');await settle();
+  assert(brand.closest('.mobishop-builder-field').hidden);
+  setChoice(source,'brand');await settle();
+  assert(!brand.closest('.mobishop-builder-field').hidden);
+  assert.equal(brand.value,'7');
+  assert.equal(brand.selectedOptions[0].textContent,'Kidia');
+});
 test('real PHP fields join one dedicated row with the original toggle, label and destination controls',async t=>{
   const h=fixture(t);await settle();const rows=h.card().querySelectorAll('.mobishop-product-view-all-row');assert.equal(rows.length,1);const row=rows[0];
   for(const key of ['show_view_all','view_all_label','action_type','action_value',...keys]){assert(row.contains(h.field(key)));assert.equal(h.card().querySelectorAll((key==='show_view_all'?'input[type="checkbox"]':'')+'[name$="[settings]['+key+']"]').length,1,key);}

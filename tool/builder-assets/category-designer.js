@@ -156,6 +156,7 @@
       const option=el(root.ownerDocument,'option','','Subcategories above products');
       option.value='products_with_children';navigation.append(option);
     }
+    installNavigationHelp(root,navigation);
     const select=q(root,'[name="category_general[category_layout]"]');if(!select||q(root,'.kidia-category-designs'))return;
     const doc=root.ownerDocument;const current=select.value;
     select.replaceChildren(...designs.map(d=>{const option=el(doc,'option','',d.title);option.value=d.id;return option;}));select.value=current||'default';
@@ -193,6 +194,12 @@
       .kidia-category-sample.is-split_rows{grid-template-rows:1fr 1fr 1fr}.kidia-category-sample.is-split_rows i{flex-direction:row-reverse}.kidia-category-sample.is-split_rows b{width:48%}.kidia-category-sample.is-split_rows i:nth-child(n+4){display:none}
       .kidia-category-sample.is-grouped_shelves{grid-template-columns:repeat(3,1fr);grid-template-rows:8px 1fr 8px 1fr}.kidia-category-sample.is-grouped_shelves:before,.kidia-category-sample.is-grouped_shelves:after{content:'';grid-column:1/-1;background:#83aa9e;width:55%;border-radius:3px}.kidia-category-sample.is-grouped_shelves:after{grid-row:3}.kidia-category-sample.is-grouped_shelves i{flex-direction:column}.kidia-category-sample.is-grouped_shelves b{width:80%;flex:1}
       .kidia-category-sample.is-text_directory{gap:0}.kidia-category-sample.is-text_directory i{border-radius:0;border-bottom:1px solid #cdded8}.kidia-category-sample.is-text_directory b{display:none}.kidia-category-sample.is-text_directory em{width:70%;height:3px}
+      .kidia-category-view-all{margin-top:16px;padding:14px;border:1px solid #cfdfdb;border-radius:12px;background:#f6faf9}
+      .kidia-category-view-all h4{margin:0 0 12px;color:#23433a}
+      .kidia-category-view-all-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:14px}
+      .mobishop-category-general .kidia-category-view-all-field{display:flex;flex-direction:column;align-items:stretch;gap:6px;margin:0;min-width:0}
+      .mobishop-category-general .kidia-category-view-all-field select{box-sizing:border-box;width:100%;max-width:none;min-height:36px;margin:0}
+      .kidia-category-option-help{display:block;color:#506a61;font-size:12px;font-weight:400;line-height:1.45;white-space:normal}
       @media(max-width:540px){.kidia-category-design-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
     `;doc.head.append(style);}
   }
@@ -220,18 +227,66 @@
     const anchor=q(general,'[name="category_general[name_highlight_color]"]')?.closest('label');
     if(anchor)anchor.after(label);else general.append(label);
   }
+  function optionHelp(doc,control,field,id,text){
+    const note=el(doc,'small','kidia-category-option-help',text);
+    note.id=id;
+    field.append(note);
+    const prior=control.getAttribute('aria-describedby');
+    control.setAttribute('aria-describedby',prior?prior+' '+id:id);
+  }
+  function installNavigationHelp(root,navigation){
+    const doc=root.ownerDocument;
+    const navField=navigation?.closest('label');
+    if(navField&&!q(navField,'.kidia-category-option-help')){
+      const title='When a customer taps a category';
+      const text=Array.from(navField.childNodes).find(node=>node.nodeType===3&&node.textContent.trim());
+      if(text)text.textContent=title;
+      else navField.prepend(el(doc,'span','',title));
+      navigation.setAttribute('aria-label',title);
+      for(const option of navigation.options){
+        if(option.value==='expand_inline')option.textContent='Expand subcategories here';
+        if(option.value==='separate_page')option.textContent='Open a separate screen';
+      }
+      optionHelp(doc,navigation,navField,'kidia-category-navigation-help','Controls where subcategories open. A category without subcategories opens its products.');
+    }
+    const arrow=q(root,'input[type="checkbox"][name="category_general[show_arrow]"]');
+    const arrowField=arrow?.closest('label');
+    if(arrowField&&!q(arrowField,'.kidia-category-option-help')){
+      const title='Show arrows on category cards';
+      const heading=q(arrowField,'b');
+      if(heading)heading.textContent=title;
+      else arrowField.prepend(el(doc,'b','',title));
+      arrow.setAttribute('aria-label',title);
+      optionHelp(doc,arrow,arrowField,'kidia-category-arrow-help','On shows the arrow. Off hides it. The card still opens when tapped.');
+    }
+  }
   function installViewAll(root){
     const general=q(root,'.mobishop-category-general');
     if(!general||q(general,'[name="category_general[root_view_all_mode]"]'))return;
-    for(const [key,title,choices] of [
-      ['root_view_all_mode','View all on main categories',[['hidden','Hidden'],['visible','Visible']]],
-      ['view_all_style','View all button style',[['outline','Light outline'],['soft','Soft background · clearer text']]]
+    const doc=root.ownerDocument;
+    const section=el(doc,'section','kidia-category-view-all');
+    const heading=el(doc,'h4','','View all button');
+    heading.id='kidia-category-view-all-title';
+    section.setAttribute('aria-labelledby',heading.id);
+    const fields=el(doc,'div','kidia-category-view-all-fields');
+    section.append(heading,fields);
+    for(const [key,title,choices,help] of [
+      ['root_view_all_mode','On the main Categories screen',[['hidden','Hide heading and button'],['visible','Show heading and button']],
+        'Show displays the Categories heading and the button to open all products. View all still appears inside a category.'],
+      ['view_all_style','Button appearance',[['outline','Outline only'],['soft','Tinted background']],
+        'Applies to the button on the main screen and inside categories.']
     ]){
-      const label=el(root.ownerDocument,'label','',title);
-      const select=el(root.ownerDocument,'select');select.name=`category_general[${key}]`;
-      for(const [value,text] of choices){const option=el(root.ownerDocument,'option','',text);option.value=value;select.append(option);}
-      label.append(select);general.append(label);
+      const label=el(doc,'label','kidia-category-view-all-field');
+      const name=el(doc,'strong','',title);
+      name.id='kidia-category-label-'+key;
+      const select=el(doc,'select');select.name=`category_general[${key}]`;
+      select.setAttribute('aria-labelledby',name.id);
+      for(const [value,text] of choices){const option=el(doc,'option','',text);option.value=value;select.append(option);}
+      label.append(name,select);
+      optionHelp(doc,select,label,'kidia-category-help-'+key,help);
+      fields.append(label);
     }
+    general.append(section);
   }
   const api={designs,normalize,prepare,hydrate,refresh,installDesigns,syncArtwork,rememberArtwork};scope.KidiaCategoryDesigner=api;
   if(typeof module!=='undefined')module.exports=api;
