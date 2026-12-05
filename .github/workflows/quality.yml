@@ -76,6 +76,8 @@ jobs:
           node --test mobishop/tests/product-brand-source-test.js
           php mobishop/tests/product-brand-source-test.php
           php mobishop/tests/product-brand-source-test.php connectors/woocommerce/source
+      - name: Check Product Grid View All controls and save readback
+        run: php mobishop/tests/product-view-all-test.php
       - name: Validate signed dual-platform build workflow
         run: |
           python3 -m pip install PyYAML==6.0.2

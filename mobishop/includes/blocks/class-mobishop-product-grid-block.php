@@ -225,7 +225,11 @@ final class MobiShop_Product_Grid_Block extends MobiShop_Block {
 				|| ( is_string( $raw_brand ) && preg_match( '/^[1-9][0-9]*$/D', $raw_brand ) && (string) (int) $raw_brand === $raw_brand )
 				? (int) $raw_brand : 0;
 		}
-		return array_merge( $catalog_settings, $navigation, $brand_settings, array(
+		$view_all = array();
+		foreach ( array( 'view_all_position' => array( 'bottom', 'top' ), 'view_all_alignment' => array( 'center', 'start', 'end' ), 'view_all_style' => array( 'text', 'filled', 'outlined' ), 'view_all_shape' => array( 'pill', 'rectangle', 'rounded' ) ) as $key => $allowed ) {
+			if ( array_key_exists( $key, $settings ) ) { $view_all[ $key ] = in_array( $settings[ $key ], $allowed, true ) ? $settings[ $key ] : $allowed[0]; }
+		}
+		return array_merge( $catalog_settings, $navigation, $brand_settings, $view_all, array(
 			'title'          => sanitize_text_field( (string) ( $settings['title'] ?? '' ) ),
 			'subtitle'       => sanitize_textarea_field( (string) ( $settings['subtitle'] ?? '' ) ),
 			'source'         => $source,
@@ -333,6 +337,7 @@ final class MobiShop_Product_Grid_Block extends MobiShop_Block {
 			...array_intersect_key( $settings, array_flip( array( 'show_arrows', 'arrow_style', 'arrow_position', 'arrow_size', 'arrow_color', 'arrow_background' ) ) ),
 			'show_view_all'   => $settings['show_view_all'],
 			'view_all_label'  => $settings['view_all_label'],
+			...array_intersect_key( $settings, array_flip( array( 'view_all_position', 'view_all_alignment', 'view_all_style', 'view_all_shape' ) ) ),
 			'view_all_action' => $this->get_view_all_action( $settings ),
 			'card_style'      => $settings['card_style'],
 			'card_outline_color' => $settings['card_outline_color'],

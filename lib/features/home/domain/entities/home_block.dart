@@ -520,6 +520,10 @@ class ProductGridBlock extends HomeBlock {
     required this.showViewAll,
     required this.viewAllLabel,
     required this.viewAllAction,
+    this.viewAllPosition = 'bottom',
+    this.viewAllAlignment = 'center',
+    this.viewAllStyle = 'text',
+    this.viewAllShape = 'pill',
     required this.cardStyle,
     required this.imageRatio,
     required this.cardRadius,
@@ -562,6 +566,10 @@ class ProductGridBlock extends HomeBlock {
   final bool showViewAll;
   final String? viewAllLabel;
   final HomeAction? viewAllAction;
+  final String viewAllPosition;
+  final String viewAllAlignment;
+  final String viewAllStyle;
+  final String viewAllShape;
   final String cardStyle;
   final double imageRatio;
   final double cardRadius;

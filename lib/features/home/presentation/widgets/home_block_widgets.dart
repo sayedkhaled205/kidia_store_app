@@ -1913,19 +1913,65 @@ class ProductGridBlockWidget extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
+      if (block.showViewAll && block.viewAllPosition == 'top')
+        _viewAll(context),
       _buildProducts(context, ref),
-      if (block.showViewAll)
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-          child: Center(child: TextButton(
-            key: ValueKey('home-products-more-${block.id}'),
-            onPressed: block.viewAllAction == null ? null : () => onAction(block.viewAllAction!),
-            child: Text(block.viewAllLabel ??
-              (Localizations.localeOf(context).languageCode == 'ar' ? 'عرض الكل' : 'View all')),
-          )),
-        ),
+      if (block.showViewAll && block.viewAllPosition != 'top')
+        _viewAll(context),
     ],
   );
+
+  Widget _viewAll(BuildContext context) {
+    final shape = switch (block.viewAllShape) {
+      'rectangle' => const RoundedRectangleBorder(),
+      'rounded' => RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+      ),
+      _ => null,
+    };
+    final key = ValueKey('home-products-more-${block.id}');
+    final onPressed = block.viewAllAction == null
+        ? null
+        : () => onAction(block.viewAllAction!);
+    final label = Text(
+      block.viewAllLabel ??
+          (Localizations.localeOf(context).languageCode == 'ar'
+              ? 'عرض الكل'
+              : 'View all'),
+    );
+    final Widget button = switch (block.viewAllStyle) {
+      'filled' => FilledButton(
+        key: key,
+        style: FilledButton.styleFrom(shape: shape ?? const StadiumBorder()),
+        onPressed: onPressed,
+        child: label,
+      ),
+      'outlined' => OutlinedButton(
+        key: key,
+        style: OutlinedButton.styleFrom(shape: shape ?? const StadiumBorder()),
+        onPressed: onPressed,
+        child: label,
+      ),
+      _ => TextButton(
+        key: key,
+        // Keep the original theme, font, colors and geometry for old/default data.
+        style: shape == null ? null : TextButton.styleFrom(shape: shape),
+        onPressed: onPressed,
+        child: label,
+      ),
+    };
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+      child: block.viewAllAlignment == 'center'
+          ? Center(child: button)
+          : Align(
+              alignment: block.viewAllAlignment == 'end'
+                  ? AlignmentDirectional.centerEnd
+                  : AlignmentDirectional.centerStart,
+              child: button,
+            ),
+    );
+  }
 
   Widget _buildProducts(BuildContext context, WidgetRef ref) {
     final catalogSettings = block.catalogSettings;

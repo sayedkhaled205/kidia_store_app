@@ -234,6 +234,9 @@
 			});
 			var arrowRow = card.querySelector('.mobishop-carousel-arrow-row');
 			if (arrowRow) arrowRow.hidden = !Array.from(arrowRow.children).some(function (field) { return !field.hidden; });
+			var viewAll = card.querySelector('input[type="checkbox"][name$="[settings][show_view_all]"]');
+			var viewAllControls = card.querySelector('.mobishop-product-view-all-controls');
+			if (viewAllControls && viewAll) viewAllControls.hidden = !viewAll.checked;
 			var countControl = input('limit');
 			if (countControl) {
 				countControl.required = true;
