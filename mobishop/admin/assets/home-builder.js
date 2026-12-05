@@ -103,6 +103,47 @@
 					refreshUnifiedProducts(card);
 				});
 			}
+			var brand = control('brand_id'), brandField = brand && brand.closest('.mobishop-builder-field');
+			if (brandField) {
+				var brandChoice = brandField.querySelector('[data-grid-brand-choice]');
+				if (!brandChoice) {
+					brandChoice = card.ownerDocument.createElement('select'); brandChoice.dataset.gridBrandChoice = '1';
+					brandChoice.setAttribute('aria-label', 'Brand'); brand.insertAdjacentElement('afterend', brandChoice);
+				}
+				brand.type = 'hidden'; brand.setCustomValidity('');
+				var brands = new Map();
+				(typeof actionChoices !== 'undefined' && actionChoices.brand || []).forEach(function (item) {
+					var id = String(item.value == null ? item.id : item.value), label = String(item.label || item.name || '');
+					if (/^[1-9][0-9]*$/.test(id) && Number.isSafeInteger(Number(id)) && label.trim()) brands.set(id, label);
+				});
+				var brandId = String(brand.value || ''), brandMode = source.value === 'brand';
+				var brandOptions = Array.from(brands.entries());
+				if (brandId && brandId !== '0' && !brands.has(brandId)) brandOptions.push([brandId, 'Current selection (#' + brandId + ')']);
+				var brandSignature = JSON.stringify(brandOptions);
+				if (brandChoice.dataset.optionsSignature !== brandSignature) {
+					brandChoice.replaceChildren(new Option('Choose a brand', ''));
+					brandOptions.forEach(function (item) { brandChoice.add(new Option(item[1], item[0])); });
+					brandChoice.dataset.optionsSignature = brandSignature;
+				}
+				brandChoice.value = brandId === '0' ? '' : brandId;
+				var platform = card.ownerDocument.documentElement.dataset.mobishopPlatform || (typeof config !== 'undefined' && config.platform) || 'woocommerce';
+				var supportsBrands = platform === 'woocommerce';
+				Array.from(sourceChoice.options).forEach(function (option) { if (option.value === 'brand') option.disabled = !supportsBrands || brands.size === 0; });
+				brandChoice.disabled = !brandMode; brandChoice.required = active && brandMode;
+				var brandMax = Number(brand.getAttribute('max')) || Number.MAX_SAFE_INTEGER;
+				var brandValid = supportsBrands && /^[1-9][0-9]*$/.test(brandId) && Number.isSafeInteger(Number(brandId)) && Number(brandId) <= brandMax && brands.has(brandId);
+				brandChoice.setCustomValidity(brandChoice.required && !brandValid ? 'Choose an available brand.' : '');
+				brandField.hidden = !brandMode;
+				if (brandMode) brandField.style.removeProperty('display'); else brandField.style.setProperty('display', 'none', 'important');
+				if (!bound.has(brandChoice)) {
+					bound.add(brandChoice);
+					brandChoice.addEventListener('change', function () {
+						brand.value = brandChoice.value;
+						brand.dispatchEvent(new Event('input', {bubbles:true})); brand.dispatchEvent(new Event('change', {bubbles:true}));
+						refreshUnifiedProducts(card);
+					});
+				}
+			}
 		}
 		var categoryDocument = scope.ownerDocument || scope;
 		var categoryDocuments = refreshUnifiedProducts.categoryDocuments || (refreshUnifiedProducts.categoryDocuments = new WeakSet());

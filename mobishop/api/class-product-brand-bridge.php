@@ -35,32 +35,38 @@ final class MobiShop_Product_Brand_Bridge {
 
 	/** Apply the app's brand ids to third-party brand taxonomies. */
 	public function filter_product_query( array $query_args, $request ): array {
-		$taxonomy = $this->get_brand_taxonomy();
-		if ( '' === $taxonomy || ! $request instanceof WP_REST_Request ) {
+		if ( ! $request instanceof WP_REST_Request ) {
 			return $query_args;
 		}
-
 		$raw_ids = $request->get_param( 'brand' );
-		$ids     = array_filter(
-			array_map(
-				'absint',
-				preg_split( '/\s*,\s*/', is_array( $raw_ids ) ? implode( ',', $raw_ids ) : (string) $raw_ids )
-			)
-		);
-		if ( empty( $ids ) ) {
+		$explicit = array_key_exists( 'brand', $request->get_query_params() ) || array_key_exists( 'brand', $request->get_body_params() );
+		if ( ! $explicit ) {
 			return $query_args;
+		}
+		$taxonomy = $this->get_brand_taxonomy();
+		$ids = array();
+		$parts = is_array( $raw_ids ) ? $raw_ids : ( is_string( $raw_ids ) || is_int( $raw_ids ) ? explode( ',', (string) $raw_ids ) : array() );
+		foreach ( $parts as $part ) {
+			$value = is_string( $part ) ? trim( $part ) : $part;
+			if ( ( ! is_int( $value ) && ! is_string( $value ) ) || ! preg_match( '/^[1-9][0-9]*$/D', (string) $value ) || (string) (int) $value !== (string) $value ) { $ids = array(); break; }
+			$ids[] = (int) $value;
+		}
+		if ( '' === $taxonomy || empty( $ids ) ) { $query_args['post__in'] = array( 0 ); return $query_args; }
+		foreach ( $ids as $id ) {
+			$term = get_term( $id, $taxonomy );
+			if ( is_wp_error( $term ) || ! $term instanceof WP_Term ) { $query_args['post__in'] = array( 0 ); return $query_args; }
 		}
 
 		$tax_query   = isset( $query_args['tax_query'] ) && is_array( $query_args['tax_query'] )
 			? $query_args['tax_query']
 			: array();
-		$tax_query[] = array(
+		$brand_clause = array(
 			'taxonomy' => $taxonomy,
 			'field'    => 'term_id',
 			'terms'    => array_values( array_unique( $ids ) ),
 			'operator' => 'IN',
 		);
-		$query_args['tax_query'] = $tax_query;
+		$query_args['tax_query'] = empty( $tax_query ) ? array( $brand_clause ) : array( 'relation' => 'AND', $tax_query, $brand_clause );
 		return $query_args;
 	}
 

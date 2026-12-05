@@ -28,6 +28,7 @@ void validateCatalogQuery58(
     keys.add('hide_empty');
   } else {
     if (mode == 'category') keys.add('category_id');
+    if (mode == 'brand') keys.add('brand_id');
     if (mode == 'search') keys.add('search');
   }
   if (query['kind'] != kind ||
@@ -42,6 +43,7 @@ void validateCatalogQuery58(
               'top_rated',
               'ids',
               'category',
+              'brand',
               'search',
             }.contains(mode)) ||
       query.keys.any((key) => !keys.contains(key)) ||
@@ -76,6 +78,7 @@ void validateCatalogQuery58(
         'on_sale',
         'best_selling',
         'top_rated',
+        'brand',
       }.contains(mode) &&
       query['sort'] != 'newest') {
     throw _unsupported();
@@ -94,6 +97,10 @@ void validateCatalogQuery58(
   }
   if (mode == 'category' &&
       (query['category_id'] is! int || (query['category_id'] as int) <= 0)) {
+    throw _unsupported();
+  }
+  if (mode == 'brand' &&
+      (query['brand_id'] is! int || (query['brand_id'] as int) <= 0)) {
     throw _unsupported();
   }
   if (mode == 'search' &&
@@ -121,6 +128,22 @@ CatalogSort homeCatalogSort58(Map<String, dynamic> query) => switch (query['mode
     _ => CatalogSort.name,
   },
 };
+
+/// A store that ignores an unsupported brand selector must not show all products.
+void validateHomeBrandProducts58(
+  List<CatalogProduct> products,
+  Map<String, dynamic> query,
+) {
+  if (query['mode'] == 'brand' &&
+      products.any(
+        (product) =>
+            !product.brands.any((brand) => brand.id == query['brand_id']),
+      )) {
+    throw const FormatException(
+      'Catalog returned products outside the selected brand.',
+    );
+  }
+}
 
 Future<HomeLayout> hydrateSavedHome58(
   Map<String, dynamic> saved,
@@ -265,12 +288,16 @@ Future<HomeBlock> _hydrateCatalogBlock58(
           categoryIds: query['mode'] == 'category'
               ? [query['category_id'] as int]
               : const [],
+          brandIds: query['mode'] == 'brand'
+              ? [query['brand_id'] as int]
+              : const [],
           search: query['mode'] == 'search'
               ? (query['search'] as String).trim()
               : '',
         ),
       ),
     );
+    validateHomeBrandProducts58(result.items, query);
     products = result.items;
   }
   final items = List<HomeProductItem>.unmodifiable(

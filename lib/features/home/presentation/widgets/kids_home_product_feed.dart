@@ -189,10 +189,19 @@ class _KidsHomeProductFeedState extends ConsumerState<KidsHomeProductFeed> {
         'best_selling',
         'top_rated',
         'category',
+        'brand',
         'manual',
         'search',
       }.contains(widget.block.source)) {
         throw const FormatException('This product source cannot be paginated.');
+      }
+      if (widget.block.source == 'brand') {
+        validateCatalogQuery58(widget.block.catalogQuery, categories: false);
+        if (widget.block.catalogQuery['mode'] != 'brand') {
+          throw const FormatException(
+            'The product brand selection is incomplete.',
+          );
+        }
       }
       if (_settings != null &&
           ((widget.block.source == 'category' &&
@@ -225,10 +234,16 @@ class _KidsHomeProductFeedState extends ConsumerState<KidsHomeProductFeed> {
             categoryIds: widget.block.source == 'category'
                 ? [widget.block.categoryId]
                 : const [],
+            brandIds: widget.block.source == 'brand'
+                ? [widget.block.catalogQuery['brand_id'] as int]
+                : const [],
             featured: widget.block.source == 'featured' ? true : null,
             onSale: widget.block.source == 'on_sale' ? true : null,
           ),
         );
+        if (widget.block.source == 'brand') {
+          validateHomeBrandProducts58(result.items, widget.block.catalogQuery);
+        }
         page = result.map(homeProductFromCatalog);
       }
       if (!mounted || generation != _generation) return;

@@ -16,9 +16,10 @@ final class MobiShop_Page_Layout_Store {
 			$fields = array_merge( array(
 				self::field( 'title', __( 'Section title', 'mobi2app-connector' ), 'text', '' ),
 				self::field( 'subtitle', __( 'Subtitle', 'mobi2app-connector' ), 'text', '' ),
-				self::field( 'source', __( 'Product source', 'mobi2app-connector' ), 'select', 'latest', array( 'latest' => __( 'New arrivals / Latest products', 'mobi2app-connector' ), 'featured' => __( 'Featured products', 'mobi2app-connector' ), 'on_sale' => __( 'On sale', 'mobi2app-connector' ), 'best_selling' => __( 'Best selling', 'mobi2app-connector' ), 'top_rated' => __( 'Top rated', 'mobi2app-connector' ), 'category' => __( 'Specific category', 'mobi2app-connector' ), 'manual' => __( 'Manual selection', 'mobi2app-connector' ), 'random' => __( 'Random (legacy)', 'mobi2app-connector' ) ) ),
+				self::field( 'source', __( 'Product source', 'mobi2app-connector' ), 'select', 'latest', array( 'latest' => __( 'New arrivals / Latest products', 'mobi2app-connector' ), 'featured' => __( 'Featured products', 'mobi2app-connector' ), 'on_sale' => __( 'On sale', 'mobi2app-connector' ), 'best_selling' => __( 'Best selling', 'mobi2app-connector' ), 'top_rated' => __( 'Top rated', 'mobi2app-connector' ), 'category' => __( 'Specific category', 'mobi2app-connector' ), 'brand' => __( 'Specific brand', 'mobi2app-connector' ), 'manual' => __( 'Manual selection', 'mobi2app-connector' ), 'random' => __( 'Random (legacy)', 'mobi2app-connector' ) ) ),
 				self::field( 'limit', __( 'Products limit', 'mobi2app-connector' ), 'select', 8, $counts ),
 				self::field( 'category_id', __( 'Category ID', 'mobi2app-connector' ), 'number', 0, array(), 0, 999999999 ),
+				self::field( 'brand_id', __( 'Brand', 'mobi2app-connector' ), 'number', 0, array(), 0, 999999999 ),
 				self::field( 'product_ids', __( 'Manual product IDs', 'mobi2app-connector' ), 'text', '' ),
 				self::field( 'show_view_all', __( 'Show view all', 'mobi2app-connector' ), 'checkbox', true ),
 				self::field( 'view_all_label', __( 'View all label', 'mobi2app-connector' ), 'text', '' ),
