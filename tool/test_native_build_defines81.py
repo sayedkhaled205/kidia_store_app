@@ -25,6 +25,15 @@ def foreign(platform="odoo"):
     return {"STORE_PLATFORM": platform, "STORE_URL": store, "STORE_LOCALE": "ar", "APP_DESIGN_BUNDLE": encoded}, bundle
 
 
+def brand_fixture(platform="woocommerce"):
+    environment, bundle = foreign(platform)
+    if platform == "woocommerce":
+        environment["STORE_URL"] = bundle["store_origin"] = "https://woo.example.invalid"
+    block = next(block for block in bundle["home"]["blocks"] if block["type"] == "product_grid")
+    block["catalog_query"] = {"kind": "products", "mode": "brand", "brand_id": 7, "limit": 8, "sort": "newest"}
+    return environment, bundle, block
+
+
 def isolated_cli(directory):
     # The production CLI resolves prepared resources relative to __file__, not
     # cwd. Copy its unchanged modules so fixtures cannot read a customer build.
@@ -111,6 +120,39 @@ class NativeBuildDefines81Tests(unittest.TestCase):
                 block["catalog_query"].update(mode="parent", parent_id=0, hide_empty=False)
         encoded = base64.b64encode(json.dumps(bundle).encode()).decode()
         self.assertEqual(native_defines(environment | {"APP_DESIGN_BUNDLE": encoded})["APP_DESIGN_BUNDLE"], encoded)
+
+    def test_woo_brand_selector_preserves_normalized_bundle_exactly(self):
+        # Match the public Woo producer and validateCatalogQuery58 in Flutter.
+        for kind in ("product_grid", "product_carousel"):
+            with self.subTest(kind=kind):
+                environment, bundle, block = brand_fixture()
+                block["type"] = kind
+                encoded = base64.b64encode(json.dumps(bundle, ensure_ascii=False).encode()).decode()
+                result = native_defines(environment | {"APP_DESIGN_BUNDLE": encoded})
+                self.assertEqual(result["APP_DESIGN_BUNDLE"], encoded)
+
+    def test_brand_selector_rejects_bad_types_other_platforms_and_extra_fields(self):
+        cases = [
+            ("missing_brand", "woocommerce", lambda b: b["catalog_query"].pop("brand_id")),
+            ("missing_sort", "woocommerce", lambda b: b["catalog_query"].pop("sort")),
+            ("wrong_sort", "woocommerce", lambda b: b["catalog_query"].update(sort="name")),
+            ("wrong_kind", "woocommerce", lambda b: b["catalog_query"].update(kind="categories")),
+            ("category_block", "woocommerce", lambda b: b.update(type="category_grid")),
+            ("mixed_filter", "woocommerce", lambda b: b["catalog_query"].update(category_id=7)),
+            ("unknown_field", "woocommerce", lambda b: b["catalog_query"].update(unsupported=1)),
+            ("selector_in_data", "woocommerce", lambda b: b["data"].update(brand_id=7)),
+            ("shopify", "shopify", lambda b: None),
+            ("odoo", "odoo", lambda b: None),
+        ]
+        cases.extend((f"bad_id_{i}", "woocommerce", lambda b, value=value: b["catalog_query"].update(brand_id=value))
+                     for i, value in enumerate((0, -7, "7", 7.0, True, None)))
+        for case, platform, change in cases:
+            with self.subTest(case=case):
+                environment, bundle, block = brand_fixture(platform)
+                change(block)
+                encoded = base64.b64encode(json.dumps(bundle, ensure_ascii=False).encode()).decode()
+                with self.assertRaisesRegex(ValueError, "Invalid public APP_DESIGN_BUNDLE"):
+                    native_defines(environment | {"APP_DESIGN_BUNDLE": encoded})
 
     def test_woo_design_binds_to_the_exact_installation_folder(self):
         bundle = copy.deepcopy(FIXTURE)
