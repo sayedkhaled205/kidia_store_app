@@ -31,4 +31,4 @@ if($compat_before!==null){
         brand_check(wp_json_encode($actual)===wp_json_encode($expected),'PHP8.0 merge preserves exact JSON value/type/key order');brand_check(array_keys($actual)===array_keys($expected),'Projection key order is unchanged');++$compat_cases;
     }
 }
-echo json_encode(['passed'=>$checks,'brand_checks'=>$brand_checks,'catalog_fields'=>58,'php80_projection_cases'=>$compat_cases,'network_requests'=>0,'database_writes'=>0],JSON_THROW_ON_ERROR).PHP_EOL;
+echo json_encode(['passed'=>$checks,'brand_checks'=>$brand_checks,'catalog_fields'=>count($catalog),'php80_projection_cases'=>$compat_cases,'network_requests'=>0,'database_writes'=>0],JSON_THROW_ON_ERROR).PHP_EOL;
