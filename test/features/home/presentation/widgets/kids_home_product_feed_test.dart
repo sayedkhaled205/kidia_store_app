@@ -40,7 +40,7 @@ class _Repository implements CatalogRepository {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-ProductGridBlock block(Object limit, {String name = 'Seed', String price = '25', String layout = 'grid', String source = 'latest'}) =>
+ProductGridBlock block(Object limit, {String name = 'Seed', String price = '25', String layout = 'grid', String source = 'latest', bool hasSeed = true}) =>
     HomeBlockModel.fromJson({
           'id': 'any-customer-final-section',
           'type': 'product_grid',
@@ -54,10 +54,10 @@ ProductGridBlock block(Object limit, {String name = 'Seed', String price = '25',
             'quick_add_enabled': false,
             'show_wishlist': false,
             'items': [
-              {
+              if (hasSeed) {
                 'id': 1,
                 'name': name,
-                'image_url': 'https://example.com/product.png',
+                'image_url': '',
                 'price': price,
                 'currency_code': 'USD',
                 'currency_symbol': r'$',
@@ -101,7 +101,7 @@ Future<void> _pumpFeed(
   WidgetTester tester,
   _Repository repository,
   ScrollController scroll,
-  {ProductGridBlock? seed}
+  {ProductGridBlock? seed, bool rtl = false}
 ) async {
   await tester.pumpWidget(
     ProviderScope(
@@ -110,10 +110,13 @@ Future<void> _pumpFeed(
         home: Scaffold(
           body: SingleChildScrollView(
             controller: scroll,
-            child: KidsHomeProductFeed(
-              block: seed ?? block('all'),
-              scrollController: scroll,
-              onAction: (_) {},
+            child: Directionality(
+              textDirection: rtl ? TextDirection.rtl : TextDirection.ltr,
+              child: KidsHomeProductFeed(
+                block: seed ?? block('all'),
+                scrollController: scroll,
+                onAction: (_) {},
+              ),
             ),
           ),
         ),
@@ -124,6 +127,110 @@ Future<void> _pumpFeed(
 }
 
 void main() {
+  testWidgets('All plus no pagination uses the hydrated first 12 and lazily reaches every match', (tester) async {
+    final repository = _Repository()..fetch = (query) async => page(
+      query,
+      [for (var id = (query.page - 1) * query.perPage + 1;
+          id <= query.page * query.perPage && id <= 27; id++) id],
+      more: query.page * query.perPage < 27,
+    );
+    final hydrated = await hydrateSavedHome58({
+      'version': 1, 'page': 'home', 'locale': 'en', 'updated_at': '2026-12-04T00:00:00Z',
+      'blocks': [{
+        'id': 'all-in-category', 'type': 'product_grid', 'enabled': true,
+        'data': {'limit': 'all', 'catalog_settings': {
+          'products_per_page': 12, 'pagination_mode': 'none',
+          'show_cart': false, 'show_wishlist': false}, 'items': <dynamic>[]},
+        'catalog_query': {'kind': 'products', 'mode': 'category', 'limit': 20,
+          'sort': 'newest', 'category_id': 37},
+      }],
+    }, repository, locale: 'en');
+    final scroll = ScrollController();
+    await _pumpFeed(tester, repository, scroll, seed: hydrated.blocks.single as ProductGridBlock);
+    await tester.pumpAndSettle();
+    List<int> ids() => tester.widget<ProductGridBlockWidget>(find.byType(ProductGridBlockWidget))
+        .block.items.map((p) => p.id).toList();
+    expect(repository.queries.map((q) => (q.page, q.perPage)), [(1, 12)]);
+    expect(ids(), List.generate(12, (i) => i + 1));
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(find.byType(CatalogPaginationFooter), findsNothing);
+
+    scroll.jumpTo(scroll.position.maxScrollExtent);
+    await tester.pumpAndSettle();
+    expect(repository.queries.map((q) => q.page), [1, 2]);
+    expect(ids(), List.generate(24, (i) => i + 1));
+    scroll.jumpTo(scroll.position.maxScrollExtent);
+    await tester.pumpAndSettle();
+    expect(repository.queries.map((q) => q.page), [1, 2, 3]);
+    expect(repository.queries.every((q) => q.categoryIds.single == 37), isTrue);
+    expect(ids(), List.generate(27, (i) => i + 1));
+    expect(find.byType(CatalogPaginationFooter), findsNothing);
+
+    await tester.pumpWidget(const SizedBox());
+    scroll.dispose();
+  });
+  testWidgets(
+    'scrolling to the last grid never paginates a different mounted grid',
+    (tester) async {
+      ProductGridBlock seed(int category) => HomeBlockModel.fromJson({
+        'id': 'section-$category',
+        'type': 'product_grid',
+        'enabled': true,
+        'data': {
+          'limit': 'all',
+          'source': 'category',
+          'category_id': category,
+          'catalog_settings': {
+            'products_per_page': 12,
+            'pagination_mode': 'none',
+            'show_cart': false,
+            'show_wishlist': false,
+          },
+          'items': [{'id': category, 'name': 'Section $category', 'price': '24', 'currency_code': 'USD', 'currency_symbol': 'USD'}],
+        },
+      }) as ProductGridBlock;
+      final repo = _Repository()..fetch = (q) async => page(
+        q,
+        [q.categoryIds.single + q.page],
+        more: q.page < 5,
+      );
+      final scroll = ScrollController();
+      await tester.pumpWidget(ProviderScope(
+        overrides: [catalogRepositoryProvider.overrideWithValue(repo)],
+        child: MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              controller: scroll,
+              child: Column(
+                children: [
+                  KidsHomeProductFeed(block: seed(37), scrollController: scroll, onAction: (_) {}),
+                  const SizedBox(height: 1200),
+                  KidsHomeProductFeed(block: seed(91), scrollController: scroll, onAction: (_) {}),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ));
+      await tester.pumpAndSettle();
+      expect(repo.queries, isEmpty);
+
+      scroll.jumpTo(scroll.position.maxScrollExtent);
+      await tester.pumpAndSettle();
+      expect(
+        repo.queries.map((q) => (q.categoryIds.single, q.page)),
+        [(91, 1), (91, 2)],
+      );
+      // Neither an idle end position nor a reverse drag fetches more.
+      scroll.jumpTo(0);
+      await tester.pumpAndSettle();
+      expect(repo.queries, hasLength(2));
+
+      await tester.pumpWidget(const SizedBox());
+      scroll.dispose();
+    },
+  );
+
   testWidgets('none retains retry on failure without adding pagination buttons', (tester) async {
     final repository = _Repository()..fetch = (q) async => throw StateError('offline');
     final scroll = ScrollController();
@@ -137,33 +244,48 @@ void main() {
     expect(find.byType(CatalogPaginationFooter), findsNothing);
     await tester.pumpWidget(const SizedBox()); scroll.dispose();
   });
-  for (final scenario in [
-    (mode: 'load_more', seedCount: 5, total: 7, expectedReads: 1),
-    (mode: 'load_more', seedCount: 3, total: 7, expectedReads: 1),
-    (mode: 'load_more', seedCount: 2, total: 7, expectedReads: 1),
-    (mode: 'load_more', seedCount: 3, total: 3, expectedReads: 1),
-    (mode: 'none', seedCount: 3, total: 7, expectedReads: 1),
-    (mode: 'numbers', seedCount: 5, total: 7, expectedReads: 1),
-  ]) {
-    testWidgets('seed does not replace the actual pagination context $scenario', (tester) async {
-      final repository = _Repository()..fetch = (q) async => page(q, [1,2,3], more: true);
-      final hydrated = await hydrateSavedHome58({
+  for (final mode in ['load_more', 'numbers', 'none']) {
+    testWidgets('unverified seed paints immediately in $mode; never jumps a cursor session', (tester) async {
+      final repository = _Repository();
+      repository.fetch = (q) async {
+        // The fixture enforces the same establishment rule as a cursor backend.
+        if (q.page > 1) expect(repository.queries.map((call) => call.page), [1, 2]);
+        return page(q, q.page == 1 ? [1, 2, 3] : [4]);
+      };
+      final seed = await hydrateSavedHome58({
         'version': 1, 'page': 'home', 'locale': 'en', 'updated_at': '2026-12-04T00:00:00Z',
         'blocks': [{
           'id': 'seed', 'type': 'product_grid', 'enabled': true,
-          'data': {'limit': scenario.total, 'catalog_settings': {
-            'products_per_page': 3, 'pagination_mode': scenario.mode,
+          'data': {'limit': 7, 'catalog_settings': {
+            'products_per_page': 3, 'pagination_mode': mode,
             'show_cart': false, 'show_wishlist': false}, 'items': <dynamic>[]},
           'catalog_query': {'kind': 'products', 'mode': 'category', 'limit': 20, 'sort': 'newest', 'category_id': 37},
         }],
-      }, _Repository()..fetch = (q) async => page(q,
-        List.generate(scenario.seedCount, (i) => i + 1), more: true), locale: 'en');
+      }, _Repository()..fetch = (q) async => page(q, [1, 2], more: true), locale: 'en');
       final scroll = ScrollController();
-      await _pumpFeed(tester, repository, scroll, seed: hydrated.blocks.single as ProductGridBlock);
+      await _pumpFeed(tester, repository, scroll, seed: seed.blocks.single as ProductGridBlock);
       await tester.pumpAndSettle();
-      expect(repository.queries.length, scenario.expectedReads);
-      final rendered = tester.widget<ProductGridBlockWidget>(find.byType(ProductGridBlockWidget));
-      expect(rendered.block.items.map((p) => p.id), [1,2,3]);
+      expect(repository.queries, isEmpty);
+      List<int> ids() => tester.widget<ProductGridBlockWidget>(find.byType(ProductGridBlockWidget))
+          .block.items.map((p) => p.id).toList();
+      expect(ids(), [1, 2]);
+      if (mode == 'none') {
+        await tester.drag(find.byType(ProductGridBlockWidget), const Offset(0, -80));
+        await tester.pumpAndSettle();
+        expect(repository.queries, isEmpty);
+        expect(find.byType(CatalogPaginationFooter), findsNothing);
+      } else {
+        final footer = tester.widget<CatalogPaginationFooter>(find.byType(CatalogPaginationFooter));
+        // The unknown seed must not cause a page 2 cursor read before page 1.
+        if (mode == 'numbers') {
+          footer.onLoadPage(2);
+        } else {
+          footer.onLoadMore();
+        }
+        await tester.pumpAndSettle();
+        expect(repository.queries.map((q) => q.page), [1]);
+        expect(ids(), [1, 2, 3]);
+      }
       await tester.pumpWidget(const SizedBox()); scroll.dispose();
     });
   }
@@ -218,24 +340,16 @@ void main() {
     expect(repository.queries.map((q) => q.page), [1,2,1]);
     await tester.pumpWidget(const SizedBox()); scroll.dispose();
   });
-  testWidgets('none loads one search page; automatic uses shared horizontal row', (tester) async {
-    final repository = _Repository()..fetch = (q) async => page(q,
-      List.generate(3, (i) => (q.page - 1) * 3 + i + 1), more: true);
+  testWidgets('finite none stays a single search page', (tester) async {
+    final repository = _Repository()..fetch = (q) async => page(q, [1, 2, 3], more: true);
     final scroll = ScrollController();
-    await _pumpFeed(tester, repository, scroll, seed: scopedBlock(mode: 'none', source: 'search', limit: 'all'));
+    await _pumpFeed(tester, repository, scroll, seed: scopedBlock(mode: 'none', source: 'search'));
     await tester.pumpAndSettle();
     expect(find.byType(CatalogPaginationFooter), findsNothing);
     expect(repository.queries.single.search, 'shoe');
-    scroll.jumpTo(scroll.position.maxScrollExtent); await tester.pumpAndSettle();
+    await tester.drag(find.byType(ProductGridBlockWidget), const Offset(0, -90));
+    await tester.pumpAndSettle();
     expect(repository.queries.length, 1);
-    await _pumpFeed(tester, repository, scroll, seed: scopedBlock(mode: 'automatic', layout: 'carousel'));
-    await tester.pumpAndSettle();
-    final row = tester.widgetList<ListView>(find.byType(ListView))
-      .singleWhere((w) => w.scrollDirection == Axis.horizontal);
-    row.controller!.jumpTo(row.controller!.position.maxScrollExtent);
-    await tester.pumpAndSettle();
-    expect(repository.queries.where((q) => q.page > 1), isNotEmpty);
-    expect(find.byType(ProductCarouselBlockWidget), findsNothing);
     await tester.pumpWidget(const SizedBox()); scroll.dispose();
   });
   test('normalized hydration preserves complete per-section map and total cap', () async {
@@ -257,36 +371,39 @@ void main() {
     expect(grid.source, 'search');
     expect(repository.queries.single.perPage, 6);
   });
-  testWidgets('horizontal All paginates its row, ignores outer scroll, and retains geometry', (tester) async {
-    final repository = _Repository()..fetch = (query) async => page(query,
-      query.page == 1 ? List.generate(20, (i) => i + 1) : [20, 21], more: query.page == 1);
+  testWidgets('underfilled RTL horizontal All lazily paginates on forward drag only', (tester) async {
+    final repository = _Repository()..fetch = (q) async => page(q,
+      q.page == 1 ? List.generate(20, (i) => i + 1) : [20, 21], more: q.page == 1);
     final scroll = ScrollController();
-    await _pumpFeed(tester, repository, scroll, seed: block('all', layout:'carousel'));
+    await _pumpFeed(tester, repository, scroll, seed: block('all', layout: 'carousel'), rtl: true);
     await tester.pumpAndSettle();
-    expect(repository.queries.map((q)=>q.page), [1]);
-    final row = tester.widget<ListView>(find.byType(ListView));
+    expect(repository.queries, isEmpty);
+    final list = find.byType(ListView);
+    final row = tester.widget<ListView>(list);
     expect(row.scrollDirection, Axis.horizontal);
-    expect(tester.widget<ProductCarouselBlockWidget>(find.byType(ProductCarouselBlockWidget)).block.itemWidth,164.5);
-    scroll.jumpTo(scroll.position.maxScrollExtent);
+    expect(row.controller!.position.maxScrollExtent, 0);
+    expect(tester.widget<ProductCarouselBlockWidget>(find.byType(ProductCarouselBlockWidget)).block.itemWidth, 164.5);
+    await tester.drag(list, const Offset(0, -80));
+    await tester.drag(list, const Offset(-60, 0));
     await tester.pumpAndSettle();
-    expect(repository.queries.length,1);
-    row.controller!.jumpTo(row.controller!.position.maxScrollExtent);
+    expect(repository.queries, isEmpty);
+    await tester.drag(list, const Offset(60, 0));
     await tester.pumpAndSettle();
-    expect(repository.queries.map((q)=>q.page),[1,2]);
-    final loaded=tester.widget<ProductGridBlockWidget>(find.byType(ProductGridBlockWidget)).block;
-    expect(loaded.items.map((p)=>p.id).toSet().length,21);
-    expect(loaded.layout,'carousel');
-    await tester.pumpWidget(const SizedBox());scroll.dispose();
+    expect(repository.queries.map((q) => q.page), [1, 2]);
+    final loaded = tester.widget<ProductGridBlockWidget>(find.byType(ProductGridBlockWidget)).block;
+    expect(loaded.items.map((p) => p.id).toSet().length, 21);
+    expect(loaded.layout, 'carousel');
+    await tester.pumpWidget(const SizedBox()); scroll.dispose();
   });
 
   testWidgets('changing layout during a request retains data and moves paging listener', (tester) async {
     final response=Completer<CatalogPage<CatalogProduct>>();
     final repository=_Repository()..fetch=(q)=>response.future;
     final scroll=ScrollController();
-    await _pumpFeed(tester,repository,scroll,seed:block('all',layout:'carousel'));
+    await _pumpFeed(tester,repository,scroll,seed:block('all',layout:'carousel', hasSeed: false));
     await tester.pump();
     expect(repository.queries.length,1);
-    await _pumpFeed(tester,repository,scroll,seed:block('all'));
+    await _pumpFeed(tester,repository,scroll,seed:block('all', hasSeed: false));
     response.complete(page(repository.queries.first,[1,2]));
     await tester.pumpAndSettle();
     expect(find.byType(ProductCarouselBlockWidget),findsNothing);
@@ -299,9 +416,9 @@ void main() {
     final first=Completer<CatalogPage<CatalogProduct>>();
     final repository=_Repository()..fetch=(q)=> q.onSale==true ? Future.value(page(q,[55])) : first.future;
     final scroll=ScrollController();
-    await _pumpFeed(tester,repository,scroll,seed:block('all',layout:'carousel'));
+    await _pumpFeed(tester,repository,scroll,seed:block('all',layout:'carousel', hasSeed: false));
     await tester.pump();
-    await _pumpFeed(tester,repository,scroll,seed:block('all',layout:'carousel',source:'on_sale'));
+    await _pumpFeed(tester,repository,scroll,seed:block('all',layout:'carousel',source:'on_sale', hasSeed: false));
     await tester.pumpAndSettle();
     first.complete(page(repository.queries.first,[99]));
     await tester.pumpAndSettle();
@@ -315,7 +432,7 @@ void main() {
     final scroll = ScrollController();
     await _pumpFeed(tester, repository, scroll);
     await tester.pumpAndSettle();
-    scroll.jumpTo(scroll.position.maxScrollExtent);
+    await tester.drag(find.byType(ProductGridBlockWidget), const Offset(0, -100));
     await tester.pumpAndSettle();
     expect(repository.queries.map((query) => query.page), [1, 2]);
     await _pumpFeed(tester, repository, scroll, seed: block('all', name: 'Updated product', price: '45'));
@@ -385,6 +502,8 @@ void main() {
         query.page == 1 ? first.future : page(query, [2, 3]);
     final scroll = ScrollController();
     await _pumpFeed(tester, repository, scroll);
+    await tester.drag(find.byType(ProductGridBlockWidget), const Offset(0, -80));
+    await tester.drag(find.byType(ProductGridBlockWidget), const Offset(0, -80));
     await tester.pump();
     expect(repository.queries.length, 1);
     first.complete(page(repository.queries.first, [1, 2], more: true));
@@ -410,6 +529,8 @@ void main() {
     repository.fetch = (_) async => throw StateError('offline');
     final scroll = ScrollController();
     await _pumpFeed(tester, repository, scroll);
+    expect(repository.queries, isEmpty);
+    await tester.drag(find.byType(ProductGridBlockWidget), const Offset(0, -80));
     await tester.pump(const Duration(milliseconds: 100));
     await tester.pump(const Duration(milliseconds: 100));
     expect(

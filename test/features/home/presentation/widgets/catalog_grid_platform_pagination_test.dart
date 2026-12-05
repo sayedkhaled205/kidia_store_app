@@ -9,6 +9,7 @@ import 'package:mobishop_store_app/features/catalog/data/odoo/odoo_catalog_gatew
 import 'package:mobishop_store_app/features/catalog/domain/entities/catalog_money.dart';
 import 'package:mobishop_store_app/features/catalog/domain/entities/catalog_page.dart';
 import 'package:mobishop_store_app/features/catalog/domain/entities/catalog_product.dart';
+import 'package:mobishop_store_app/features/catalog/domain/queries/catalog_product_query.dart';
 import 'package:mobishop_store_app/features/catalog/domain/repositories/catalog_repository.dart';
 import 'package:mobishop_store_app/features/catalog/presentation/providers/catalog_providers.dart';
 import 'package:mobishop_store_app/features/catalog/presentation/widgets/catalog_pagination_footer.dart';
@@ -209,7 +210,6 @@ void main() {
       footer(tester).onLoadMore();
       await tester.pumpAndSettle();
       expect(gateway.requests.map((r) => (r.first, r.after)), [
-        (20, null),
         (3, null),
         (3, '3:3'),
       ]);
@@ -225,6 +225,42 @@ void main() {
     },
   );
   testWidgets(
+    'real Shopify Home continuation survives a new seed and Catalog reopening page 1',
+    (tester) async {
+      final gateway = ShopifyGateway();
+      final repo = ShopifyCatalogRepository(gateway: gateway);
+      final scroll = ScrollController();
+      final seeded = await hydrate(repo);
+      await pump(tester, repo, scroll, seeded);
+      footer(tester).onLoadMore();
+      await tester.pumpAndSettle();
+      expect(shown(tester), [1, 2, 3, 4, 5, 6]);
+
+      final fresh = await hydrate(repo);
+      await pump(tester, repo, scroll, fresh);
+      // Catalog uses its own shared repository session for these exact filters.
+      await repo.getProducts(
+        CatalogProductQuery(perPage: 3, sort: CatalogSort.name),
+      );
+      footer(tester).onLoadMore();
+      await tester.pumpAndSettle();
+      expect(gateway.requests.map((r) => r.after), [
+        null,
+        '3:3',
+        null,
+        null,
+        '3:6',
+      ]);
+      expect(shown(tester), List.generate(9, (i) => i + 1));
+      expect(footer(tester).state.loadMoreError, isNull);
+
+      await tester.pumpWidget(const SizedBox());
+      scroll.dispose();
+      await repo.dispose();
+    },
+  );
+
+  testWidgets(
     'real Odoo repository keeps hydration and subsequent page order equal',
     (tester) async {
       final gateway = OdooGateway();
@@ -235,7 +271,6 @@ void main() {
       footer(tester).onLoadMore();
       await tester.pumpAndSettle();
       expect(gateway.requests.map((r) => (r.page, r.size, r.newest)), [
-        (1, 20, false),
         (1, 3, false),
         (2, 3, false),
       ]);
@@ -263,6 +298,8 @@ void main() {
                       'data': data(manual: true, mode: 'numbers'),
                     })
                     as ProductGridBlock;
+          final expected = platform == 'shopify' ? sg.details : og.details;
+          expect(expected, complete ? [9, 7, 3] : isEmpty);
           sg.details.clear();
           og.details.clear();
           sg.maxActive = 0;
@@ -283,11 +320,7 @@ void main() {
           expect(sg.requests, isEmpty);
           expect(og.requests, isEmpty);
           final details = platform == 'shopify' ? sg.details : og.details;
-          if (complete) {
-            expect(details, isEmpty);
-          } else {
-            expect(details.take(7), [9, 7, 3, 8, 2, 6, 1]);
-          }
+          expect(details, complete ? [8, 2, 6, 1] : [9, 7, 3, 8, 2, 6, 1]);
           expect(
             platform == 'shopify' ? sg.maxActive : og.maxActive,
             lessThanOrEqualTo(3),

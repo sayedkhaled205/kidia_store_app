@@ -3,7 +3,11 @@ import 'dart:collection';
 import 'dart:convert';
 
 import '../../features/home/data/home_read_session.dart';
+import 'dart:math' as math;
+
+import '../../features/catalog/data/repositories/shopify_catalog_repository.dart';
 import '../../features/catalog/domain/entities/catalog_category.dart';
+import '../../features/catalog/domain/entities/catalog_page.dart';
 import '../../features/catalog/domain/entities/catalog_product.dart';
 import '../../features/catalog/domain/queries/catalog_category_query.dart';
 import '../../features/catalog/domain/queries/catalog_product_query.dart';
@@ -119,15 +123,16 @@ const _maxConcurrentCatalogReads = 3;
 
 /// Initial hydration and later pages must keep the same ordering, including
 /// the public contract's name ordering when no sort was saved.
-CatalogSort homeCatalogSort58(Map<String, dynamic> query) => switch (query['mode']) {
-  'best_selling' => CatalogSort.popularity,
-  'top_rated' => CatalogSort.rating,
-  _ => switch (query['sort']) {
-    'newest' => CatalogSort.newest,
-    'relevance' => CatalogSort.relevance,
-    _ => CatalogSort.name,
-  },
-};
+CatalogSort homeCatalogSort58(Map<String, dynamic> query) =>
+    switch (query['mode']) {
+      'best_selling' => CatalogSort.popularity,
+      'top_rated' => CatalogSort.rating,
+      _ => switch (query['sort']) {
+        'newest' => CatalogSort.newest,
+        'relevance' => CatalogSort.relevance,
+        _ => CatalogSort.name,
+      },
+    };
 
 /// A store that ignores an unsupported brand selector must not show all products.
 void validateHomeBrandProducts58(
@@ -144,6 +149,41 @@ void validateHomeBrandProducts58(
     );
   }
 }
+
+/// Share the exact page size and filter between hydration and pagination.
+int homeProductBatchSize58(
+  ProductGridBlock block,
+  CatalogRepository repository, {
+  int fallback = 20,
+}) {
+  final raw = block.catalogSettings?['products_per_page'];
+  final number = raw is num ? raw.toDouble() : double.tryParse('$raw');
+  final configured = number != null && number.isFinite
+      ? number.clamp(1, 100).round()
+      : fallback;
+  final platformMaximum = repository is ShopifyCatalogRepository ? 20 : 100;
+  return math.min(
+    math.min(configured, platformMaximum),
+    block.productLimit ?? 100,
+  );
+}
+
+CatalogProductQuery homeProductQuery58(
+  Map<String, dynamic> query, {
+  required int page,
+  required int perPage,
+}) => CatalogProductQuery(
+  page: page,
+  perPage: perPage,
+  sort: homeCatalogSort58(query),
+  featured: query['mode'] == 'featured' ? true : null,
+  onSale: query['mode'] == 'on_sale' ? true : null,
+  categoryIds: query['mode'] == 'category'
+      ? [query['category_id'] as int]
+      : const [],
+  brandIds: query['mode'] == 'brand' ? [query['brand_id'] as int] : const [],
+  search: query['mode'] == 'search' ? (query['search'] as String).trim() : '',
+);
 
 Future<HomeLayout> hydrateSavedHome58(
   Map<String, dynamic> saved,
@@ -257,55 +297,68 @@ Future<HomeBlock> _hydrateCatalogBlock58(
     return _categories(block, result.items);
   }
   validateCatalogQuery58(query, categories: false);
-  final List<CatalogProduct> products;
+  final grid = block is ProductGridBlock ? block : null;
+  final paginates =
+      grid != null && (grid.loadAll || grid.catalogSettings != null);
+  final initialSize = query['limit'] as int;
+  final batch = paginates
+      ? homeProductBatchSize58(grid, repository, fallback: initialSize)
+      : initialSize;
+  final CatalogPage<HomeProductItem> page;
+  CatalogProductQuery? productQuery;
   if (query['mode'] == 'ids') {
     final ids = (query['ids'] as List).cast<int>();
-    // Each manual product detail read shares the same limiter slots as every
-    // other section's reads; Future.wait preserves the requested id order
-    // regardless of which read resolves first.
-    products = await Future.wait(
-      ids.map(
-        (id) => limiter.shared('product:$id', () async {
-          final product = await repository.getProduct(id);
-          if (product.id != id) {
-            throw const FormatException(
-              'Catalog detail returned a different selected product.',
-            );
-          }
-          return product;
-        }),
+    final total = paginates
+        ? math.min(ids.length, grid.productLimit ?? ids.length)
+        : ids.length;
+    // Keep exact selection order while sharing the same limiter as every
+    // other section. A paginated selection only needs its first batch now.
+    final products = await Future.wait(
+      ids
+          .take(math.min(batch, total))
+          .map(
+            (id) => limiter.shared('product:$id', () async {
+              final product = await repository.getProduct(id);
+              if (product.id != id) {
+                throw const FormatException(
+                  'Catalog detail returned a different selected product.',
+                );
+              }
+              return product;
+            }),
+          ),
+    );
+    page = CatalogPage<HomeProductItem>(
+      items: List<HomeProductItem>.unmodifiable(
+        products.map(homeProductFromCatalog),
       ),
+      page: 1,
+      perPage: batch,
+      totalItems: total,
+      totalPages: (total / batch).ceil(),
     );
   } else {
+    final request = homeProductQuery58(query, page: 1, perPage: batch);
     final result = await limiter.shared(
-      'products:${jsonEncode(SplayTreeMap<String, dynamic>.from(query))}',
-      () => repository.getProducts(
-        CatalogProductQuery(
-          perPage: query['limit'] as int,
-          sort: homeCatalogSort58(query),
-          featured: query['mode'] == 'featured' ? true : null,
-          onSale: query['mode'] == 'on_sale' ? true : null,
-          categoryIds: query['mode'] == 'category'
-              ? [query['category_id'] as int]
-              : const [],
-          brandIds: query['mode'] == 'brand'
-              ? [query['brand_id'] as int]
-              : const [],
-          search: query['mode'] == 'search'
-              ? (query['search'] as String).trim()
-              : '',
-        ),
-      ),
+      'products:${jsonEncode(request.toStoreApiQuery())}',
+      () => paginates && repository is ShopifyCatalogRepository
+          ? repository.getHomeProducts(request, after: null)
+          : repository.getProducts(request),
     );
     validateHomeBrandProducts58(result.items, query);
-    products = result.items;
+    productQuery = request;
+    page = result.map(homeProductFromCatalog);
   }
-  final items = List<HomeProductItem>.unmodifiable(
-    products.map(homeProductFromCatalog),
-  );
   return block is ProductCarouselBlock
-      ? _carousel(block, items)
-      : _grid(block as ProductGridBlock, items, query);
+      ? _carousel(block, page.items)
+      : _grid(
+          grid!,
+          page.items,
+          query,
+          paginates
+              ? HomeProductSeedPage(page, repository, query: productQuery)
+              : null,
+        );
 }
 
 /// Bounds concurrent catalog repository calls across one Home hydration.
@@ -482,10 +535,12 @@ ProductGridBlock _grid(
   ProductGridBlock b,
   List<HomeProductItem> items,
   Map<String, dynamic> query,
+  HomeProductSeedPage? seedPage,
 ) => ProductGridBlock(
   id: b.id,
   loadAll: b.loadAll,
   catalogSettings: b.catalogSettings,
+  seedPage: seedPage,
   productLimit: b.productLimit,
   catalogQuery: Map<String, dynamic>.unmodifiable(query),
   layout: b.layout,

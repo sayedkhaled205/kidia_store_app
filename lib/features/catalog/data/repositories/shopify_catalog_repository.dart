@@ -54,20 +54,7 @@ class ShopifyCatalogRepository
       final _CursorSession session = _session(_products, key, query.page);
       final int operation = ++session.operation;
       final String? after = session.after[query.page];
-      final ShopifyCursorPage<ShopifyProductRecord> page = await gateway
-          .getProducts(
-            first: query.perPage,
-            after: after,
-            search: query.search,
-            sort:
-                query.categoryIds.isNotEmpty &&
-                    query.sort == CatalogSort.relevance
-                ? ShopifyCatalogSort.relevance
-                : _productSort(query.sort, hasSearch: query.search.isNotEmpty),
-            collectionId: query.categoryIds.isEmpty
-                ? null
-                : query.categoryIds.single,
-          );
+      final page = await _readProductPage(query, after);
       _validateCurrent(_products, key, session, operation);
       _acceptPage(session, query.page, after, page);
       return CatalogPage<CatalogProduct>(
@@ -89,6 +76,62 @@ class ShopifyCatalogRepository
       );
     });
   }
+
+  /// Home sections carry their own visited cursors. Refreshing another Home
+  /// seed or opening Catalog cannot invalidate a section already in use.
+  Future<CatalogPage<CatalogProduct>> getHomeProducts(
+    CatalogProductQuery query, {
+    required String? after,
+  }) => _guard(() async {
+    _validateProducts(query);
+    if (query.page > _maximumPages) {
+      throw _unsupported(
+        'The requested Shopify cursor page exceeds the limit.',
+      );
+    }
+    final generation = _generation;
+    _validateGeneration(generation);
+    if (query.page == 1 ? after != null : after == null) {
+      throw _unsupported(
+        'The requested Home page has no known Shopify cursor.',
+      );
+    }
+    final page = await _readProductPage(
+      query,
+      after == null ? null : _nextCursor(after),
+    );
+    _validateGeneration(generation);
+    final next = page.hasNextPage ? _nextCursor(page.endCursor) : null;
+    if (next != null && (page.items.isEmpty || next == after)) {
+      throw const FormatException('Shopify catalog cursor did not advance.');
+    }
+    return CatalogPage<CatalogProduct>(
+      items: List<CatalogProduct>.unmodifiable(
+        page.items.map((record) => record.product),
+      ),
+      page: query.page,
+      perPage: query.perPage,
+      totalItems: null,
+      totalPages: null,
+      cursorPagination: true,
+      cursorHasNextPage: page.hasNextPage,
+      cursorHasPreviousPage: query.page > 1,
+      nextCursor: next,
+    );
+  });
+
+  Future<ShopifyCursorPage<ShopifyProductRecord>> _readProductPage(
+    CatalogProductQuery query,
+    String? after,
+  ) => gateway.getProducts(
+    first: query.perPage,
+    after: after,
+    search: query.search,
+    sort: query.categoryIds.isNotEmpty && query.sort == CatalogSort.relevance
+        ? ShopifyCatalogSort.relevance
+        : _productSort(query.sort, hasSearch: query.search.isNotEmpty),
+    collectionId: query.categoryIds.isEmpty ? null : query.categoryIds.single,
+  );
 
   @override
   Future<CatalogProduct> getProduct(int productId) {
