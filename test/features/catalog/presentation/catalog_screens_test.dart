@@ -1246,6 +1246,76 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets(
+    'reopened size filter keeps other choices and highlights applied sizes',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(360, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      const small = CatalogSizeOption(
+        taxonomy: 'pa_size',
+        term: 's',
+        label: 'Small',
+      );
+      const large = CatalogSizeOption(
+        taxonomy: 'pa_size',
+        term: 'l',
+        label: 'Large',
+      );
+      const medium = CatalogSizeOption(
+        taxonomy: 'pa_size',
+        term: 'm',
+        label: 'Medium',
+      );
+      final refreshed = Completer<CatalogFilterData>();
+      var calls = 0;
+      final repository = _ScreenCatalogRepository(
+        filterData: (_) => ++calls == 1
+            ? Future.value(
+                const CatalogFilterData(availableSizes: [small, large]),
+              )
+            : refreshed.future,
+      );
+      await tester.pumpWidget(
+        _app(
+          repository,
+          const CatalogProductListScreen(
+            request: CatalogProductListRequest(title: 'Shoes'),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final button = find.byKey(const Key('catalog-size-button'));
+      final smallChip = find.byKey(const Key('catalog-size-pa_size-s'));
+      final largeChip = find.byKey(const Key('catalog-size-pa_size-l'));
+      final mediumChip = find.byKey(const Key('catalog-size-pa_size-m'));
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+      await tester.tap(smallChip);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('catalog-size-apply')));
+      await tester.pumpAndSettle();
+
+      expect(repository.productQueries.last.attributes.single.terms, ['s']);
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+      expect(tester.widget<FilterChip>(smallChip).selected, isTrue);
+      expect(tester.widget<FilterChip>(largeChip).selected, isFalse);
+      await tester.tap(largeChip);
+      await tester.pumpAndSettle();
+
+      refreshed.complete(
+        const CatalogFilterData(availableSizes: [small, medium]),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.widget<FilterChip>(smallChip).selected, isTrue);
+      expect(tester.widget<FilterChip>(largeChip).selected, isTrue);
+      expect(tester.widget<FilterChip>(mediumChip).selected, isFalse);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testWidgets('search action opens a focused overlay on the current screen', (
     WidgetTester tester,
   ) async {
@@ -1444,6 +1514,7 @@ Widget _app(
 class _ScreenCatalogRepository implements CatalogRepository {
   _ScreenCatalogRepository({
     this.productsReady,
+    this.filterData,
     this.categoriesReady,
     this.categoryLayout = 'default',
     this.emptyProducts = false,
@@ -1463,6 +1534,7 @@ class _ScreenCatalogRepository implements CatalogRepository {
   });
 
   final Future<void>? productsReady;
+  final Future<CatalogFilterData> Function(CatalogProductQuery)? filterData;
   final Future<void>? categoriesReady;
   final String categoryLayout;
   final bool emptyProducts;
@@ -1582,6 +1654,7 @@ class _ScreenCatalogRepository implements CatalogRepository {
           spaceDown: 10,
         ),
         CatalogCategory(
+
           id: 2,
           name: 'Dresses',
           slug: 'dresses',
@@ -1638,7 +1711,8 @@ class _ScreenCatalogRepository implements CatalogRepository {
     CatalogProductQuery query, {
     Iterable<String> attributeTaxonomies = const <String>[],
   }) async {
-    return const CatalogFilterData();
+    final loader = filterData;
+    return loader != null ? loader(query) : const CatalogFilterData();
   }
 
   @override
@@ -1651,4 +1725,3 @@ class _ScreenCatalogRepository implements CatalogRepository {
     return const <CatalogVariation>[];
   }
 }
-

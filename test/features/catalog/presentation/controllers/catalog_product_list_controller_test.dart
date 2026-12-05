@@ -176,6 +176,84 @@ void main() {
         },
       );
     }
+    test(
+      'size choices only exclude their own selection from the active scope',
+      () async {
+        const small = CatalogSizeOption(
+          taxonomy: 'pa_size',
+          term: 's',
+          label: 'Small',
+        );
+        const large = CatalogSizeOption(
+          taxonomy: 'pa_size',
+          term: 'l',
+          label: 'Large',
+        );
+        const blue = CatalogSizeOption(
+          taxonomy: 'pa_color',
+          term: 'blue',
+          label: 'Blue',
+        );
+        const red = CatalogSizeOption(
+          taxonomy: 'pa_color',
+          term: 'red',
+          label: 'Red',
+        );
+        final facetQueries = <CatalogProductQuery>[];
+        final pending = Completer<CatalogFilterData>();
+        final repository = _FakeCatalogRepository(
+          products: (q) async => _page(q, items: [_product(1)]),
+          filters: (q) {
+            facetQueries.add(q);
+            if (facetQueries.length == 1) {
+              return Future.value(
+                const CatalogFilterData(availableSizes: [small, large]),
+              );
+            }
+            return pending.future;
+          },
+        );
+        final controller = CatalogProductListController(
+          repository,
+          request: const CatalogProductListRequest(
+            categoryId: 7,
+            search: 'winter',
+            initialFilters: CatalogProductFilters(
+              onSaleOnly: true,
+              minimumPriceMinor: '700',
+              brandId: 9,
+              colors: [blue],
+            ),
+          ),
+        );
+        addTearDown(controller.dispose);
+        await controller.loadInitial();
+        expect(controller.state.availableSizes, [small, large]);
+        await controller.applySize(small);
+        expect(controller.state.availableSizes, [small, large]);
+        expect(controller.state.filters.sizes, [small]);
+        expect(
+          repository.productQueries.last.attributes.map((a) => a.taxonomy),
+          ['pa_size', 'pa_color'],
+        );
+        final sizeFacet = facetQueries.last;
+        expect(sizeFacet.attributes.single.taxonomy, 'pa_color');
+        expect(sizeFacet.attributes.single.terms, ['blue']);
+        expect(sizeFacet.categoryIds, [7]);
+        expect(sizeFacet.brandIds, [9]);
+        expect(sizeFacet.search, 'winter');
+        expect(sizeFacet.onSale, isTrue);
+        expect(sizeFacet.minimumPriceMinor, '700');
+
+        final newColor = controller.applyColor(red);
+        expect(controller.state.availableSizes, isEmpty);
+        await newColor;
+        expect(facetQueries.last.attributes.single.terms, ['red']);
+        pending.complete(const CatalogFilterData(availableSizes: []));
+        await Future<void>.delayed(Duration.zero);
+        expect(controller.state.availableSizes, isEmpty);
+      },
+    );
     test('side panel asks only for displayed metadata', () async {
       final source = _FilterOptionsRepository();
       final controller = CatalogProductListController(
