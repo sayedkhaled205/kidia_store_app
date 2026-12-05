@@ -111,7 +111,7 @@
 			}
 			if (homeBlock && homeBlock.dataset.type === "product_grid") {
 				if (/^(title|subtitle)(?:_(?:ar|en))?$/.test(productKey)) { section = "text"; }
-				else if (/^(image_radius|image_inset|image_padding|price_color|content_horizontal_padding|content_top_padding|content_bottom_padding)$/.test(productKey)) { section = "card_layout"; }
+				else if (/^(image_radius|image_inset|image_padding|price_color|price_area_background_color|content_horizontal_padding|content_top_padding|content_bottom_padding)$/.test(productKey)) { section = "card_layout"; }
 			}
 			if (element && element.dataset.element === "wishlist_grid" && /^(image|layout|colors|products|card_layout|content_data|carousel_visibility)$/.test(section)) {
 				section = "wishlist_products";
@@ -235,7 +235,7 @@
 		var layout = heading('card_layout');
 		if (layout) {
 			var cursor = layout;
-			fields.filter(function (field) { return /^(image_radius|image_inset|image_padding|price_color|content_horizontal_padding|content_top_padding|content_bottom_padding)$/.test(key(field)); }).forEach(function (field) { if (cursor.nextElementSibling !== field) cursor.after(field); cursor = field; });
+			fields.filter(function (field) { return /^(image_radius|image_inset|image_padding|price_color|price_area_background_color|content_horizontal_padding|content_top_padding|content_bottom_padding)$/.test(key(field)); }).forEach(function (field) { if (cursor.nextElementSibling !== field) cursor.after(field); cursor = field; });
 		}
 		var visibility = heading('carousel_visibility');
 		var row = container.querySelector(':scope > .mobishop-home-product-visibility-row');

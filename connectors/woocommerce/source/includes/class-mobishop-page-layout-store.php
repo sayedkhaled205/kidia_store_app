@@ -83,6 +83,7 @@ final class MobiShop_Page_Layout_Store {
 			self::field( 'content_bottom_padding', __( 'Product text bottom padding', 'mobi2app-connector' ), 'number', 9, array(), 0, 24 ),
 			self::field( 'price_prefix', __( 'Price prefix', 'mobi2app-connector' ), 'text', '' ),
 			self::field( 'price_color', __( 'Price color', 'mobi2app-connector' ), 'color', '#1F2933' ),
+			self::field( 'price_area_background_color', __( 'Price area background', 'mobi2app-connector' ), 'color', '#FFFFFF' ),
 			self::field( 'price_size', __( 'Price size', 'mobi2app-connector' ), 'number', 14, array(), 10, 28 ),
 			self::field( 'enable_image_swipe', __( 'Swipe product images on the card', 'mobi2app-connector' ), 'checkbox', false ),
 			self::field( 'show_name', __( 'Show product name', 'mobi2app-connector' ), 'checkbox', true ),

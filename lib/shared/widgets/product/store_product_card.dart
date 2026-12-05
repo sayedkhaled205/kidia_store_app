@@ -65,6 +65,10 @@ class StoreProductCard extends StatelessWidget {
         colors.primary;
     final double priceSize =
         settings?.number('price_size', 14).clamp(10, 28).toDouble() ?? 14;
+    // Older layouts keep the card's existing surface until a color is saved.
+    final Color? priceAreaBackground = _quickAddColor(
+      settings?.string('price_area_background_color', ''),
+    );
     final bool showName = settings?.boolean('show_name', true) ?? true;
     final bool showPrice = settings?.boolean('show_price', true) ?? true;
     final bool showRegularPrice =
@@ -273,7 +277,9 @@ class StoreProductCard extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
               if (fitImageRatio) imageRegion else Expanded(child: imageRegion),
-              Padding(
+              Ink(
+                color: priceAreaBackground,
+                width: double.infinity,
                 padding: EdgeInsetsDirectional.fromSTEB(
                   contentHorizontalPadding,
                   contentTopPadding,

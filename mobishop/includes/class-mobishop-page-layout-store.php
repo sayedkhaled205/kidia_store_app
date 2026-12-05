@@ -83,6 +83,7 @@ final class MobiShop_Page_Layout_Store {
 			self::field( 'content_bottom_padding', __( 'Product text bottom padding', 'mobishop' ), 'number', 9, array(), 0, 24 ),
 			self::field( 'price_prefix', __( 'Price prefix', 'mobishop' ), 'text', '' ),
 			self::field( 'price_color', __( 'Price color', 'mobishop' ), 'color', '#1F2933' ),
+			self::field( 'price_area_background_color', __( 'Price area background', 'mobishop' ), 'color', '#FFFFFF' ),
 			self::field( 'price_size', __( 'Price size', 'mobishop' ), 'number', 14, array(), 10, 28 ),
 			self::field( 'enable_image_swipe', __( 'Swipe product images on the card', 'mobishop' ), 'checkbox', false ),
 			self::field( 'show_name', __( 'Show product name', 'mobishop' ), 'checkbox', true ),

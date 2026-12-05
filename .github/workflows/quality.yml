@@ -69,6 +69,7 @@ jobs:
         run: |
           php mobishop/tests/product-view-all-test.php
           php mobishop/tests/product-brand-source-test.php connectors/woocommerce/source
+          php mobishop/tests/catalog-product-grid-legacy-compat-test.php
 
   plugin:
     name: WordPress plugin
