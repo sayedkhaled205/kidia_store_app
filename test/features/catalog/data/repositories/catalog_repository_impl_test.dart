@@ -17,6 +17,36 @@ import 'package:mobishop_store_app/features/catalog/domain/queries/catalog_produ
 import 'package:mobishop_store_app/features/catalog/domain/repositories/catalog_repository.dart';
 
 void main() {
+  test('Home cards warm the image preview but never replace full details',
+      () async {
+    final changes = StreamController<int>.broadcast(sync: true);
+    final source = _ImageSource();
+    final repository = CatalogRepositoryImpl(source, changes: changes.stream);
+    addTearDown(changes.close);
+    addTearDown(repository.dispose);
+
+    final page = await repository.getProducts(
+      CatalogProductQuery(homeCardsOnly: true),
+    );
+    final card = page.items.single;
+    expect(card.id, 10);
+    expect(source.productCalls, 0);
+    expect(
+      repository.cachedProductImages(10).single.source,
+      card.images.single.source,
+    );
+
+    final details = await repository.getProduct(10);
+    expect(source.productCalls, 1);
+    expect(details, isNot(same(card)));
+    expect(await repository.getProduct(10), same(details));
+    await repository.getProducts(CatalogProductQuery(homeCardsOnly: true));
+    expect(await repository.getProduct(10), same(details));
+
+    changes.add(1);
+    expect(repository.cachedProductImages(10), isEmpty);
+  });
+
   test(
     'image snapshot survives price expiry but not store invalidation',
     () async {
@@ -248,6 +278,17 @@ class _ImageSource extends _FakeCatalogRemoteDataSource {
     productCalls++;
     return pending?.future ?? product(productId);
   }
+
+  @override
+  Future<CatalogPage<CatalogProductModel>> fetchProducts(
+    CatalogProductQuery query,
+  ) async => CatalogPage(
+    items: [product(10)],
+    page: query.page,
+    perPage: query.perPage,
+    totalItems: 1,
+    totalPages: 1,
+  );
 }
 
 class _FakeCatalogRemoteDataSource implements CatalogRemoteDataSource {

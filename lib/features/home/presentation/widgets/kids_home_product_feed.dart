@@ -9,11 +9,13 @@ import 'package:mobishop_store_app/features/page_builder/domain/cms_page_layout.
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mobishop_store_app/core/app_design/app_design_hydration58.dart';
 import 'package:mobishop_store_app/features/catalog/domain/queries/catalog_product_query.dart';
 import 'package:mobishop_store_app/features/catalog/presentation/providers/catalog_providers.dart';
 import 'package:mobishop_store_app/features/home/domain/entities/home_block.dart';
+import 'home_product_loading_placeholder.dart';
 import 'home_block_widgets.dart';
 
 /// Product data adapter for Home. Rendering and pagination controls are shared
@@ -52,7 +54,8 @@ class _KidsHomeProductFeedState extends ConsumerState<KidsHomeProductFeed>
   int? _edgePointer;
   Offset? _edgeStart;
   final _productBounds = GlobalKey();
-  static const _preloadDistance = 120.0;
+  static const _minimumPrefetch = 160.0;
+  static const _maximumPrefetch = 520.0;
 
   @override
   bool get wantKeepAlive => _page > 1;
@@ -213,15 +216,24 @@ class _KidsHomeProductFeedState extends ConsumerState<KidsHomeProductFeed>
   }
 
   bool _nearSectionEnd(ScrollPosition position) {
-    if (_carousel) return position.extentAfter <= _preloadDistance;
+    if (!position.hasContentDimensions) return false;
+    // Give the next page most of a screen to arrive, but only for the row
+    // being swiped or a vertical section already in view. Nothing chains
+    // another automatic request merely because this response completes.
+    final lead = (position.viewportDimension * .85).clamp(
+      _minimumPrefetch,
+      _maximumPrefetch,
+    );
+    if (_carousel) return position.extentAfter <= lead;
     final box = _productBounds.currentContext?.findRenderObject();
     if (box is! RenderBox || !box.attached || !box.hasSize) return false;
     final Object? viewport = RenderAbstractViewport.maybeOf(box);
     if (viewport is! RenderBox || !viewport.hasSize) return false;
-    final bottom = box
-        .localToGlobal(Offset(0, box.size.height), ancestor: viewport)
-        .dy;
-    return bottom >= 0 && bottom <= viewport.size.height + _preloadDistance;
+    final top = box.localToGlobal(Offset.zero, ancestor: viewport).dy;
+    final bottom = top + box.size.height;
+    return top < viewport.size.height &&
+        bottom >= 0 &&
+        bottom <= viewport.size.height + lead;
   }
 
   void _onScroll() {
@@ -229,7 +241,13 @@ class _KidsHomeProductFeedState extends ConsumerState<KidsHomeProductFeed>
     final position = _activeController.position;
     final previous = _lastPixels;
     _lastPixels = position.pixels;
-    if (previous != null && position.pixels > previous) _requestAtEnd();
+    // Content/restore adjustments during layout are not a forward swipe.
+    if (previous != null &&
+        position.pixels > previous &&
+        SchedulerBinding.instance.schedulerPhase !=
+            SchedulerPhase.persistentCallbacks) {
+      _requestAtEnd();
+    }
   }
 
   void _requestAtEnd() {
@@ -520,24 +538,31 @@ class _KidsHomeProductFeedState extends ConsumerState<KidsHomeProductFeed>
       quickAddAppearance: b.quickAddAppearance,
       wishlistAppearance: b.wishlistAppearance,
     );
+    final waitingForFirstItems = _page == 0 && _items.isEmpty && !_failed;
     return Column(
       children: [
-        Listener(
-          onPointerDown: _startEdgeGesture,
-          onPointerMove: _moveEdgeGesture,
-          onPointerUp: _finishEdgeGesture,
-          onPointerCancel: _finishEdgeGesture,
-          onPointerSignal: _onPointerSignal,
-          child: ProductGridBlockWidget(
-            key: _productBounds,
-            block: block,
-            onAction: widget.onAction,
-            horizontalScrollController: _rowController,
+        if (waitingForFirstItems)
+          HomeProductLoadingPlaceholder(block: b)
+        else
+          Listener(
+            onPointerDown: _startEdgeGesture,
+            onPointerMove: _moveEdgeGesture,
+            onPointerUp: _finishEdgeGesture,
+            onPointerCancel: _finishEdgeGesture,
+            onPointerSignal: _onPointerSignal,
+            child: ProductGridBlockWidget(
+              key: _productBounds,
+              block: block,
+              onAction: widget.onAction,
+              horizontalScrollController: _rowController,
+            ),
           ),
-        ),
-        if (_settings != null && (_mode != 'none' || _loading || _failed))
+        if (_settings != null &&
+            !waitingForFirstItems &&
+            (_mode != 'none' || _failed))
           CatalogPaginationFooter(
             settings: _settings!,
+            showLoadingStatus: false,
             state: CatalogProductListState(
               search: '',
               page: math.max(1, _page),
@@ -551,11 +576,6 @@ class _KidsHomeProductFeedState extends ConsumerState<KidsHomeProductFeed>
             onRetry: () => _loadPage(_requestedPage),
             onLoadMore: _loadMore,
             onLoadPage: _pageRequested,
-          ),
-        if (_settings == null && _loading)
-          const Padding(
-            padding: EdgeInsets.all(16),
-            child: CircularProgressIndicator(),
           ),
         if (_settings == null && _failed)
           TextButton.icon(

@@ -10,6 +10,7 @@ class CatalogPaginationFooter extends StatelessWidget {
     required this.onLoadMore,
     required this.onLoadPage,
     required this.settings,
+    this.showLoadingStatus = true,
     super.key,
   });
 
@@ -18,11 +19,12 @@ class CatalogPaginationFooter extends StatelessWidget {
   final VoidCallback onLoadMore;
   final ValueChanged<int> onLoadPage;
   final CmsPageComponent settings;
+  final bool showLoadingStatus;
 
   @override
   Widget build(BuildContext context) {
     final CatalogCopy copy = CatalogCopy.of(context);
-    if (state.isLoadingMore) {
+    if (state.isLoadingMore && showLoadingStatus) {
       return Padding(
         padding: const EdgeInsets.fromLTRB(16, 4, 16, 28),
         child: Row(
@@ -87,7 +89,7 @@ class CatalogPaginationFooter extends StatelessWidget {
           children: <Widget>[
             IconButton(
               tooltip: rtl ? 'الصفحة السابقة' : 'Previous page',
-              onPressed: state.hasPreviousPage
+              onPressed: !state.isLoadingMore && state.hasPreviousPage
                   ? () => onLoadPage(state.page - 1)
                   : null,
               icon: const Icon(Icons.navigate_before_rounded),
@@ -98,7 +100,7 @@ class CatalogPaginationFooter extends StatelessWidget {
             ),
             IconButton(
               tooltip: rtl ? 'الصفحة التالية' : 'Next page',
-              onPressed: state.hasNextPage
+              onPressed: !state.isLoadingMore && state.hasNextPage
                   ? () => onLoadPage(state.page + 1)
                   : null,
               icon: const Icon(Icons.navigate_next_rounded),
@@ -143,7 +145,7 @@ class CatalogPaginationFooter extends StatelessWidget {
                     child: SizedBox.square(
                       dimension: height,
                       child: OutlinedButton(
-                        onPressed: page == state.page
+                        onPressed: state.isLoadingMore || page == state.page
                             ? null
                             : () => onLoadPage(page),
                         style: OutlinedButton.styleFrom(
@@ -169,7 +171,7 @@ class CatalogPaginationFooter extends StatelessWidget {
           : SizedBox(
               height: height,
               child: FilledButton(
-                onPressed: onLoadMore,
+                onPressed: state.isLoadingMore ? null : onLoadMore,
                 style: FilledButton.styleFrom(
                   backgroundColor: background,
                   foregroundColor: foreground,

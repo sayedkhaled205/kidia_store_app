@@ -175,6 +175,7 @@ CatalogProductQuery homeProductQuery58(
 }) => CatalogProductQuery(
   page: page,
   perPage: perPage,
+  homeCardsOnly: true,
   sort: homeCatalogSort58(query),
   featured: query['mode'] == 'featured' ? true : null,
   onSale: query['mode'] == 'on_sale' ? true : null,

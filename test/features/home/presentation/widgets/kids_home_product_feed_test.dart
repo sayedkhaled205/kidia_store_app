@@ -14,6 +14,8 @@ import 'package:mobishop_store_app/features/home/domain/entities/home_block.dart
 import 'package:mobishop_store_app/features/home/presentation/widgets/home_block_widgets.dart';
 import 'package:mobishop_store_app/features/home/presentation/widgets/kids_home_product_feed.dart';
 import 'package:mobishop_store_app/features/catalog/presentation/widgets/catalog_pagination_footer.dart';
+import 'package:mobishop_store_app/features/catalog/presentation/controllers/catalog_product_list_controller.dart';
+import 'package:mobishop_store_app/features/page_builder/domain/cms_page_layout.dart';
 
 ProductGridBlock scopedBlock({String mode = 'load_more', Object limit = 7,
   String source = 'category', String layout = 'grid'}) => HomeBlockModel.fromJson({
@@ -127,6 +129,134 @@ Future<void> _pumpFeed(
 }
 
 void main() {
+  testWidgets('an empty Home feed uses quiet cards during its first read',
+      (tester) async {
+    final first = Completer<CatalogPage<CatalogProduct>>();
+    final repository = _Repository()..fetch = (_) => first.future;
+    final scroll = ScrollController();
+    addTearDown(scroll.dispose);
+    await _pumpFeed(tester, repository, scroll, seed: scopedBlock());
+    expect(repository.queries.single.homeCardsOnly, isTrue);
+    expect(find.byKey(const ValueKey('home-product-loading-scoped')), findsOneWidget);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(find.textContaining('Loading more'), findsNothing);
+    first.complete(page(repository.queries.single, [31, 32]));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('home-product-loading-scoped')), findsNothing);
+    expect(find.text('Item 31'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('Catalog keeps its default continuation status', (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: CatalogPaginationFooter(
+          state: CatalogProductListState(search: '', isLoadingMore: true),
+          settings: const CmsPageComponent(id: 'grid', type: 'product_grid', enabled: true, settings: {}),
+          onRetry: () {},
+          onLoadMore: () {},
+          onLoadPage: (_) {},
+        ),
+      ),
+    ));
+    expect(find.textContaining('Loading more'), findsOneWidget);
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+  });
+
+  testWidgets(
+    'Home prefetches a slow next page before the old edge without a footer status',
+    (tester) async {
+      final second = Completer<CatalogPage<CatalogProduct>>();
+      final repository = _Repository()..fetch = (query) async {
+        if (query.page == 2) return second.future;
+        return page(query, List.generate(12, (i) => i + 1), more: true);
+      };
+      final hydrated = await hydrateSavedHome58({
+        'version': 1, 'page': 'home', 'locale': 'en',
+        'updated_at': '2026-12-06T00:00:00Z',
+        'blocks': [{
+          'id': 'flash-sale', 'type': 'product_grid', 'enabled': true,
+          'data': {'limit': 'all', 'catalog_settings': {
+            'pagination_mode': 'none', 'products_per_page': 12,
+            'show_cart': false, 'show_wishlist': false,
+          }, 'items': <dynamic>[]},
+          'catalog_query': {'kind': 'products', 'mode': 'on_sale',
+            'limit': 20, 'sort': 'newest'},
+        }],
+      }, repository, locale: 'en');
+      final scroll = ScrollController();
+      await _pumpFeed(tester, repository, scroll, seed: hydrated.blocks.single as ProductGridBlock);
+      expect(repository.queries.map((q) => q.page), [1]);
+      expect(scroll.position.maxScrollExtent, greaterThan(240));
+
+      // Start a slow request before the old 120px window.
+      scroll.jumpTo(scroll.position.maxScrollExtent - 240);
+      await tester.pump();
+      expect(repository.queries.map((q) => q.page), [1, 2]);
+      expect(repository.queries.every((q) => q.onSale == true), isTrue);
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+      expect(find.textContaining('Loading more'), findsNothing);
+      expect(find.byType(CatalogPaginationFooter), findsNothing);
+      List<int> ids() => tester.widget<ProductGridBlockWidget>(
+        find.byType(ProductGridBlockWidget),
+      ).block.items.map((p) => p.id).toList();
+      expect(ids(), List.generate(12, (i) => i + 1));
+      scroll.jumpTo(scroll.position.maxScrollExtent);
+      await tester.pump();
+      expect(repository.queries.map((q) => q.page), [1, 2]);
+
+      second.complete(page(repository.queries.last, List.generate(12, (i) => i + 13), more: true));
+      await tester.pumpAndSettle();
+      expect(ids(), List.generate(24, (i) => i + 1));
+      expect(repository.queries.map((q) => q.page), [1, 2]);
+
+      await tester.pumpWidget(const SizedBox());
+      scroll.dispose();
+    },
+  );
+
+  testWidgets('Home manual CTA stays put and retry remains usable without a loading status', (tester) async {
+    final second = Completer<CatalogPage<CatalogProduct>>();
+    var attempts = 0;
+    final repository = _Repository()..fetch = (q) async {
+      if (q.page == 1) return page(q, [1, 2, 3], more: true);
+      if (++attempts == 1) return second.future;
+      return page(q, [4, 5]);
+    };
+    final scroll = ScrollController();
+    await _pumpFeed(tester, repository, scroll, seed: scopedBlock());
+    await tester.pumpAndSettle();
+
+    final cta = find.widgetWithText(FilledButton, 'Load more');
+    await tester.ensureVisible(cta);
+    final before = tester.getRect(cta);
+    await tester.tap(cta);
+    await tester.pump();
+    expect(tester.getRect(cta), before);
+    expect(tester.widget<FilledButton>(cta).onPressed, isNull);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(find.textContaining('Loading more'), findsNothing);
+    expect(repository.queries.map((q) => q.page), [1, 2]);
+
+    second.completeError(StateError('network'));
+    await tester.pumpAndSettle();
+    final retry = find.text('Could not load more products · Try again');
+    expect(retry, findsOneWidget);
+    await tester.ensureVisible(retry);
+    await tester.tap(retry);
+    await tester.pumpAndSettle();
+    expect(repository.queries.map((q) => q.page), [1, 2, 2]);
+    expect(
+      tester.widget<ProductGridBlockWidget>(find.byType(ProductGridBlockWidget))
+          .block.items.map((p) => p.id),
+      [1, 2, 3, 4, 5],
+    );
+    expect(retry, findsNothing);
+
+    await tester.pumpWidget(const SizedBox());
+    scroll.dispose();
+  });
+
   testWidgets('All plus no pagination uses the hydrated first 12 and lazily reaches every match', (tester) async {
     final repository = _Repository()..fetch = (query) async => page(
       query,
