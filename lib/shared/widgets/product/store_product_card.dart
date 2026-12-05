@@ -66,7 +66,7 @@ class StoreProductCard extends StatelessWidget {
     final double priceSize =
         settings?.number('price_size', 14).clamp(10, 28).toDouble() ?? 14;
     // Older layouts keep the card's existing surface until a color is saved.
-    final Color? priceAreaBackground = _quickAddColor(
+    final Color? priceAreaBackground = _priceAreaBackgroundColor(
       settings?.string('price_area_background_color', ''),
     );
     final bool showName = settings?.boolean('show_name', true) ?? true;
@@ -387,6 +387,18 @@ Widget _positionedProductAction(String position, Widget child) {
     end: start ? null : 8,
     child: child,
   );
+}
+
+Color? _priceAreaBackgroundColor(String? value) {
+  final match = RegExp(
+    r'^#([a-fA-F0-9]{3}|[a-fA-F0-9]{6})$',
+  ).firstMatch(value ?? '');
+  if (match == null) return null;
+  var hex = match[1]!;
+  if (hex.length == 3) {
+    hex = hex.split('').map((digit) => '$digit$digit').join();
+  }
+  return _quickAddColor(hex);
 }
 
 Color? _quickAddColor(String? value) {

@@ -135,6 +135,20 @@ void main() {
           await tester.tapAt(imageAfter.center);
           expect(taps, 2);
 
+          // WordPress and the central schema also accept shorthand hex colors.
+          await pump('#aBc');
+          final shorthand = await pixels();
+          expect(
+            shorthand.pixels.take(imageBytes),
+            before.pixels.take(imageBytes),
+          );
+          expect(shorthand.pixels.sublist(footerPixel, footerPixel + 4), [
+            0xAA,
+            0xBB,
+            0xCC,
+            255,
+          ]);
+
           // Invalid/absent older settings inherit the surface instead of coloring the image.
           await pump('not-a-color');
           final fallback = await pixels();
