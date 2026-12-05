@@ -5,12 +5,15 @@ const {JSDOM}=require('jsdom');
 const source=fs.readFileSync(require('node:path').join(__dirname,'page-controls.js'),'utf8');
 const schema=JSON.parse(fs.readFileSync(require('node:path').join(__dirname,'schema.json'),'utf8'));
 const {draftKey}=require('./page-controls.js');
-async function fixture(store, draft, screen='account-builder') {
+async function fixture(store, draft, screen='account-builder', initialValues={}) {
   const dom=new JSDOM('<main class="kidia-central-stage"><iframe data-screen="'+screen+'"></iframe></main>',{url:'https://builder.example/index.html?store='+store,runScripts:'outside-only'});
   const w=dom.window, frame=w.document.querySelector('iframe'), doc=frame.contentDocument;
-  doc.body.innerHTML='<form class="mobishop-page-editor"><div class="mobishop-page-settings-card"></div><div class="mobishop-checkout-design-panel"></div><section data-element="logout_button"><div class="mobishop-page-card__body"></div></section></form>';
+  const home=screen==='home-builder';
+  doc.body.innerHTML=home
+    ? '<form id="mobishop-home-builder-form"><section data-chrome-part="header"><div class="mobishop-page-card__body"></div></section></form>'
+    : '<form class="mobishop-page-editor"><div class="mobishop-page-settings-card"></div><div class="mobishop-checkout-design-panel"></div><section data-element="logout_button"><div class="mobishop-page-card__body"></div></section></form>';
   if(draft) w.sessionStorage.setItem(draftKey(store,screen),JSON.stringify(draft));
-  let values={},writes=0,refreshes=0;
+  let values={...initialValues},writes=0,refreshes=0;
   w.fetch=async (url,options={})=>{
     if(url.includes('/context')) return {ok:true,headers:{get:()=> 'application/json'},json:async()=>({store,csrf_token:'local-fixture'})};
     if(options.body) {writes++;values=JSON.parse(options.body).controls;}
@@ -20,7 +23,7 @@ async function fixture(store, draft, screen='account-builder') {
   w.eval(source);
   for(let i=0;i<10 && !doc.querySelector('[data-wm-ui-control]');i++) await new Promise(resolve=>setImmediate(resolve));
   const input=key=>doc.querySelector('[data-wm-ui-control="'+key+'"]');
-  assert.ok(input({'checkout-builder':'cart_layout','catalog-builder':'filters_side_padding','product-builder':'quickadd_button_height'}[screen]||'auth_title_en'));
+  assert.ok(input({'home-builder':'cart_pulse_enabled','checkout-builder':'cart_layout','catalog-builder':'filters_side_padding','product-builder':'quickadd_button_height'}[screen]||'auth_title_en'));
   const packet={page:'account',layouts:{home:{page:'home',settings:{existing:true}},account:{page:'account'}}};
   return {w,dom,frame,input,packet,writes:()=>writes,refreshes:()=>refreshes,values:()=>values};
 }
@@ -94,6 +97,62 @@ async function fixture(store, draft, screen='account-builder') {
     extra.input(key).value='';await extra.w.MobiShopPageControls.save(extra.frame);assert.equal(extra.values()[key],null);
     extra.dom.window.close();
   }
-  for(const x of [f,restored,other,cart,cartRestored]) x.dom.window.close();
+  const pulse=await fixture('alpha',null,'home-builder');
+  const keys=['cart_pulse_enabled','cart_pulse_scale','cart_pulse_duration'];
+  const [enabled, scale, duration]=keys.map(pulse.input);
+  const pulseDoc=pulse.frame.contentDocument;
+  const card=pulseDoc.querySelector('[data-wm-controls-group="pulse"]');
+  const heading=card.querySelector(':scope > summary');
+  const chevron=heading.querySelector(':scope > .wm-page-controls-chevron');
+  assert.ok(chevron?.matches('span[aria-hidden="true"]'));
+  assert.equal(heading.textContent,'حركة عدّاد السلة');
+  assert.equal(heading.querySelector('button, .mobishop-page-expand, [tabindex]'),null);
+  assert.equal(card.open,false);
+  heading.click();
+  assert.equal(card.open,true,'The native summary opens the card');
+  chevron.click();
+  assert.equal(card.open,false,'Clicking the ornament still uses the native summary');
+  assert.equal(pulse.writes(),0,'Expanding the card does not save preferences');
+  const row=card.querySelector(':scope > .wm-page-controls-grid');
+  assert.deepEqual(Array.from(row.querySelectorAll('[data-wm-ui-control]'),input=>input.dataset.wmUiControl),keys);
+  assert.equal(row.children.length,3);
+  assert.equal(enabled.type,'checkbox');
+  assert.equal(enabled.getAttribute('role'),'switch');
+  assert.ok(enabled.parentElement.matches('.mobishop-page-master-toggle'));
+  assert.ok(enabled.nextElementSibling.matches('.mobishop-toggle-state[aria-hidden="true"]'));
+  assert.equal(enabled.labels[0].textContent,schema.cart_pulse_enabled.label);
+  for(const [input,key] of [[scale,keys[1]],[duration,keys[2]]]) {
+    assert.equal(input.type,'number');
+    assert.deepEqual([input.min,input.max,input.step,input.valueAsNumber,input.required],
+      [String(schema[key].min),String(schema[key].max),String(schema[key].step),schema[key].default,true]);
+  }
+  const style=pulseDoc.getElementById('wm-page-controls-style').textContent;
+  assert.match(style,/repeat\(auto-fit,minmax\(min\(100%,11rem\),1fr\)\)/);
+  assert.match(style,/\[data-wm-controls-group="pulse"\]\{direction:inherit\}/);
+  assert.equal(enabled.checked,schema.cart_pulse_enabled.default);
+  await pulse.w.MobiShopPageControls.save(pulse.frame);
+  assert.equal(pulse.writes(),0,'Rearranging the controls must not save defaults');
+  enabled.click();
+  scale.value='1.50';
+  duration.value='600';
+  duration.dispatchEvent(new pulse.w.Event('input',{bubbles:true}));
+  const edited={cart_pulse_enabled:false,cart_pulse_scale:1.5,cart_pulse_duration:600};
+  const pulseKey=draftKey('alpha','home-builder');
+  const pulseDraft=JSON.parse(pulse.w.sessionStorage.getItem(pulseKey));
+  assert.deepEqual(pulseDraft.changed,edited);
+  const preview=pulse.w.MobiShopPageControls.decoratePreview(pulse.packet).layouts.home.settings.ui_controls_v1;
+  for(const key of keys) assert.equal(preview[key],edited[key]);
+  assert.equal(pulse.writes(),0,'Cart pulse preview changes do not save');
+  const pulseRestored=await fixture('alpha',pulseDraft,'home-builder');
+  await pulseRestored.w.MobiShopPageControls.save(pulseRestored.frame);
+  assert.equal(pulseRestored.writes(),1);
+  assert.deepEqual(pulseRestored.values(),edited);
+  const pulseReloaded=await fixture('alpha',null,'home-builder',pulseRestored.values());
+  assert.equal(pulseReloaded.input(keys[0]).checked,false);
+  assert.equal(pulseReloaded.input(keys[1]).valueAsNumber,1.5);
+  assert.equal(pulseReloaded.input(keys[2]).valueAsNumber,600);
+  await pulseReloaded.w.MobiShopPageControls.save(pulseReloaded.frame);
+  assert.equal(pulseReloaded.writes(),0,'Reloaded settings stay unchanged');
+  for(const x of [f,restored,other,cart,cartRestored,pulse,pulseRestored,pulseReloaded]) x.dom.window.close();
   console.log('PASS live controls load, preview without writes, draft recovery, save cleanup, color normalization and merchant isolation');
 })().catch(error=>{console.error(error);process.exitCode=1;});

@@ -107,11 +107,43 @@
     if (doc.getElementById('wm-page-controls-style')) return;
     const node = make(doc, 'style', '', doc.head);
     node.id = 'wm-page-controls-style';
-    node.textContent = '.wm-page-controls{margin:14px 0;direction:rtl;color:#20413d}.wm-page-controls-card{border:1px solid #c5dcd6;border-radius:14px;background:#fff;overflow:hidden}.wm-page-controls summary{display:flex;align-items:center;justify-content:space-between;cursor:pointer;font-size:16px;font-weight:700;padding:18px;list-style:none}.wm-page-controls summary::after{content:"⌄";font-size:22px;color:#277d6d}.wm-page-controls[open]>summary::after{transform:rotate(180deg)}.wm-page-controls-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;padding:16px}.wm-page-controls label{display:flex;flex-direction:column;gap:7px;min-width:0;font-size:14px}.wm-page-controls input,.wm-page-controls select{box-sizing:border-box;width:100%;height:40px;border:1px solid #a8c7bf;border-radius:9px;padding:8px;background:#fff;color:#203d38;font-size:14px}.wm-page-controls button[data-wm-preview-page]{min-height:40px;padding:8px 12px;border:1px solid #a8c7bf;border-radius:9px;background:#edf7f4;color:#217b69;font:inherit;cursor:pointer}.wm-page-controls input[type=color]{padding:4px}.wm-page-controls input[type=checkbox]{width:22px;height:22px;accent-color:#217b69}.wm-page-controls-note{margin:0;padding:0 16px 14px;font-size:12px;color:#627d76}.wm-page-controls-status:empty{display:none}.wm-page-controls-status{margin:10px 0;color:#a32922}.wm-page-controls-heading{font-size:15px;font-weight:700;padding:12px 16px 0}.wm-page-controls-error{padding:12px;border:1px solid #d9a79e;border-radius:8px;color:#a32922}@media(max-width:560px){.wm-page-controls-grid{grid-template-columns:1fr}}';
+    node.textContent = '.wm-page-controls{margin:14px 0;direction:rtl;color:#20413d}.wm-page-controls-card{border:1px solid #c5dcd6;border-radius:14px;background:#fff;overflow:hidden}.wm-page-controls-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;padding:16px}.wm-page-controls label{display:flex;flex-direction:column;gap:7px;min-width:0;font-size:14px}.wm-page-controls input,.wm-page-controls select{box-sizing:border-box;width:100%;height:40px;border:1px solid #a8c7bf;border-radius:9px;padding:8px;background:#fff;color:#203d38;font-size:14px}.wm-page-controls button[data-wm-preview-page]{min-height:40px;padding:8px 12px;border:1px solid #a8c7bf;border-radius:9px;background:#edf7f4;color:#217b69;font:inherit;cursor:pointer}.wm-page-controls input[type=color]{padding:4px}.wm-page-controls input[type=checkbox]{width:22px;height:22px;accent-color:#217b69}.wm-page-controls-note{margin:0;padding:0 16px 14px;font-size:12px;color:#627d76}.wm-page-controls-status:empty{display:none}.wm-page-controls-status{margin:10px 0;color:#a32922}.wm-page-controls-heading{font-size:15px;font-weight:700;padding:12px 16px 0}.wm-page-controls-error{padding:12px;border:1px solid #d9a79e;border-radius:8px;color:#a32922}@media(max-width:560px){.wm-page-controls-grid{grid-template-columns:1fr}}';
+    node.textContent += `
+      .wm-page-controls-card > summary{
+        display:flex;align-items:center;justify-content:space-between;gap:12px;
+        cursor:pointer;font-size:16px;font-weight:700;padding:12px 18px;list-style:none
+      }
+      .wm-page-controls-card > summary:dir(ltr){direction:ltr}
+      .wm-page-controls-card > summary::-webkit-details-marker{display:none}
+      .wm-page-controls-card > summary:focus-visible{outline:2px solid #217b69;outline-offset:-3px}
+      .wm-page-controls-chevron{
+        display:grid;place-items:center;box-sizing:border-box;flex:0 0 34px;width:34px;height:34px;
+        border:1px solid #8fbeb2;border-radius:7px;background:#fff;color:#236b59
+      }
+      .wm-page-controls-chevron::before{
+        content:"";box-sizing:border-box;width:9px;height:9px;
+        border-right:2px solid currentColor;border-bottom:2px solid currentColor;
+        transform:translateY(-2px) rotate(45deg)
+      }
+      .wm-page-controls-card[open] > summary > .wm-page-controls-chevron::before{
+        transform:translateY(2px) rotate(225deg)
+      }
+      .wm-page-controls[data-wm-controls-group="pulse"]{direction:inherit}
+      .wm-page-controls[data-wm-controls-group="pulse"] > .wm-page-controls-grid{
+        grid-template-columns:repeat(auto-fit,minmax(min(100%,11rem),1fr));align-items:end
+      }
+      .wm-page-controls[data-wm-controls-group="pulse"] .mobishop-page-master-toggle{
+        align-self:flex-start;margin-inline-start:0;min-height:40px
+      }
+      .wm-page-controls[data-wm-controls-group="pulse"] [role="switch"]:focus-visible{
+        outline:2px solid #217b69;outline-offset:3px
+      }
+    `;
   }
   function card(doc, title) {
     const section = make(doc, 'details', '', null, 'wm-page-controls wm-page-controls-card');
-    make(doc, 'summary', title, section);
+    const summary = make(doc, 'summary', title, section);
+    make(doc, 'span', '', summary, 'wm-page-controls-chevron').setAttribute('aria-hidden', 'true');
     return section;
   }
   function targetContainers(doc, screen, form) {
@@ -188,7 +220,13 @@
       for (const [key, parent] of Object.entries(containers)) grids[key] = make(doc, 'div', '', parent, 'wm-page-controls-grid');
       for (const key of pageKeys(screen, data.schema)) {
         const spec = data.schema[key], label = make(doc, 'label', spec.label, grids[group(key)]);
-        const input = make(doc, spec.type === 'choice' ? 'select' : 'input', '', label);
+        const toggle = key === 'cart_pulse_enabled' && spec.type === 'boolean'
+          ? make(doc, 'span', '', label, 'mobishop-page-master-toggle') : null;
+        const input = make(doc, spec.type === 'choice' ? 'select' : 'input', '', toggle || label);
+        if (toggle) {
+          input.setAttribute('role', 'switch');
+          make(doc, 'span', '', toggle, 'mobishop-toggle-state').setAttribute('aria-hidden', 'true');
+        }
         // Keep the existing page serializer intact; the same Save Page action
         // persists these versioned controls before committing the page layout.
         input.dataset.wmUiControl = key;
