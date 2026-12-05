@@ -109,9 +109,9 @@ def catalog_query(query, categories, platform):
         if mode == "parent":
             keys.add("parent_id")
     else:
-        keys |= {"category": {"category_id"}, "search": {"search"}}.get(mode, set())
+        keys |= {"category": {"category_id"}, "brand": {"brand_id"}, "search": {"search"}}.get(mode, set())
     limit = query.get("limit")
-    merchandising = {"latest", "featured", "on_sale", "best_selling", "top_rated"}
+    merchandising = {"latest", "featured", "on_sale", "best_selling", "top_rated", "brand"}
     if (set(query) - keys or query.get("kind") != ("categories" if categories else "products")
             or mode not in ({"all", "parent", "ids"} if categories else {"all", "ids", "category", "search"} | merchandising)
             or type(limit) is not int or not 1 <= limit <= 100
@@ -133,6 +133,8 @@ def catalog_query(query, categories, platform):
                 or len(set(ids)) != len(ids) or query.get("sort", "relevance") != "relevance"):
             reject()
     if mode == "category" and (type(query.get("category_id")) is not int or query["category_id"] <= 0):
+        reject()
+    if mode == "brand" and (type(query.get("brand_id")) is not int or query["brand_id"] <= 0):
         reject()
     if mode == "search" and (not isinstance(query.get("search"), str) or not query["search"].strip() or len(query["search"]) > 80):
         reject()
@@ -172,7 +174,7 @@ def validate_bundle(encoded, platform, store_origin):
             if kind in {"brand_carousel", "bundle_collection"}:
                 reject()
             if kind in {"product_grid", "product_carousel", "category_grid"}:
-                if data.get("items") != [] or set(data) & {"source", "product_ids", "category_ids"}:
+                if data.get("items") != [] or set(data) & {"source", "product_ids", "category_ids", "brand_id"}:
                     reject()
                 catalog_query(block.get("catalog_query"), kind == "category_grid", platform)
             elif "catalog_query" in block:
