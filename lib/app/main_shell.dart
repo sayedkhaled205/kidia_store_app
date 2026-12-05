@@ -17,6 +17,7 @@ import '../features/page_builder/domain/cms_page_layout.dart';
 import '../features/page_builder/domain/cms_footer_label.dart';
 import '../features/page_builder/presentation/providers/cms_page_layout_providers.dart';
 import '../features/home/presentation/providers/home_providers.dart';
+import '../features/home/data/home_read_session.dart';
 import '../features/catalog/presentation/providers/catalog_category_providers.dart';
 
 class MainShell extends ConsumerStatefulWidget {
@@ -113,10 +114,10 @@ class _MainShellState extends ConsumerState<MainShell>
       if (_wasBackgrounded) {
         _wasBackgrounded = false;
         ref.read(mobileAnalyticsProvider).trackInBackground('app_resume');
-        _refreshRemoteSettings();
-      } else {
-        _retryFailedRemoteSettings();
       }
+      // Live revisions and the layout providers already refresh healthy data.
+      // Do not tear down their reads every time the phone returns to this app.
+      _retryFailedRemoteSettings();
     }
   }
 
@@ -127,7 +128,9 @@ class _MainShellState extends ConsumerState<MainShell>
       final state = ref.read(home);
       final stale = ref.exists(homeReadSessionProvider) &&
           ref.read(homeReadSessionProvider).isStale(locale);
-      if (!state.isLoading && (state.hasError || stale)) ref.invalidate(home);
+      final transientError =
+          state.hasError && HomeReadSession.isTransient(state.error!);
+      if (!state.isLoading && (transientError || stale)) ref.invalidate(home);
     }
     for (final page in AppDesignBundle58.pages) {
       final chrome = cmsPageLayoutProvider(page);
@@ -135,12 +138,6 @@ class _MainShellState extends ConsumerState<MainShell>
       final state = ref.read(chrome);
       if (!state.isLoading && state.hasError) ref.invalidate(chrome);
     }
-  }
-
-  void _refreshRemoteSettings() {
-    if (!mounted) return;
-    ref.invalidate(homeLayoutProvider);
-    ref.invalidate(cmsPageLayoutProvider);
   }
 
   @override

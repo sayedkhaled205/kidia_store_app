@@ -103,6 +103,9 @@ class _HomePageState extends ConsumerState<HomePage> {
     final AsyncValue<HomeLayout> homeLayoutAsync = ref.watch(
       homeLayoutProvider(locale),
     );
+    // The read session already recovers verified Home content in this scope.
+    // On retry after a real error, replace the error with loading immediately.
+    final bool canReuseHome = homeLayoutAsync.hasValue && !homeLayoutAsync.hasError;
     final AsyncValue<CmsPageLayout> chromeState = ref.watch(
       cmsPageLayoutProvider('home'),
     );
@@ -173,8 +176,8 @@ class _HomePageState extends ConsumerState<HomePage> {
               physics: const AlwaysScrollableScrollPhysics(),
               slivers: [
                 homeLayoutAsync.when(
-                  skipLoadingOnReload: true,
-                  skipLoadingOnRefresh: true,
+                  skipLoadingOnReload: canReuseHome,
+                  skipLoadingOnRefresh: canReuseHome,
                   data: renderLayout,
                   loading: () {
                     return ValueListenableBuilder<HomeLayout?>(

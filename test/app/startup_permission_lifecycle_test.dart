@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -12,8 +13,13 @@ import 'package:mobishop_store_app/core/app_design/live_app_design.dart';
 import 'package:mobishop_store_app/core/app_design/live_app_design_provider.dart';
 import 'package:mobishop_store_app/core/commerce/commerce_connection.dart';
 import 'package:mobishop_store_app/core/localization/app_locale_provider.dart';
+import 'package:mobishop_store_app/core/network/store_api_exception.dart';
+import 'package:mobishop_store_app/features/catalog/domain/repositories/catalog_repository.dart';
 import 'package:mobishop_store_app/features/home/data/home_read_session.dart';
 import 'package:mobishop_store_app/features/home/domain/entities/home_block.dart';
+import 'package:mobishop_store_app/features/auth/application/auth_controller.dart';
+import 'package:mobishop_store_app/features/auth/domain/entities/auth_session.dart';
+import 'package:mobishop_store_app/features/auth/presentation/providers/auth_providers.dart';
 import 'package:mobishop_store_app/features/auth/presentation/providers/native_auth_providers.dart';
 import 'package:mobishop_store_app/features/account/application/account_deletion_recovery.dart';
 import 'package:mobishop_store_app/core/live_updates/native_live_updates_host.dart';
@@ -88,14 +94,20 @@ class TestDesignNotifier extends LiveDesignNotifier {
       engine.configure(active: active, safeToApply: safe);
 }
 
+class _SignedOut extends AuthController {
+  @override
+  Future<AuthSession?> build() async => null;
+}
+
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
   testWidgets(
-    'permission focus loss keeps loading Home; real background still refreshes',
+    'resume protects Home reads while live updates and recovery still run',
     (tester) async {
       var homeReads = 0;
       var deletionRecoveryReads = 0;
       var failHome = false;
+      var invalidHome = false;
       var staleHome = false;
       var failChrome = false;
       var chromeReads = 0;
@@ -186,11 +198,17 @@ void main() {
             homeLayoutProvider.overrideWith((ref, locale) async {
               homeReads++;
               return ref.read(homeReadSessionProvider).load(locale, () async {
-                if (failHome) throw StateError('offline fixture');
+                if (invalidHome) throw const FormatException('invalid fixture');
+                if (failHome) {
+                  throw const CatalogRepositoryException(
+                    kind: StoreApiFailureKind.connection,
+                    message: 'offline fixture',
+                  );
+                }
                 return pendingHome == null
                     ? layout(locale)
                     : pendingHome.future;
-              });
+              }, pause: () async {});
             }),
           ],
           child: MaterialApp.router(
@@ -219,16 +237,19 @@ void main() {
       expect(transport.calls, initialRevisions);
       expect(designTransport.calls, 1);
       expect(deletionRecoveryReads, initialRecoveryReads + 1);
-      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
-      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
-      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
-      await tester.pump();
-      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
-      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
-      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
-      await tester.pump();
-      await tester.pump();
-      expect(homeReads, initialReads + 1);
+      Future<void> backgroundAndResume() async {
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+        await tester.pump();
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+        await tester.pump();
+        await tester.pump();
+      }
+      await backgroundAndResume();
+      expect(homeReads, initialReads);
       expect(
         transport.calls,
         AppConfig.hasConfiguredStore ? initialRevisions + 1 : 0,
@@ -251,15 +272,15 @@ void main() {
         await tester.pump();
       }
 
-      for (final stale in [false, true]) {
+      for (final stale in [true, false]) {
         failHome = !stale;
         staleHome = stale;
         container.invalidate(home);
         await tester.pump();
         await tester.pump();
         expect(container.read(home).isLoading, false);
-        expect(container.read(home).hasError, !stale);
-        expect(readSession.isStale('en'), stale);
+        expect(container.read(home).hasError, false);
+        expect(readSession.isStale('en'), true);
         final before = homeReads;
         failHome = false;
         staleHome = false;
@@ -268,11 +289,22 @@ void main() {
         expect(container.read(home).hasError, false);
         expect(readSession.isStale('en'), false);
       }
+      invalidHome = true;
+      container.invalidate(home);
+      await tester.pump();
+      await tester.pump();
+      expect(container.read(home).hasError, true);
+      final invalidReads = homeReads;
+      await backgroundAndResume();
+      expect(homeReads, invalidReads);
+      expect(container.read(home).hasError, true);
+      invalidHome = false;
       pendingHome = Completer<HomeLayout>();
       container.invalidate(home);
       await tester.pump();
       final pendingReads = homeReads;
       await regainFocus();
+      await backgroundAndResume();
       expect(homeReads, pendingReads);
       expect(container.read(home).isLoading, true);
       pendingHome.complete(layout('en'));
@@ -298,4 +330,83 @@ void main() {
       TargetPlatform.iOS,
     }),
   );
+
+  test('live revisions coalesce behind a warm Home read', () async {
+    const origin = 'https://fixture.example.invalid';
+    const locale = Locale('pt', 'BR');
+    const tag = 'pt-BR';
+    final home = homeLayoutProvider(tag);
+    final layout = HomeLayout(
+      version: 1,
+      page: 'home',
+      locale: tag,
+      updatedAt: DateTime(2026),
+      blocks: const [],
+    );
+    var revision = 1;
+    var homeReads = 0;
+    var pending = Completer<HomeLayout>();
+    final dio = Dio()
+      ..interceptors.add(
+        InterceptorsWrapper(
+          onRequest: (options, handler) => handler.resolve(
+            Response(
+              requestOptions: options,
+              statusCode: 200,
+              data: {
+                'version': 1,
+                'type': 'mobishop_store_revisions',
+                'store_origin': origin,
+                'revisions': {'catalog': '$revision', 'stock': '$revision'},
+              },
+            ),
+          ),
+        ),
+      );
+    addTearDown(dio.close);
+    final container = ProviderContainer.test(
+      overrides: [
+        appLocaleProvider.overrideWithValue(locale),
+        authControllerProvider.overrideWith(_SignedOut.new),
+        nativeStoreChangeTransportProvider.overrideWithValue(
+          DioStoreChangeTransport(dio: dio, storeUrl: origin),
+        ),
+        homeLayoutProvider.overrideWith((ref, locale) {
+          homeReads++;
+          return homeReads <= 2 ? pending.future : Future.value(layout);
+        }),
+      ],
+    );
+    final listener = container.listen(home, (_, _) {});
+    addTearDown(listener.close);
+    final updates = container.read(nativeStoreLiveUpdatesProvider);
+    await container.read(authControllerProvider.future);
+    final cold = container.read(home.future);
+    updates.setActive(true);
+    await updates.reconcile();
+    await container.pump();
+    expect(homeReads, 1);
+    pending.complete(layout);
+    await cold;
+    await container.pump();
+    expect(homeReads, 1, reason: 'resume must not replay a cold read');
+
+    pending = Completer<HomeLayout>();
+    container.invalidate(home);
+    final warm = container.read(home.future);
+    expect(container.read(home).hasValue, isTrue);
+    expect(homeReads, 2);
+    for (var i = 0; i < 2; i++) {
+      revision++;
+      await updates.reconcile();
+      await container.pump();
+      expect(homeReads, 2, reason: 'the current warm read must finish');
+    }
+    pending.complete(layout);
+    await warm;
+    await container.pump();
+    await container.pump();
+    expect(homeReads, 3, reason: 'two revisions replay only one refresh');
+    expect(container.exists(homeLayoutProvider('pt')), isFalse);
+  });
 }
