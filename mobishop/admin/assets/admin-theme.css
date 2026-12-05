@@ -1,3 +1,4 @@
+
 /* Shared MobiShop colors across every CMS admin page. */
 :is(
 	.mobishop-dashboard,
@@ -722,3 +723,71 @@ body.mobishop-wishlist-picker-open{overflow:hidden}
 .mobishop-product-tab-remove{display:grid!important;place-items:center;padding:0!important}
 .mobishop-product-tab-add{align-self:flex-start;display:inline-flex!important;align-items:center;gap:5px}
 @media(max-width:900px){.mobishop-product-tab-row{grid-template-columns:1fr 1fr}.mobishop-product-tab-enabled,.mobishop-product-tab-remove{justify-self:start}}
+/* Kidia shared editor geometry v1; phone and outer shell remain independent. */
+body.kidia-cms-builder-screen :is(.mobishop-builder-editor,.mobishop-category-editor,.mobishop-page-editor) {
+	container-type:inline-size;
+	min-width:0;
+}
+body.kidia-cms-builder-screen :is(.mobishop-shared-builder-toolbar,.mobishop-splash-builder .mobishop-page-toolbar,.mobishop-checkout-toolbar) {
+	box-sizing:border-box!important;
+	display:grid!important;
+	grid-template-columns:auto auto;
+	align-items:center!important;
+	justify-content:space-between!important;
+	gap:6px!important;
+	width:100%!important;
+	height:70px!important;
+	min-height:70px!important;
+	flex:0 0 70px!important;
+	margin:0 0 16px!important;
+	padding:10px 12px!important;
+}
+body.kidia-cms-builder-screen :is(.mobishop-shared-builder-toolbar,.mobishop-splash-builder .mobishop-page-toolbar,.mobishop-checkout-toolbar)>* {
+	min-width:0!important;
+	max-width:100%;
+	flex-wrap:nowrap!important;
+}
+@container (max-width:700px) {
+	body.kidia-cms-builder-screen :is(.mobishop-shared-builder-toolbar,.mobishop-splash-builder .mobishop-page-toolbar,.mobishop-checkout-toolbar) {
+		grid-template-columns:minmax(0,1fr)!important;
+		grid-template-rows:38px 38px!important;
+		height:104px!important;
+		min-height:104px!important;
+		flex-basis:104px!important;
+	}
+	body.kidia-cms-builder-screen :is(.mobishop-shared-builder-toolbar,.mobishop-splash-builder .mobishop-page-toolbar,.mobishop-checkout-toolbar)>* {
+		justify-self:stretch;
+		overflow-x:auto;
+		scrollbar-width:thin;
+	}
+}
+@media(min-width:981px) {
+	body.kidia-cms-builder-screen :is(.mobishop-builder-editor,.mobishop-category-editor,.mobishop-page-editor) {
+		height:100%!important;
+		min-height:0!important;
+		overflow:hidden!important;
+		scrollbar-gutter:auto!important;
+		padding-bottom:0!important;
+	}
+	body.kidia-cms-builder-screen :is(.mobishop-builder-editor>form,.mobishop-category-editor>form,.mobishop-page-editor) {
+		display:flex!important;
+		height:100%!important;
+		min-height:0!important;
+		flex-direction:column!important;
+		overflow:hidden!important;
+	}
+	body.kidia-cms-builder-screen :is(.mobishop-builder-cards-scroll,.kidia-checkout-editor-scroll) {
+		min-height:0!important;
+		flex:1 1 auto!important;
+		overflow-x:hidden!important;
+		overflow-y:auto!important;
+		scrollbar-gutter:stable!important;
+		overscroll-behavior:contain;
+	}
+}
+@media(max-width:980px) {
+	body.kidia-cms-builder-screen :is(.mobishop-builder-wrap,.mobishop-category-builder,.mobishop-page-builder) {
+		margin-block:0!important;
+	}
+}
+/* End Kidia shared editor geometry v1. */
