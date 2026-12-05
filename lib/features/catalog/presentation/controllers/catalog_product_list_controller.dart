@@ -525,7 +525,11 @@ class CatalogProductListController extends ChangeNotifier {
         if (!latest.hasNextPage) break;
       }
       if (latest == null || !_isCurrent(operation)) return;
-      final filterQuery = _query(page: 1, includeFilters: true);
+      final filterQuery = _query(
+        page: 1,
+        includeFilters: true,
+        excludeSizes: true,
+      );
       _sizesPending = true;
       _sizeMetadataFailed = false;
       final int? totalItems = latest.totalItems;
@@ -606,7 +610,8 @@ class CatalogProductListController extends ChangeNotifier {
     _replace(
       _state.copyWith(
         filterData: null,
-        availableSizes: const [],
+        // The same size scope stays valid while optional facts load. Scope
+        // changes clear it before entering this method.
         isInitialLoading: !refresh || _state.items.isEmpty,
         isRefreshing: refresh && _state.items.isNotEmpty,
         isLoadingMore: false,
@@ -619,6 +624,7 @@ class CatalogProductListController extends ChangeNotifier {
     final CatalogProductQuery filterQuery = _query(
       page: 1,
       includeFilters: true,
+      excludeSizes: true,
     );
 
     // Optional filter counts must not delay product rendering or image requests.
@@ -632,7 +638,7 @@ class CatalogProductListController extends ChangeNotifier {
             _state.copyWith(
               filterData: data,
               availableSizes: data == null
-                  ? const []
+                  ? fallbackSizes
                   : data.availableSizes ??
                         _mergeSizeOptions(
                           fallbackSizes,
@@ -806,12 +812,14 @@ class CatalogProductListController extends ChangeNotifier {
         previous.maximumPriceMinor != filters.maximumPriceMinor ||
         previous.brandId != filters.brandId ||
         !listEquals(previous.tags, filters.tags);
+    final sizeScopeChanged =
+        scopeChanged || !listEquals(previous.colors, filters.colors);
     _replace(
       _state.copyWith(
         filters: filters,
-        availableSizes: scopeChanged ? const [] : null,
+        availableSizes: sizeScopeChanged ? const [] : null,
         availableColors: scopeChanged ? const [] : null,
-        filterData: scopeChanged ? null : _state.filterData,
+        filterData: sizeScopeChanged ? null : _state.filterData,
       ),
     );
     await loadInitial();
@@ -858,6 +866,7 @@ class CatalogProductListController extends ChangeNotifier {
   CatalogProductQuery _query({
     required int page,
     required bool includeFilters,
+    bool excludeSizes = false,
     int? perPage,
   }) {
     final String collection = request.collection.trim().toLowerCase();
@@ -892,7 +901,12 @@ class CatalogProductListController extends ChangeNotifier {
       tagIds: filters.tags.map((tag) => tag.id),
       minimumPriceMinor: filters.minimumPriceMinor,
       maximumPriceMinor: filters.maximumPriceMinor,
-      attributes: _attributeFilters([...filters.sizes, ...filters.colors]),
+      // Keep all other constraints when asking for the available sizes;
+      // only the products query is narrowed by the selected sizes.
+      attributes: _attributeFilters([
+        if (!excludeSizes) ...filters.sizes,
+        ...filters.colors,
+      ]),
       onSale: filters.onSaleOnly || collectionIsSale ? true : null,
       featured: collectionIsFeatured ? true : null,
     );
@@ -912,7 +926,7 @@ class CatalogProductListController extends ChangeNotifier {
   }
 
   List<CatalogSizeOption> _sizeOptionsFor(Iterable<CatalogProduct> products) {
-    if (_sizesPending || _sizeMetadataFailed) return const [];
+    if (_sizesPending || _sizeMetadataFailed) return _state.availableSizes;
     return _state.filterData?.availableSizes ??
         _mergeSizeOptions(
           _state.availableSizes,

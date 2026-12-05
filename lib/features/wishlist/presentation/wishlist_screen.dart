@@ -390,8 +390,9 @@ class _WishlistScreenState extends State<WishlistScreen>
   }
 
   Future<void> _removeProduct(CatalogProduct product) async {
-    final bool removed = await _controller.remove(product.id);
-    if (!mounted || !removed) {
+    final controller = _controller;
+    final bool removed = await controller.remove(product.id);
+    if (!mounted || !identical(controller, _controller) || !removed) {
       return;
     }
     final _WishlistCopy copy = _WishlistCopy.of(context);
@@ -405,14 +406,16 @@ class _WishlistScreenState extends State<WishlistScreen>
           action: SnackBarAction(
             label: copy.undo,
             onPressed: () {
-              _controller.add(product.id, product: product);
+              if (mounted && identical(controller, _controller)) {
+                controller.add(product.id, product: product);
+              }
             },
           ),
         ),
       );
     _snackBarTimer?.cancel();
     _snackBarTimer = Timer(const Duration(seconds: 3), () {
-      if (mounted) {
+      if (mounted && identical(controller, _controller)) {
         messenger.hideCurrentSnackBar();
       }
     });

@@ -486,8 +486,9 @@ class _CatalogToolbar extends ConsumerWidget {
       final CatalogSizeSelection? selection = await CatalogSizeSheet.show(
         context,
         options: sizes,
-        selectedFilters: state.filters,
+        selectedFilters: controller.state.filters,
         belowToolbar: settings.string('button_style', 'outlined') == 'flat',
+        sizeOptionsSource: controller,
       );
       if (selection != null) await controller.applySizes(selection.options);
     }

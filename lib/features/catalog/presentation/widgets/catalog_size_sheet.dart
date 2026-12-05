@@ -10,13 +10,24 @@ abstract final class CatalogSizeSheet {
     required CatalogProductFilters selectedFilters,
     bool belowToolbar = false,
     bool colors = false,
+    CatalogProductListController? sizeOptionsSource,
   }) {
-    Widget panel(BuildContext context) => _CatalogOptionPanel(
-      options: options,
-      initialSelection: colors ? selectedFilters.colors : selectedFilters.sizes,
+    final initialSelection = colors
+        ? selectedFilters.colors
+        : selectedFilters.sizes;
+    Widget optionsPanel(List<CatalogSizeOption> values) => _CatalogOptionPanel(
+      options: values,
+      initialSelection: initialSelection,
       colors: colors,
       showTitle: !belowToolbar,
     );
+    Widget panel(BuildContext context) => sizeOptionsSource == null
+        ? optionsPanel(options)
+        : ListenableBuilder(
+            listenable: sizeOptionsSource,
+            builder: (context, child) =>
+                optionsPanel(sizeOptionsSource.state.availableSizes),
+          );
     if (belowToolbar) {
       return showCatalogToolbarPanel<CatalogSizeSelection>(
         context,
@@ -63,6 +74,7 @@ class _CatalogOptionPanelState extends State<_CatalogOptionPanel> {
     final theme = Theme.of(context);
     final options = <String, CatalogSizeOption>{
       for (final option in widget.initialSelection) option.key: option,
+      for (final option in _selected.values) option.key: option,
       for (final option in widget.options) option.key: option,
     }.values;
     final prefix = widget.colors ? 'catalog-color' : 'catalog-size';

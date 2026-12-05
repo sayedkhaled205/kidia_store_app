@@ -26,12 +26,15 @@ class ProductWishlistButton extends ConsumerStatefulWidget {
 
 class _ProductWishlistButtonState extends ConsumerState<ProductWishlistButton> {
   late WishlistRepository _repository;
-  bool _selected = false;
   bool _busy = false;
-  bool _loading = true;
-  StreamSubscription<List<int>>? _changes;
-  int _revision = 0;
+  StreamSubscription<WishlistMembership>? _changes;
   int _binding = 0;
+
+  bool get _selected =>
+      _repository.wishlistMembership.contains(widget.productId) ?? false;
+
+  bool get _pending =>
+      _repository.wishlistMembership.pending.containsKey(widget.productId);
 
   @override
   void initState() {
@@ -48,16 +51,11 @@ class _ProductWishlistButtonState extends ConsumerState<ProductWishlistButton> {
     _repository = repository;
     final binding = ++_binding;
     _busy = false;
-    _selected = false;
-    _changes = repository.productIdChanges.listen((ids) {
+    _changes = repository.wishlistMembershipChanges.listen((_) {
       if (!mounted || binding != _binding) return;
-      _revision++;
-      setState(() {
-        _selected = ids.contains(widget.productId);
-        _loading = false;
-      });
+      setState(() {});
     });
-    _load();
+    unawaited(_load(repository));
   }
 
   @override
@@ -72,24 +70,16 @@ class _ProductWishlistButtonState extends ConsumerState<ProductWishlistButton> {
     super.dispose();
   }
 
-  Future<void> _load() async {
-    _loading = true;
-    final revision = ++_revision;
+  Future<void> _load(WishlistRepository repository) async {
     try {
-      final List<int> ids = await _repository.loadProductIds();
-      if (mounted && revision == _revision) {
-        setState(() {
-          _selected = ids.contains(widget.productId);
-          _loading = false;
-        });
-      }
+      await repository.loadProductIdsForDisplay();
     } catch (_) {
-      if (mounted && revision == _revision) setState(() => _loading = false);
+      // Let the user retry with the visible intent after a failed lookup.
     }
   }
 
   Future<void> _toggle() async {
-    if (_busy || _loading) return;
+    if (_busy || _pending) return;
     final access = ref.read(wishlistAccessProvider);
     if (access.loading) return;
     var addAfterSignIn = false;
@@ -103,6 +93,7 @@ class _ProductWishlistButtonState extends ConsumerState<ProductWishlistButton> {
       if (!identical(repository, _repository)) _bind(repository);
       addAfterSignIn = true;
     }
+    if (_busy || _pending) return;
     final binding = _binding;
     final repository = _repository;
     // Preserve the visible intent even when the first read failed or was stale.
@@ -110,14 +101,12 @@ class _ProductWishlistButtonState extends ConsumerState<ProductWishlistButton> {
     setState(() => _busy = true);
     try {
       final id = widget.productId;
-      final ids = await repository.updateProductIds(
+      await repository.updateProductIds(
         (current) => shouldAdd
             ? (current.contains(id) ? current : [id, ...current])
             : current.where((value) => value != id).toList(),
+        optimistic: (productId: id, saved: shouldAdd),
       );
-      if (mounted && binding == _binding) {
-        setState(() => _selected = ids.contains(widget.productId));
-      }
     } catch (_) {
       if (mounted && binding == _binding) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -168,7 +157,7 @@ class _ProductWishlistButtonState extends ConsumerState<ProductWishlistButton> {
           tooltip: widget.label,
           padding: EdgeInsets.zero,
           constraints: const BoxConstraints(),
-          onPressed: _busy || _loading || authLoading ? null : _toggle,
+          onPressed: _busy || _pending || authLoading ? null : _toggle,
           icon: Icon(
             _icon,
             size: widget.appearance.iconSize.clamp(10, 36).toDouble(),
