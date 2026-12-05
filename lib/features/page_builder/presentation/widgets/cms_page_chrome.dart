@@ -1641,11 +1641,11 @@ class CmsPageAppBar extends StatelessWidget implements PreferredSizeWidget {
                           minWidth: badgeSize,
                           minHeight: badgeSize,
                         ),
+                        width: badgeShape == 'pill' ? null : badgeSize,
                         height: badgeSize,
                         padding: EdgeInsets.symmetric(
                           horizontal: badgeShape == 'pill' ? 4 : 0,
                         ),
-                        alignment: Alignment.center,
                         decoration: BoxDecoration(
                           color: _color(
                             _header.string('cart_badge_background', '#E94B5F'),
@@ -1653,22 +1653,29 @@ class CmsPageAppBar extends StatelessWidget implements PreferredSizeWidget {
                           ),
                           borderRadius: BorderRadius.circular(badgeRadius),
                         ),
-                        child: Text(
-                          '$count',
-                          maxLines: 1,
-                          style: TextStyle(
-                            color: _color(
-                              _header.string(
-                                'cart_badge_text_color',
-                                '#FFFFFF',
+                        // Center the count without taking the full button width.
+                        child: Center(
+                          widthFactor: 1,
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              '$count',
+                              maxLines: 1,
+                              style: TextStyle(
+                                color: _color(
+                                  _header.string(
+                                    'cart_badge_text_color',
+                                    '#FFFFFF',
+                                  ),
+                                  Theme.of(context).colorScheme.onError,
+                                ),
+                                fontSize: (badgeSize * 0.52)
+                                    .clamp(7, 15)
+                                    .toDouble(),
+                                fontWeight: FontWeight.w700,
+                                height: 1,
                               ),
-                              Theme.of(context).colorScheme.onError,
                             ),
-                            fontSize: (badgeSize * 0.52)
-                                .clamp(7, 15)
-                                .toDouble(),
-                            fontWeight: FontWeight.w700,
-                            height: 1,
                           ),
                         ),
                       ),
