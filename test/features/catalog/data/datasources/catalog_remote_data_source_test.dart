@@ -72,8 +72,75 @@ void main() {
         expect(page.hasNextPage, isTrue);
         expect(client.lastPath, '/wp-json/wc/store/v1/products');
         expect(client.lastQuery?['page'], 2);
+        expect(client.lastQuery, isNot(contains('_fields')));
       },
     );
+
+    test('Home pages project only card fields without losing prices or images',
+        () async {
+      final client = _FakeStoreApiClient(
+        response: const StoreApiResponse(
+          data: [
+            {
+              'id': 34,
+              'name': 'Sale card',
+              'prices': {
+                'price': '16600',
+                'regular_price': '19500',
+                'currency_code': 'EGP',
+                'currency_minor_unit': 2,
+              },
+              'is_in_stock': true,
+              'images': [
+                {'src': 'https://example.com/item-1.jpg'},
+                {'src': 'https://example.com/item-2.jpg'},
+              ],
+              'extensions': {
+                'mobishop_cms': {
+                  'brands': [
+                    {'id': 37, 'name': 'Kidia', 'slug': 'kidia'},
+                  ],
+                },
+              },
+            },
+          ],
+          headers: {
+            'x-wp-total': ['30'],
+            'x-wp-totalpages': ['3'],
+          },
+        ),
+      );
+      final source = StoreApiCatalogRemoteDataSource(client);
+      for (final page in [1, 2]) {
+        final result = await source.fetchProducts(
+          CatalogProductQuery(
+            homeCardsOnly: true,
+            page: page,
+            perPage: 12,
+            onSale: true,
+            brandIds: [37],
+            sort: CatalogSort.newest,
+          ),
+        );
+        expect(client.lastQuery, {
+          'page': page,
+          'per_page': 12,
+          'on_sale': true,
+          'brand': '37',
+          'orderby': 'date',
+          'order': 'desc',
+          '_fields':
+              'id,name,prices,images,is_in_stock,average_rating,review_count,brands,extensions',
+        });
+        final product = result.items.single;
+        expect(result.hasNextPage, isTrue);
+        expect(product.prices.priceMinor, '16600');
+        expect(product.prices.regularPriceMinor, '19500');
+        expect(product.images, hasLength(2));
+        expect(product.brands.single.id, 37);
+        expect(product.isInStock, isTrue);
+      }
+    });
 
     test('parses categories from the CMS category page builder', () async {
       final _FakeStoreApiClient client = _FakeStoreApiClient(

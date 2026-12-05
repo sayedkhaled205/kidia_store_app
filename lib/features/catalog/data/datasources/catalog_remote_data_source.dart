@@ -34,6 +34,10 @@ class StoreApiCatalogRemoteDataSource
   const StoreApiCatalogRemoteDataSource(this._client);
 
   static const String _productsPath = '/wp-json/wc/store/v1/products';
+  // Request whole images and pricing objects. Projecting individual nested
+  // image fields can drop the gallery array on Store API installations.
+  static const String _homeCardFields =
+      'id,name,prices,images,is_in_stock,average_rating,review_count,brands,extensions';
   static const String _categoriesPath =
       '/wp-json/wc/store/v1/products/categories';
   static const String _categoryPagePath = '/wp-json/mobishop/v1/category-page';
@@ -54,9 +58,11 @@ class StoreApiCatalogRemoteDataSource
   Future<CatalogPage<CatalogProductModel>> fetchProducts(
     CatalogProductQuery query,
   ) async {
+    final parameters = query.toStoreApiQuery();
+    if (query.homeCardsOnly) parameters['_fields'] = _homeCardFields;
     final StoreApiResponse response = await _client.get(
       _productsPath,
-      queryParameters: query.toStoreApiQuery(),
+      queryParameters: parameters,
     );
 
     return _parsePage<CatalogProductModel>(

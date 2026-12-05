@@ -9,9 +9,11 @@ class HomeBlockFrame extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final original = block is CatalogLoadingBlock
+        ? (block as CatalogLoadingBlock).original
+        : block;
     final catalogGrid =
-        block is ProductGridBlock &&
-        (block as ProductGridBlock).catalogSettings != null;
+        original is ProductGridBlock && original.catalogSettings != null;
     // The Catalog element owns its own spacing; retain only Home-only framing.
     final style = catalogGrid
         ? HomeBlockPresentation(

@@ -55,6 +55,7 @@ class CatalogProductQuery {
     this.onSale,
     this.featured,
     this.productType,
+    this.homeCardsOnly = false,
   }) : page = page < 1 ? 1 : page,
        perPage = _pageSize(perPage),
        search = search.trim(),
@@ -90,6 +91,10 @@ class CatalogProductQuery {
   final bool? onSale;
   final bool? featured;
   final CatalogProductType? productType;
+
+  /// The Home renderer only needs card fields. Other reads still request
+  /// full records, which can safely populate the product details cache.
+  final bool homeCardsOnly;
 
   Map<String, dynamic> toStoreApiQuery() {
     final Map<String, dynamic> query = <String, dynamic>{

@@ -70,6 +70,7 @@ class CatalogRepositoryImpl
   static const _productReadLifetime = Duration(seconds: 20);
   static const _maxProductReads = 96;
   final _products = <int, _RecentProductRead<CatalogProduct>>{};
+  final _homeCardImages = <int, _RecentProductRead<List<CatalogImage>>>{};
   final _variations = <int, _RecentProductRead<List<CatalogVariation>>>{};
   final _productRequests = <int, Future<CatalogProduct>>{};
   final _variationRequests = <int, Future<List<CatalogVariation>>>{};
@@ -82,6 +83,7 @@ class CatalogRepositoryImpl
     _filterOptions.clear();
     _filterOptionsExpire.clear();
     _products.clear();
+    _homeCardImages.clear();
     _variations.clear();
     _productRequests.clear();
     _variationRequests.clear();
@@ -129,13 +131,15 @@ class CatalogRepositoryImpl
       final page = (await _remoteDataSource.fetchProducts(
         query,
       )).map((model) => model.toEntity());
-      // Store API lists contain the same public product fields as detail reads.
-      // Reuse a just-rendered card instead of blocking quick-add on another GET.
-      // Prices/stock expire quickly, store changes invalidate immediately, and
-      // every cart mutation still uses WooCommerce's authoritative validation.
+      // Full Store API lists can seed details to avoid another GET. A Home
+      // card response deliberately omits full text and variation metadata.
       if (revision == _revision) {
         for (final product in page.items) {
-          _remember(_products, product.id, product);
+          if (query.homeCardsOnly) {
+            _remember(_homeCardImages, product.id, product.images);
+          } else {
+            _remember(_products, product.id, product);
+          }
         }
       }
       return page;
@@ -145,9 +149,11 @@ class CatalogRepositoryImpl
   @override
   List<CatalogImage> cachedProductImages(int productId) {
     if (productId <= 0) return const <CatalogImage>[];
-    final cached = _products[productId];
-    if (cached == null) return const <CatalogImage>[];
-    return List<CatalogImage>.unmodifiable(cached.value.images);
+    final images =
+        _products[productId]?.value.images ?? _homeCardImages[productId]?.value;
+    return images == null
+        ? const <CatalogImage>[]
+        : List<CatalogImage>.unmodifiable(images);
   }
 
   @override

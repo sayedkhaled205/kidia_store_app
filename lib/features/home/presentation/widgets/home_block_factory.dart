@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:mobishop_store_app/features/home/domain/entities/home_block.dart';
 import 'package:mobishop_store_app/features/home/presentation/widgets/home_block_widgets.dart';
+import 'package:mobishop_store_app/features/home/presentation/widgets/home_product_loading_placeholder.dart';
 
 abstract final class HomeBlockFactory {
   const HomeBlockFactory._();
@@ -10,9 +11,11 @@ abstract final class HomeBlockFactory {
     required ValueChanged<HomeAction> onAction,
   }) {
     if (block is CatalogLoadingBlock) {
-      final title = switch (block.original) {
-        ProductCarouselBlock value => value.title,
-        ProductGridBlock value => value.title,
+      final original = block.original;
+      if (original is ProductGridBlock || original is ProductCarouselBlock) {
+        return HomeProductLoadingPlaceholder(block: original);
+      }
+      final title = switch (original) {
         CategoryGridBlock value => value.title,
         _ => null,
       };
