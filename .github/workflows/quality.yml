@@ -71,6 +71,11 @@ jobs:
         run: npm ci
       - name: Check Home Product Grid editor organization
         run: node --test mobishop/tests/home-product-grid-organization-test.cjs
+      - name: Check Home Product Grid brand selection and filtering
+        run: |
+          node --test mobishop/tests/product-brand-source-test.js
+          php mobishop/tests/product-brand-source-test.php
+          php mobishop/tests/product-brand-source-test.php connectors/woocommerce/source
       - name: Validate signed dual-platform build workflow
         run: |
           python3 -m pip install PyYAML==6.0.2

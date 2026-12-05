@@ -249,6 +249,7 @@ class AppDesignBundle58 {
       }.contains(type);
       if (catalog) {
         if (data.containsKey('source') ||
+            data.containsKey('brand_id') ||
             data.containsKey('product_ids') ||
             data.containsKey('category_ids')) {
           throw _invalid();
@@ -267,6 +268,7 @@ class AppDesignBundle58 {
               'on_sale',
               'best_selling',
               'top_rated',
+              'brand',
             }.contains(query['mode'])) {
           throw _invalid();
         }

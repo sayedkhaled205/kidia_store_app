@@ -156,6 +156,7 @@ final class MobiShop_Product_Grid_Block extends MobiShop_Block {
 			'top_rated',
 			'random',
 			'category',
+			'brand',
 			'manual',
 		);
 
@@ -217,7 +218,14 @@ final class MobiShop_Product_Grid_Block extends MobiShop_Block {
 			'arrow_background' => sanitize_hex_color( $settings['arrow_background'] ?? '' ) ?: '#FFFFFF',
 			) : array();
 
-		return array_merge( $catalog_settings, $navigation, array(
+		$brand_settings = array();
+		if ( 'brand' === $source ) {
+			$raw_brand = $settings['brand_id'] ?? 0;
+			$brand_settings['brand_id'] = ( is_int( $raw_brand ) && $raw_brand > 0 )
+				|| ( is_string( $raw_brand ) && preg_match( '/^[1-9][0-9]*$/D', $raw_brand ) && (string) (int) $raw_brand === $raw_brand )
+				? (int) $raw_brand : 0;
+		}
+		return array_merge( $catalog_settings, $navigation, $brand_settings, array(
 			'title'          => sanitize_text_field( (string) ( $settings['title'] ?? '' ) ),
 			'subtitle'       => sanitize_textarea_field( (string) ( $settings['subtitle'] ?? '' ) ),
 			'source'         => $source,
@@ -246,6 +254,9 @@ final class MobiShop_Product_Grid_Block extends MobiShop_Block {
 		);
 
 		if ( ! function_exists( 'wc_get_products' ) ) {
+			return null;
+		}
+		if ( 'brand' === $settings['source'] && null === $this->selected_brand( $settings ) ) {
 			return null;
 		}
 
@@ -310,6 +321,10 @@ final class MobiShop_Product_Grid_Block extends MobiShop_Block {
 				: array() ),
 			'limit'           => $settings['limit'],
 			'source'          => $settings['source'],
+			...( 'brand' === $settings['source'] ? array( 'catalog_query' => array(
+				'kind' => 'products', 'mode' => 'brand', 'brand_id' => $settings['brand_id'],
+				'limit' => 'all' === $settings['limit'] ? 20 : $settings['limit'], 'sort' => 'newest',
+			) ) : array() ),
 			'category_id'     => $settings['category_id'],
 			'product_ids'     => $settings['product_ids'],
 			'columns'         => $settings['columns'],
@@ -430,6 +445,14 @@ final class MobiShop_Product_Grid_Block extends MobiShop_Block {
 				$args['category'] = array( $term->slug );
 				break;
 
+			case 'brand':
+				$brand = $this->selected_brand( $settings );
+				if ( null === $brand ) { return array(); }
+				$args['tax_query'] = array( array( 'taxonomy' => $brand['taxonomy'], 'field' => 'term_id', 'terms' => array( $settings['brand_id'] ), 'operator' => 'IN' ) );
+				$args['orderby'] = 'date';
+				$args['order'] = 'DESC';
+				break;
+
 			case 'manual':
 				$product_ids = array_values(
 					array_filter(
@@ -464,6 +487,17 @@ final class MobiShop_Product_Grid_Block extends MobiShop_Block {
 				static fn ( $product ): bool => $product instanceof WC_Product
 			)
 		);
+	}
+
+	/** A missing taxonomy or term never becomes an unfiltered product request. */
+	private function selected_brand( array $settings ): ?array {
+		if ( ( $settings['brand_id'] ?? 0 ) <= 0 || ! function_exists( 'taxonomy_exists' ) || ! function_exists( 'get_term' ) ) { return null; }
+		foreach ( array( 'product_brand', 'pwb-brand', 'yith_product_brand' ) as $taxonomy ) {
+			if ( ! taxonomy_exists( $taxonomy ) ) { continue; }
+			$term = get_term( $settings['brand_id'], $taxonomy );
+			return ! is_wp_error( $term ) && $term instanceof WP_Term ? array( 'taxonomy' => $taxonomy, 'term' => $term ) : null;
+		}
+		return null;
 	}
 
 	/**
@@ -530,6 +564,9 @@ final class MobiShop_Product_Grid_Block extends MobiShop_Block {
 
 		if ( 'category' === $settings['source'] && 0 < $settings['category_id'] ) {
 			return $this->build_action( 'category', (string) $settings['category_id'] );
+		}
+		if ( 'brand' === $settings['source'] && 0 < $settings['brand_id'] ) {
+			return $this->build_action( 'brand', (string) $settings['brand_id'] );
 		}
 
 		return $this->build_action( 'collection', $settings['source'] );

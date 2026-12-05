@@ -16,9 +16,10 @@ final class MobiShop_Page_Layout_Store {
 			$fields = array_merge( array(
 				self::field( 'title', __( 'Section title', 'mobishop' ), 'text', '' ),
 				self::field( 'subtitle', __( 'Subtitle', 'mobishop' ), 'text', '' ),
-				self::field( 'source', __( 'Product source', 'mobishop' ), 'select', 'latest', array( 'latest' => __( 'New arrivals / Latest products', 'mobishop' ), 'featured' => __( 'Featured products', 'mobishop' ), 'on_sale' => __( 'On sale', 'mobishop' ), 'best_selling' => __( 'Best selling', 'mobishop' ), 'top_rated' => __( 'Top rated', 'mobishop' ), 'category' => __( 'Specific category', 'mobishop' ), 'manual' => __( 'Manual selection', 'mobishop' ), 'random' => __( 'Random (legacy)', 'mobishop' ) ) ),
+				self::field( 'source', __( 'Product source', 'mobishop' ), 'select', 'latest', array( 'latest' => __( 'New arrivals / Latest products', 'mobishop' ), 'featured' => __( 'Featured products', 'mobishop' ), 'on_sale' => __( 'On sale', 'mobishop' ), 'best_selling' => __( 'Best selling', 'mobishop' ), 'top_rated' => __( 'Top rated', 'mobishop' ), 'category' => __( 'Specific category', 'mobishop' ), 'brand' => __( 'Specific brand', 'mobishop' ), 'manual' => __( 'Manual selection', 'mobishop' ), 'random' => __( 'Random (legacy)', 'mobishop' ) ) ),
 				self::field( 'limit', __( 'Products limit', 'mobishop' ), 'select', 8, $counts ),
 				self::field( 'category_id', __( 'Category ID', 'mobishop' ), 'number', 0, array(), 0, 999999999 ),
+				self::field( 'brand_id', __( 'Brand', 'mobishop' ), 'number', 0, array(), 0, 999999999 ),
 				self::field( 'product_ids', __( 'Manual product IDs', 'mobishop' ), 'text', '' ),
 				self::field( 'show_view_all', __( 'Show view all', 'mobishop' ), 'checkbox', true ),
 				self::field( 'view_all_label', __( 'View all label', 'mobishop' ), 'text', '' ),
