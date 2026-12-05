@@ -54,10 +54,12 @@ foreach ( $fixture['cases'] as $name=>$case ) {
  check($GLOBALS['compat_writes']===0,'v4 runtime read remains read only: '.$name);
  // Remaining compatibility paths are private helpers used for library updates/copying.
  $append=new ReflectionMethod($store,'append_missing_library_items');
+ if(PHP_VERSION_ID<80100)$append->setAccessible(true);
  $appended=$append->invoke($store,array());
  no_catalog_marker($appended[0]['settings'],'Append library retains legacy contract: '.$name);
  same_json(MobiShop_Block_Registry::build_api_block($appended[0]),$case['api'],'Appended API unchanged: '.$name);
  $preserve=new ReflectionMethod($store,'preserve_library_state');
+ if(PHP_VERSION_ID<80100)$preserve->setAccessible(true);
  $preserved=$preserve->invoke($store,array($reference));
  no_catalog_marker($preserved[0]['settings'],'Preserve existing library retains legacy contract: '.$name);
  same_json(MobiShop_Block_Registry::build_api_block($preserved[0]),$case['api'],'Preserved API unchanged: '.$name);
@@ -92,6 +94,7 @@ same_json(MobiShop_Block_Registry::build_api_block($reloaded[0])['data']['catalo
 check($reloaded[0]['settings']['card_outline_width']===0.75 && $reloaded[0]['settings']['show_price']===false && $reloaded[0]['settings']['gap']===0,'False, zero and fractional values persist without fallback.');
 // A new record without a source still intentionally gets canonical defaults.
 $preserve=new ReflectionMethod($store,'preserve_library_state');
+if(PHP_VERSION_ID<80100)$preserve->setAccessible(true);
 $fresh=$partial; $fresh['id']='new_record'; $fresh['library_id']='new_record';
 $new=$preserve->invoke($store,array($fresh));
 check(isset($new[0]['settings']['products_per_page']),'Genuinely new record remains canonical.');
