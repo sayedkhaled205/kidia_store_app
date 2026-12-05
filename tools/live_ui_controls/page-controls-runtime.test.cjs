@@ -127,7 +127,7 @@ async function fixture(store, draft, screen='account-builder', initialValues={})
       [String(schema[key].min),String(schema[key].max),String(schema[key].step),schema[key].default,true]);
   }
   const style=pulseDoc.getElementById('wm-page-controls-style').textContent;
-  assert.match(style,/repeat\(auto-fit,minmax\(min\(100%,11rem\),1fr\)\)/);
+  assert.match(style,/repeat\(auto-fit,minmax\(min\(100%,160px\),1fr\)\)/);
   assert.match(style,/\[data-wm-controls-group="pulse"\]\{direction:inherit\}/);
   assert.equal(enabled.checked,schema.cart_pulse_enabled.default);
   await pulse.w.MobiShopPageControls.save(pulse.frame);

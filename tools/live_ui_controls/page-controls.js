@@ -130,7 +130,7 @@
       }
       .wm-page-controls[data-wm-controls-group="pulse"]{direction:inherit}
       .wm-page-controls[data-wm-controls-group="pulse"] > .wm-page-controls-grid{
-        grid-template-columns:repeat(auto-fit,minmax(min(100%,11rem),1fr));align-items:end
+        grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr));align-items:end
       }
       .wm-page-controls[data-wm-controls-group="pulse"] .mobishop-page-master-toggle{
         align-self:flex-start;margin-inline-start:0;min-height:40px
