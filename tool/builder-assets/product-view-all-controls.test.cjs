@@ -85,5 +85,20 @@ test('preview carries all four fields, rejects malformed enums and preserves unc
 test('source and preview final layers reproduce frozen candidates and retain strict pins; desktop row wraps only at narrow breakpoint',()=>{
   const before=fs.readFileSync(path.join(task,'baseline/app/Services/SavedBuilderNativeDesign.php')),after=fs.readFileSync(path.join(task,'workspace/app/Services/SavedBuilderNativeDesign.php'));
   assert.equal(service.transform(before),after.toString('utf8'));assert.throws(()=>service.patch(after.toString('utf8')));assert.throws(()=>layer.patch(frame));assert.throws(()=>layer.transform(Buffer.from(frameBefore+'\n')));
-  const css=layer.viewAllCss(fs.readFileSync(path.join(root,'mobishop/admin/assets/home-builder.css'),'utf8'));assert.match(css,/grid-column: 1 \/ -1/);assert.match(css,/repeat\(7, minmax\(0, 1fr\)\)/);assert.match(css,/@media \(max-width: 782px\)/);assert.match(css,/controls\[hidden\] \{ display: none !important; \}/);
+  const css=layer.viewAllCss(fs.readFileSync(path.join(root,'mobishop/admin/assets/home-builder.css'),'utf8'));assert.match(css,/grid-column: 1 \/ -1/);assert.match(css,/repeat\(auto-fit, minmax\(110px, 1fr\)\)/);assert.match(css,/@media \(max-width: 782px\)/);assert.match(css,/controls\[hidden\] \{ display: none !important; \}/);
+});
+test('real control row resolves its minimum track width from available editor space while names and values stay intact',async t=>{
+  const h=fixture(t);h.action('category','83');await settle();
+  const style=h.d.createElement('style');style.textContent=layer.viewAllCss(fs.readFileSync(path.join(root,'mobishop/admin/assets/home-builder.css'),'utf8'));h.d.head.append(style);
+  const row=h.card().querySelector('.mobishop-product-view-all-row'),controls=Array.from(row.querySelectorAll('[name]'),n=>[n.name,n.value,n.checked]);
+  assert.equal(row.querySelectorAll('.mobishop-builder-field').length,8);
+  // JSDOM resolves CSS declarations, not painted geometry. Check the actual DOM's
+  // track constraint at the observed548px and976px editors plus a wider editor.
+  for(const [width,expectedColumns] of [[548,4],[976,8],[1280,8]]){
+    row.style.width=width+'px';const computed=h.w.getComputedStyle(row);
+    const rule=/^repeat\(auto-fit, minmax\((\d+)px, 1fr\)\)$/.exec(computed.gridTemplateColumns);assert(rule,'available-width auto-fit must replace fixed eight tracks');
+    const minimum=Number(rule[1]),gap=Number.parseFloat(computed.gap),columns=Math.min(8,Math.floor((Number.parseFloat(computed.width)+gap)/(minimum+gap)));
+    assert.equal(columns,expectedColumns);assert((width-gap*(columns-1))/columns>=110,'every track retains its readable minimum');
+  }
+  assert.deepEqual(Array.from(row.querySelectorAll('[name]'),n=>[n.name,n.value,n.checked]),controls,'responsive CSS cannot change saved control state');
 });
