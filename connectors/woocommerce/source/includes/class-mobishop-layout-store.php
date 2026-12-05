@@ -414,6 +414,22 @@ final class MobiShop_Layout_Store {
 				)
 			);
 
+			if ( 'product_grid' === $type ) {
+				// Unused selectors have no "0" option after the editor applies
+				// a receipt. Its next save sends an empty string instead.
+				$inactive = empty( $raw_block['enabled'] ) || 'published' !== ( $raw_block['status'] ?? 'draft' );
+				$source   = $raw_block['settings']['source'] ?? $settings['source'] ?? null;
+				$selector_free_sources = array( 'latest', 'featured', 'on_sale', 'best_selling', 'top_rated', 'manual', 'random' );
+				if ( '' === ( $raw_block['settings']['category_id'] ?? null )
+					&& ( $inactive || 'brand' === $source || in_array( $source, $selector_free_sources, true ) ) ) {
+					$settings['category_id'] = 0;
+				}
+				if ( '' === ( $raw_block['settings']['brand_id'] ?? null )
+					&& ( $inactive || 'category' === $source || in_array( $source, $selector_free_sources, true ) ) ) {
+					$settings['brand_id'] = 0;
+				}
+			}
+
 			$normalized[] = array(
 				'id'         => $id,
 				'library_id' => $library_id,

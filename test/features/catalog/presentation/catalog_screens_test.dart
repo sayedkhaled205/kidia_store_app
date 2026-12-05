@@ -46,6 +46,60 @@ void main() {
   viewportRotationTests('Categories', (tester, size) => tester.pumpWidget(_app(_ScreenCatalogRepository(categoryLayout:'visual_grid'), const CategoriesScreen())));
   viewportRotationTests('Catalog', (tester, size) => tester.pumpWidget(_app(_ScreenCatalogRepository(), const CatalogProductListScreen(request:CatalogProductListRequest(title:'Products')))));
   viewportRotationTests('Search', (tester, size) => tester.pumpWidget(_app(_ScreenCatalogRepository(), const SearchScreen())));
+
+  testWidgets('fitting category cards stay fixed and expanded content scrolls', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 844);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    await tester.pumpWidget(_app(
+      _ScreenCatalogRepository(
+        categoryLayout: 'visual_grid',
+        gridColumns: 2,
+        cardHeight: 170,
+        additionalRoots: 3,
+        navigationMode: 'expand_inline',
+        rootViewAllMode: 'visible',
+        nameHighlightEnabled: true,
+      ),
+      const CategoriesScreen(),
+      shell: true,
+    ));
+    await tester.pumpAndSettle();
+    final grid = find.byKey(const Key('category-layout-visual_grid'));
+    final scrollable = find.descendant(of: grid, matching: find.byType(Scrollable)).first;
+    ScrollPosition position() => tester.state<ScrollableState>(scrollable).position;
+    final lastCard = find.byKey(const Key('category-visual-card-102'));
+    final topCard = find.byKey(const Key('category-visual-card-1'));
+    // Match a phone where the final card fits but the former spacer did not.
+    final actualCardsExtent = tester.getBottomLeft(lastCard).dy - tester.getTopLeft(grid).dy;
+    final chromeExtent = 844 - position().viewportDimension;
+    tester.view.physicalSize = Size(390, chromeExtent + actualCardsExtent + 8);
+    await tester.pumpAndSettle();
+    expect(position().maxScrollExtent, 0);
+    expect(tester.getBottomLeft(lastCard).dy, lessThan(tester.getBottomLeft(grid).dy));
+    expect(position().physics.shouldAcceptUserOffset(position()), isFalse);
+    final fixed = tester.getTopLeft(topCard);
+    final gesture = await tester.startGesture(tester.getCenter(topCard));
+    await gesture.moveBy(const Offset(0, -50));
+    await tester.pump();
+    expect(tester.getTopLeft(topCard), fixed);
+    await gesture.moveBy(const Offset(0, 110));
+    await tester.pump();
+    expect(tester.getTopLeft(topCard), fixed);
+    await gesture.up();
+    await tester.pumpAndSettle();
+    await tester.tap(topCard);
+    await tester.pumpAndSettle();
+    expect(position().maxScrollExtent, greaterThan(0));
+    expect(position().physics.shouldAcceptUserOffset(position()), isTrue);
+    await tester.drag(grid, const Offset(0, -180));
+    await tester.pumpAndSettle();
+    expect(position().pixels, greaterThan(0));
+    expect(find.text('Dresses').hitTestable(), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('category loading uses the saved square grid', (tester) async {
     final ready = Completer<void>();
     await tester.pumpWidget(_app(
@@ -1405,6 +1459,7 @@ class _ScreenCatalogRepository implements CatalogRepository {
     this.cursor = false,
     this.cardHeight = 0,
     this.imageScale = 1,
+    this.additionalRoots = 0,
   });
 
   final Future<void>? productsReady;
@@ -1423,6 +1478,7 @@ class _ScreenCatalogRepository implements CatalogRepository {
   final bool cursor;
   final double cardHeight;
   final double imageScale;
+  final int additionalRoots;
   final List<CatalogProductQuery> productQueries = <CatalogProductQuery>[];
 
   @override
@@ -1540,6 +1596,8 @@ class _ScreenCatalogRepository implements CatalogRepository {
           imageSize: 64,
           imageShape: 'square',
         ),
+        for (int i = 0; i < additionalRoots; i++)
+          CatalogCategory(id: 100 + i, name: 'Root $i', slug: 'root-$i', count: 1),
         if (deepTree)
           const CatalogCategory(
             id: 4,
@@ -1570,7 +1628,7 @@ class _ScreenCatalogRepository implements CatalogRepository {
       ],
       page: query.page,
       perPage: query.perPage,
-      totalItems: (deepTree ? 4 : 3) + (inlineSiblings ? 3 : 0),
+      totalItems: (deepTree ? 4 : 3) + (inlineSiblings ? 3 : 0) + additionalRoots,
       totalPages: 1,
     );
   }

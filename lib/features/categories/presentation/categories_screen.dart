@@ -141,6 +141,10 @@ class _CategoryLayoutView extends StatefulWidget {
 }
 
 class _CategoryLayoutViewState extends State<_CategoryLayoutView> {
+  // A vertical drag should move the directory only when its content actually
+  // exceeds the viewport. Refresh remains available for scrollable layouts.
+  static const _contentScrollPhysics = ScrollPhysics();
+
   double _contentTopInset(double value) =>
       Theme.of(context).platform == TargetPlatform.iOS
           ? (value - 8).clamp(0, double.infinity).toDouble()
@@ -293,8 +297,8 @@ class _CategoryLayoutViewState extends State<_CategoryLayoutView> {
       onRefresh: widget.onRefresh,
       child: ListView.separated(
         key: Key('category-layout-${_settings.categoryLayout}'),
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: EdgeInsetsDirectional.fromSTEB(16, _contentTopInset(14), 16, 24),
+        physics: _contentScrollPhysics,
+        padding: EdgeInsetsDirectional.fromSTEB(16, _contentTopInset(14), 16, 0),
         itemCount: nodes.length,
         separatorBuilder: (_, _) => SizedBox(height: _settings.cardGap),
         itemBuilder: (BuildContext context, int index) {
@@ -354,10 +358,10 @@ class _CategoryLayoutViewState extends State<_CategoryLayoutView> {
       onRefresh: widget.onRefresh,
       child: CustomScrollView(
         key: Key('category-layout-$layout'),
-        physics: const AlwaysScrollableScrollPhysics(),
+        physics: _contentScrollPhysics,
         slivers: <Widget>[
           SliverPadding(
-            padding: EdgeInsetsDirectional.fromSTEB(16, _contentTopInset(14), 16, 12),
+            padding: EdgeInsetsDirectional.fromSTEB(16, _contentTopInset(14), 16, 0),
             sliver: SliverLayoutBuilder(
               builder: (context, constraints) => SliverGrid(
               gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
@@ -406,11 +410,6 @@ class _CategoryLayoutViewState extends State<_CategoryLayoutView> {
                 gap: _settings.cardGap,
               ),
             ),
-          SliverToBoxAdapter(
-            child: SizedBox(
-              height: Theme.of(context).platform == TargetPlatform.iOS ? 16 : 24,
-            ),
-          ),
         ],
       ),
     );
@@ -428,16 +427,17 @@ class _CategoryLayoutViewState extends State<_CategoryLayoutView> {
       onRefresh: widget.onRefresh,
       child: LayoutBuilder(
         builder: (BuildContext context, BoxConstraints constraints) {
+          final topInset = _contentTopInset(_settings.cardGap);
           return SingleChildScrollView(
             key: const Key('category-layout-sidebar'),
-            physics: const AlwaysScrollableScrollPhysics(),
+            physics: _contentScrollPhysics,
             padding: EdgeInsets.fromLTRB(
-              _settings.cardGap, _contentTopInset(_settings.cardGap),
-              _settings.cardGap, _settings.cardGap,
+              _settings.cardGap, topInset,
+              _settings.cardGap, 0,
             ),
             child: ConstrainedBox(
               constraints: BoxConstraints(
-                minHeight: (constraints.maxHeight - (_settings.cardGap * 2))
+                minHeight: (constraints.maxHeight - topInset)
                     .clamp(0, double.infinity)
                     .toDouble(),
               ),
@@ -551,8 +551,8 @@ class _CategoryLayoutViewState extends State<_CategoryLayoutView> {
       onRefresh: widget.onRefresh,
       child: ListView.separated(
         key: Key('category-layout-${_settings.categoryLayout}'),
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: EdgeInsets.fromLTRB(16, _contentTopInset(14), 16, 24),
+        physics: _contentScrollPhysics,
+        padding: EdgeInsets.fromLTRB(16, _contentTopInset(14), 16, 0),
         itemCount: nodes.length,
         separatorBuilder: (_, _) => split
             ? SizedBox(height: _settings.cardGap)
@@ -589,8 +589,8 @@ class _CategoryLayoutViewState extends State<_CategoryLayoutView> {
       onRefresh: widget.onRefresh,
       child: ListView.separated(
         key: const Key('category-layout-grouped_shelves'),
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: EdgeInsets.fromLTRB(16, _contentTopInset(8), 16, 24),
+        physics: _contentScrollPhysics,
+        padding: EdgeInsets.fromLTRB(16, _contentTopInset(8), 16, 0),
         itemCount: nodes.length,
         separatorBuilder: (_, _) => const SizedBox(height: 22),
         itemBuilder: (context, index) {

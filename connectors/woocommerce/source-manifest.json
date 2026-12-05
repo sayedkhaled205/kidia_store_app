@@ -2856,8 +2856,8 @@
     "includes/class-mobishop-layout-store.php": {
       "source": "connectors/woocommerce/source/includes/class-mobishop-layout-store.php",
       "newline": "lf",
-      "source_sha256": "eb4da7d5c44cff0e1665d9648a33cc91ecf8531bf0a2bb3591cdd2f002f5a990",
-      "sha256": "eb4da7d5c44cff0e1665d9648a33cc91ecf8531bf0a2bb3591cdd2f002f5a990"
+      "source_sha256": "d78d5242406b87f2ca52cd53a36d3fa314c42699cbabbcb3af575040f99c92e5",
+      "sha256": "d78d5242406b87f2ca52cd53a36d3fa314c42699cbabbcb3af575040f99c92e5"
     },
     "includes/class-mobishop-license-manager.php": {
       "source": "connectors/woocommerce/source/includes/class-mobishop-license-manager.php",
