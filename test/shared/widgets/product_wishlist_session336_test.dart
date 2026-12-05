@@ -24,6 +24,53 @@ class _Repo implements WishlistRepository {
 }
 
 void main() {
+  testWidgets('pending heart is not shared with a new account', (tester) async {
+    final old = _Repo([])..pendingSave = Completer<void>();
+    final next = _Repo([]);
+    final container = ProviderContainer(
+      overrides: [
+        wishlistRepositoryProvider.overrideWithValue(old),
+        wishlistAccessProvider.overrideWithValue(
+          const WishlistAccess(requiresSignIn: false),
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const MaterialApp(
+          home: Scaffold(
+            body: ProductWishlistButton(
+              productId: 7,
+              appearance: ProductWishlistAppearance(enabled: true),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('product-card-wishlist-7')));
+    await tester.pump();
+    expect(find.byIcon(Icons.favorite_rounded), findsOneWidget);
+    expect(old.ids, isEmpty);
+
+    container.updateOverrides([
+      wishlistRepositoryProvider.overrideWithValue(next),
+      wishlistAccessProvider.overrideWithValue(
+        const WishlistAccess(requiresSignIn: false),
+      ),
+    ]);
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.favorite_border_rounded), findsOneWidget);
+    old.pendingSave!.complete();
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.favorite_border_rounded), findsOneWidget);
+    expect(old.ids, [7]);
+    expect(next.ids, isEmpty);
+    expect(tester.takeException(), isNull);
+  });
+
   for (final result in [
     'success',
     'already-saved',

@@ -19,6 +19,9 @@ class WishlistController extends ChangeNotifier {
     _wishlistSubscription = repository.productIdChanges.listen(
       (ids) => unawaited(_refreshAfterExternalSave(ids)),
     );
+    _membershipSubscription = repository.wishlistMembershipChanges.listen(
+      _onWishlistMembership,
+    );
     if (catalogRepository is CatalogChangeSource) {
       _catalogSubscription = (catalogRepository as CatalogChangeSource)
           .catalogChanges
@@ -34,36 +37,82 @@ class WishlistController extends ChangeNotifier {
   WishlistStatus _status = WishlistStatus.initial;
   List<int> _productIds = const <int>[];
   List<CatalogProduct> _products = const <CatalogProduct>[];
+  final Map<int, CatalogProduct> _pendingProducts = {};
   String? _loadError;
   String? _mutationError;
   bool _isMutating = false;
   bool _isDisposed = false;
   bool _productsNeedRefresh = false;
   int _requestSerial = 0;
+  final _wishlistReader = Object();
+  List<int>? _lastConfirmedMembership;
   Future<void> _mutationTail = Future<void>.value();
   StreamSubscription<int>? _catalogSubscription;
   StreamSubscription<List<int>>? _wishlistSubscription;
+  StreamSubscription<WishlistMembership>? _membershipSubscription;
 
-  Future<void> _refreshAfterExternalSave(List<int> ids) async {
+  void _onWishlistMembership(WishlistMembership membership) {
+    final confirmed = membership.confirmed;
+    final changed = !listEquals(confirmed, _lastConfirmedMembership);
+    _lastConfirmedMembership = confirmed;
+    _notify();
+    if (confirmed != null &&
+        changed &&
+        membership.reader != null &&
+        !identical(membership.reader, _wishlistReader)) {
+      // Reads from another card can discover changes made on another device.
+      unawaited(_refreshAfterExternalSave(confirmed, useConfirmedIds: true));
+    }
+  }
+
+  Future<void> _refreshAfterExternalSave(
+    List<int> ids, {
+    bool useConfirmedIds = false,
+  }) async {
     // Own mutations already update this list; cards on other tabs do not.
     await _mutationTail;
     if (_isDisposed || listEquals(_productIds, _normalizeIds(ids))) return;
-    await load(background: true);
+    if (useConfirmedIds &&
+        !listEquals(repository.wishlistMembership.confirmed, ids)) {
+      return;
+    }
+    await _load(background: true, confirmedIds: useConfirmedIds ? ids : null);
   }
 
-  WishlistStatus get status => _status;
-  List<int> get productIds => List<int>.unmodifiable(_productIds);
-  List<CatalogProduct> get products =>
-      List<CatalogProduct>.unmodifiable(_products);
+  WishlistStatus get status {
+    if (_status == WishlistStatus.ready && productIds.isEmpty) {
+      return WishlistStatus.empty;
+    }
+    if (_status == WishlistStatus.empty && products.isNotEmpty) {
+      return WishlistStatus.ready;
+    }
+    return _status;
+  }
+
+  List<int> get productIds =>
+      repository.wishlistMembership.visibleIds(_productIds);
+
+  List<CatalogProduct> get products {
+    final byId = {
+      for (final item in _products) item.id: item,
+      ..._pendingProducts,
+    };
+    return List<CatalogProduct>.unmodifiable(
+      productIds.map((id) => byId[id]).whereType<CatalogProduct>(),
+    );
+  }
+
   String? get loadError => _loadError;
   String? get mutationError => _mutationError;
   bool get isMutating => _isMutating;
-  bool get isEmpty => _productIds.isEmpty;
-  int get length => _productIds.length;
+  bool get isEmpty => productIds.isEmpty;
+  int get length => productIds.length;
 
-  bool contains(int productId) => _productIds.contains(productId);
+  bool contains(int productId) => productIds.contains(productId);
 
-  Future<void> load({bool background = false}) async {
+  Future<void> load({bool background = false}) => _load(background: background);
+
+  Future<void> _load({required bool background, List<int>? confirmedIds}) async {
     await _mutationTail;
     if (_isDisposed) {
       return;
@@ -77,7 +126,9 @@ class WishlistController extends ChangeNotifier {
 
     try {
       final List<int> storedIds = _normalizeIds(
-        await repository.loadProductIds(),
+        confirmedIds ?? await repository.loadProductIdsForDisplay(
+          reader: _wishlistReader,
+        ),
       );
       if (!_canCommit(serial)) {
         return;
@@ -144,6 +195,9 @@ class WishlistController extends ChangeNotifier {
     _beginMutation();
     var changed = false;
     CatalogProduct? resolved;
+    if (save == true && product != null && product.id == productId) {
+      _pendingProducts[productId] = product;
+    }
     try {
       final nextIds = await repository.updateProductIds((current) async {
         final exists = current.contains(productId);
@@ -151,7 +205,8 @@ class WishlistController extends ChangeNotifier {
         if (exists == shouldSave) return current;
         if (shouldSave) {
           resolved = product?.id == productId
-              ? product : await catalogRepository.getProduct(productId);
+              ? product
+              : await catalogRepository.getProduct(productId);
           if (resolved?.id != productId) {
             throw const WishlistStorageException(
               'The store returned the wrong product for this saved item.',
@@ -159,9 +214,10 @@ class WishlistController extends ChangeNotifier {
           }
         }
         changed = true;
-        return shouldSave ? <int>[productId, ...current]
+        return shouldSave
+            ? <int>[productId, ...current]
             : current.where((id) => id != productId).toList();
-      });
+      }, optimistic: save == null ? null : (productId: productId, saved: save));
       if (_isDisposed) return false;
       final byId = {for (final item in _products) item.id: item};
       if (resolved != null) byId[productId] = resolved!;
@@ -170,12 +226,15 @@ class WishlistController extends ChangeNotifier {
         nextIds.map((id) => byId[id]).whereType<CatalogProduct>(),
       );
       _status = nextIds.isEmpty ? WishlistStatus.empty : WishlistStatus.ready;
-      return changed;
+      return changed && (save == null || nextIds.contains(productId) == save);
     } catch (error) {
-      _mutationError = _messageFor(error,
-        fallback: 'Unable to update saved items on your device.');
+      _mutationError = _messageFor(
+        error,
+        fallback: 'Unable to update saved items on your device.',
+      );
       return false;
     } finally {
+      _pendingProducts.remove(productId);
       _endMutation();
     }
   }
@@ -287,6 +346,7 @@ class WishlistController extends ChangeNotifier {
     _requestSerial++;
     _catalogSubscription?.cancel();
     _wishlistSubscription?.cancel();
+    _membershipSubscription?.cancel();
     super.dispose();
   }
 }

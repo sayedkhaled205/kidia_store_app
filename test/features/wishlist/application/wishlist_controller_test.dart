@@ -10,6 +10,95 @@ import '../support/wishlist_test_data.dart';
 
 void main() {
   group('WishlistController', () {
+    test('an unchanged write still discovers a new authoritative saved list', () async {
+      final storage = FakeWishlistRepository(ids: [1]);
+      final catalog = FakeWishlistCatalogRepository(
+        products: [wishlistProductOne, wishlistProductTwo],
+      );
+      final controller = WishlistController(
+        repository: storage,
+        catalogRepository: catalog,
+      );
+      addTearDown(controller.dispose);
+      await controller.load();
+      expect(controller.products.map((item) => item.id), [1]);
+
+      storage.ids = [2];
+      await storage.updateProductIds(
+        (current) => current,
+        optimistic: (productId: 2, saved: true),
+      );
+      await _waitFor(() => controller.products.any((item) => item.id == 2));
+      expect(controller.products.map((item) => item.id), [2]);
+      expect(controller.length, 1);
+      expect(catalog.productQueries, hasLength(2));
+      expect(storage.loadCalls, 2);
+      expect(storage.saveCalls, 0);
+    });
+
+    test('a fresh card lookup hydrates changed saved items in the open wishlist', () async {
+      final storage = FakeWishlistRepository(ids: [1]);
+      final catalog = FakeWishlistCatalogRepository(
+        products: [wishlistProductOne, wishlistProductTwo],
+      );
+      final controller = WishlistController(
+        repository: storage,
+        catalogRepository: catalog,
+      );
+      addTearDown(controller.dispose);
+      await controller.load();
+      expect(controller.products.map((item) => item.id), [1]);
+
+      // Another device changed the stored wishlist. This is a fresh read
+      // from a product card, not a mutation in this repository instance.
+      storage.ids = [2];
+      await storage.loadProductIdsForDisplay();
+      await _waitFor(
+        () => controller.products.any((item) => item.id == 2),
+      );
+      expect(controller.products.map((item) => item.id), [2]);
+      expect(controller.length, 1);
+      expect(catalog.productQueries, hasLength(2));
+      expect(storage.loadCalls, 2, reason: 'use the fresh confirmed IDs');
+    });
+
+    test(
+      'pending removal updates items and count, then restores both on failure',
+      () async {
+        final storage = FakeWishlistRepository(ids: [1, 2]);
+        final catalog = FakeWishlistCatalogRepository(
+          products: [wishlistProductOne, wishlistProductTwo],
+        );
+        final controller = WishlistController(
+          repository: storage,
+          catalogRepository: catalog,
+        );
+        addTearDown(controller.dispose);
+        await controller.load();
+        final writeStarted = Completer<void>();
+        final finish = Completer<void>();
+        storage.onSave = (_) async {
+          writeStarted.complete();
+          await finish.future;
+        };
+
+        final removal = controller.remove(1);
+        await writeStarted.future;
+        expect(storage.ids, [1, 2]);
+        expect(controller.productIds, [2]);
+        expect(controller.products.map((item) => item.id), [2]);
+        expect(controller.length, 1);
+
+        finish.completeError(StateError('fixture write failed'));
+        expect(await removal, isFalse);
+        expect(controller.productIds, [1, 2]);
+        expect(controller.products.map((item) => item.id), [1, 2]);
+        expect(controller.length, 2);
+        expect(controller.mutationError, isNotEmpty);
+        expect(storage.ids, [1, 2]);
+      },
+    );
+
     test('an open wishlist follows saves and removals from product cards', () async {
       final storage = FakeWishlistRepository(ids: [1]);
       final catalog = FakeWishlistCatalogRepository(
