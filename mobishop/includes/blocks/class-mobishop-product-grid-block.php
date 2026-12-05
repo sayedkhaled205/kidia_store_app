@@ -316,28 +316,28 @@ final class MobiShop_Product_Grid_Block extends MobiShop_Block {
 			);
 		}
 
-		return array(
+		return array_merge( array(
 			'title'           => $settings['title'],
 			'subtitle'        => $settings['subtitle'],
 			'items'           => $items,
-			...( array_key_exists( 'products_per_page', $settings )
+		), array_key_exists( 'products_per_page', $settings )
 				? array( 'catalog_settings' => MobiShop_Page_Layout_Store::sanitize_catalog_product_grid_settings( $settings ) )
-				: array() ),
+				: array(), array(
 			'limit'           => $settings['limit'],
 			'source'          => $settings['source'],
-			...( 'brand' === $settings['source'] ? array( 'catalog_query' => array(
+		), 'brand' === $settings['source'] ? array( 'catalog_query' => array(
 				'kind' => 'products', 'mode' => 'brand', 'brand_id' => $settings['brand_id'],
 				'limit' => 'all' === $settings['limit'] ? 20 : $settings['limit'], 'sort' => 'newest',
-			) ) : array() ),
+			) ) : array(), array(
 			'category_id'     => $settings['category_id'],
 			'product_ids'     => $settings['product_ids'],
 			'columns'         => $settings['columns'],
 			'layout'          => $settings['layout'],
 			'item_width'      => $settings['item_width'],
-			...array_intersect_key( $settings, array_flip( array( 'show_arrows', 'arrow_style', 'arrow_position', 'arrow_size', 'arrow_color', 'arrow_background' ) ) ),
+		), array_intersect_key( $settings, array_flip( array( 'show_arrows', 'arrow_style', 'arrow_position', 'arrow_size', 'arrow_color', 'arrow_background' ) ) ), array(
 			'show_view_all'   => $settings['show_view_all'],
 			'view_all_label'  => $settings['view_all_label'],
-			...array_intersect_key( $settings, array_flip( array( 'view_all_position', 'view_all_alignment', 'view_all_style', 'view_all_shape' ) ) ),
+		), array_intersect_key( $settings, array_flip( array( 'view_all_position', 'view_all_alignment', 'view_all_style', 'view_all_shape' ) ) ), array(
 			'view_all_action' => $this->get_view_all_action( $settings ),
 			'card_style'      => $settings['card_style'],
 			'card_outline_color' => $settings['card_outline_color'],
@@ -370,7 +370,7 @@ final class MobiShop_Product_Grid_Block extends MobiShop_Block {
 			'product_wishlist_background_size' => $settings['product_wishlist_background_size'],
 			'product_wishlist_radius' => $settings['product_wishlist_radius'],
 			'product_wishlist_position' => $settings['product_wishlist_position'],
-		);
+		) );
 	}
 
 	/**

@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 define('ABSPATH',__DIR__);
-set_error_handler(static function(int $severity,string $message,string $file,int $line):never{throw new ErrorException($message,0,$severity,$file,$line);});
+set_error_handler(static function(int $severity,string $message,string $file,int $line):void{throw new ErrorException($message,0,$severity,$file,$line);});
 $checks=0;
 function brand_check(bool $ok,string $message):void{global $checks;++$checks;if(!$ok)throw new RuntimeException($message);}
 function __(string $text,string $domain=''):string{return $text;}
