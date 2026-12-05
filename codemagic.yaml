@@ -14,9 +14,9 @@ workflows:
           python3 tool/test_verify_ios_signing.py
           python3 tool/test_prepare_app_store_upload.py
           python3 tool/prepare_app_store_upload.py
-          python3 tool/test_distribute_testflight365.py
-          python3 tool/test_run_testflight365.py
-          python3 tool/run_testflight365.py
+          python3 tool/test_distribute_testflight366.py
+          python3 tool/test_run_testflight366.py
+          python3 tool/run_testflight366.py
     artifacts:
       - build/verified-testflight/app.ipa
       - build/verified-testflight/distribution-*.json
