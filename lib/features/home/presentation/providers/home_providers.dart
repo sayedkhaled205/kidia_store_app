@@ -129,7 +129,12 @@ final homeLayoutProvider = FutureProvider.autoDispose.family<HomeLayout, String>
       return _readHomeWithRefresh(
         ref,
         locale,
-        () => design.hydrateHome(catalog, locale: locale, onProgress: publish),
+        () => design.hydrateHome(
+          catalog,
+          locale: locale,
+          onProgress: publish,
+          isActive: () => active && ref.mounted,
+        ),
       );
     }
     // Await the first real packet, rather than manufacturing a Future that
