@@ -10,6 +10,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../features/cart/domain/entities/cart.dart';
 import '../config/app_config.dart';
 import '../commerce/commerce_connection.dart';
+import 'installation_client_id.dart';
 
 final mobileAnalyticsProvider = Provider<MobileAnalytics>((Ref ref) {
   return MobileAnalytics();
@@ -35,7 +36,6 @@ class MobileAnalytics {
       // ignore: prefer_initializing_formals
       _preferences = preferences;
 
-  static const String _clientKey = 'mobishop_mobile_analytics_client_v1';
   static const String _legacyQueueKey = 'mobishop_mobile_analytics_queue_v1';
   static final String _sessionId = _randomIdentifier();
 
@@ -220,17 +220,10 @@ class MobileAnalytics {
     );
   }
 
-  Future<String> _clientId() async {
-    final SharedPreferences preferences = await (_preferences ??=
-        SharedPreferences.getInstance());
-    final String existing = preferences.getString(_clientKey)?.trim() ?? '';
-    if (existing.length >= 8 && existing.length <= 64) {
-      return existing;
-    }
-    final String created = _randomIdentifier();
-    await preferences.setString(_clientKey, created);
-    return created;
-  }
+  Future<String> _clientId() => InstallationClientId.load(
+    AppConfig.apiBaseUrl,
+    preferences: _preferences ??= SharedPreferences.getInstance(),
+  );
 
   Future<void> _enqueue(
     Map<String, Object?> payload, {

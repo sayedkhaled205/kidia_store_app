@@ -271,6 +271,9 @@ final class MobiShop_Push_Service {
 	}
 
 	public function register_device( WP_REST_Request $request ) {
+		if ( null !== $request->get_param( 'binding_version' ) ) {
+			return $this->register_binding( $request );
+		}
 		$token = trim( sanitize_text_field( (string) $request->get_param( 'token' ) ) );
 		if ( strlen( $token ) < 16 || strlen( $token ) > 4096 ) {
 			return new WP_Error( 'mobishop_push_token_invalid', __( 'A valid device token is required.', 'mobi2app-connector' ), array( 'status' => 400 ) );
@@ -279,13 +282,15 @@ final class MobiShop_Push_Service {
 		$platform = in_array( $platform, array( 'android', 'ios', 'web' ), true ) ? $platform : 'android';
 		$key = hash( 'sha256', $token );
 		$client_id = sanitize_text_field( (string) $request->get_param( 'client_id' ) );
-		$user_id = get_current_user_id();
+		// Old clients never provided verified native-session ownership.
+		$user_id = 0;
 		try {
 		$devices = self::mutate_customer_option( self::DEVICES_OPTION, static function ( array $devices ) use ( $token, $key, $platform, $client_id, $request, $user_id ): array {
 		if ( ! self::retain_customer( $user_id ) ) throw new RuntimeException( 'Customer unavailable' );
+		if ( ! empty( $devices[ $key ]['installation_id'] ) ) throw new RuntimeException( 'Protected registration' );
 		// Keep historical registrations, but target only the latest token per installation.
 		foreach ( $devices as $old_key => &$old_device ) {
-			if ( '' !== $client_id && $old_key !== $key && $client_id === ( $old_device['client_id'] ?? '' ) && $platform === ( $old_device['platform'] ?? '' ) ) {
+			if ( empty( $old_device['installation_id'] ) && '' !== $client_id && $old_key !== $key && $client_id === ( $old_device['client_id'] ?? '' ) && $platform === ( $old_device['platform'] ?? '' ) ) {
 				$old_device['enabled'] = false;
 				$old_device['disabled_reason'] = 'token_rotated';
 			}
@@ -301,11 +306,108 @@ final class MobiShop_Push_Service {
 			'test'        => rest_sanitize_boolean( $request->get_param( 'test' ) ),
 			'updated_at'  => time(),
 		);
-		return array_slice( $devices, -5000, null, true );
+		// Never evict revision tombstones or protected registrations via the legacy API.
+		$protected = array_filter( $devices, static fn( $row ) => ! empty( $row['installation_id'] ) );
+		$legacy = array_filter( $devices, static fn( $row ) => empty( $row['installation_id'] ) );
+		return $protected + array_slice( $legacy, -5000, null, true );
 		} );
 		} catch ( Throwable $error ) { return new WP_Error( 'mobishop_push_registration_unavailable', 'Device registration is temporarily unavailable.', array( 'status' => 503 ) ); }
 		update_option( 'mobishop_push_registered_devices', count( $devices ), false );
 		return rest_ensure_response( array( 'registered' => true, 'device_id' => $key ) );
+	}
+
+	/** Bind only a verified session; the installation proof can only manage this device. */
+	private function register_binding( WP_REST_Request $request ) {
+		$id = (string) $request->get_param( 'installation_id' );
+		$proof = (string) $request->get_param( 'installation_proof' );
+		$revision = filter_var( $request->get_param( 'revision' ), FILTER_VALIDATE_INT );
+		$operation = (string) $request->get_param( 'operation' );
+		$token = trim( (string) $request->get_param( 'token' ) );
+		$platform = (string) $request->get_param( 'platform' );
+		$client = (string) $request->get_param( 'client_id' );
+		if ( 2 !== (int) $request->get_param( 'binding_version' ) || ! preg_match( '/^[a-f0-9]{32}$/', $id ) || ! preg_match( '/^[a-f0-9]{64}$/', $proof ) || false === $revision || $revision < 1 || $revision > 9007199254740991 || ! in_array( $operation, array( 'register', 'detach' ), true ) || ! in_array( $platform, array( 'android', 'ios' ), true ) || ( 'register' === $operation && ( strlen( $token ) < 16 || strlen( $token ) > 4096 || ! preg_match( '/^[a-zA-Z0-9_-]{8,160}$/', $client ) ) ) ) {
+			return new WP_Error( 'mobishop_push_binding_invalid', 'Invalid device binding.', array( 'status' => 400 ) );
+		}
+		$context = array( 'user_id' => 0, 'session_hash' => '', 'session_scope' => '', 'expires' => 0 );
+		$credential = trim( (string) $request->get_header( 'X-MobiShop-Session' ) );
+		$has_credential = '' !== $credential || '' !== trim( (string) $request->get_header( 'Authorization' ) );
+		if ( $has_credential ) {
+			if ( ! class_exists( 'MobiShop_Customer_Auth_Endpoint' ) ) return new WP_Error( 'mobishop_push_auth_unavailable', 'Authentication unavailable.', array( 'status' => 503 ) );
+			$context = ( new MobiShop_Customer_Auth_Endpoint() )->session_context_from_request( $request );
+			if ( is_wp_error( $context ) ) return $context;
+		}
+		if ( 'detach' === $operation && $has_credential ) return new WP_Error( 'mobishop_push_binding_invalid', 'Detach uses installation proof only.', array( 'status' => 400 ) );
+		$apply = static function () use ( $request, $id, $proof, $revision, $operation, $token, $platform, $client, $context ) {
+			$result = null;
+			try {
+				self::mutate_customer_option( self::DEVICES_OPTION, static function ( array $rows ) use ( $request, $id, $proof, $revision, $operation, $token, $platform, $client, $context, &$result ): array {
+					$meta_key = 'binding_' . $id;
+					$meta = $rows[ $meta_key ] ?? null;
+					$proof_hash = hash( 'sha256', $proof );
+					$device_key = 'register' === $operation ? hash( 'sha256', $token ) : '';
+					$request_hash = hash( 'sha256', wp_json_encode( array( $operation, $device_key, $client, $platform, $context['session_hash'], (string) $request->get_param( 'locale' ), rest_sanitize_boolean( $request->get_param( 'test' ) ) ) ) );
+					if ( is_array( $meta ) && ! hash_equals( (string) $meta['proof_hash'], $proof_hash ) ) {
+						$result = new WP_Error( 'mobishop_push_proof_invalid', 'Device proof does not match.', array( 'status' => 403 ) ); return $rows;
+					}
+					if ( is_array( $meta ) && ( $revision < (int) $meta['revision'] || ( $revision === (int) $meta['revision'] && ! hash_equals( (string) $meta['request_hash'], $request_hash ) ) ) ) {
+						$result = new WP_Error( 'mobishop_push_revision_stale', 'A newer device operation exists.', array( 'status' => 409 ) ); return $rows;
+					}
+					if ( ! is_array( $meta ) && count( array_filter( array_keys( $rows ), static fn( $key ) => 0 === strpos( (string) $key, 'binding_' ) ) ) >= 5000 ) throw new RuntimeException( 'Registry capacity reached' );
+					// Bound storage without dropping a proof or revision that rejects delayed requests.
+					if ( '' !== $device_key && ! isset( $rows[ $device_key ] ) && count( array_filter( $rows, static fn( $row ) => ! empty( $row['token'] ) ) ) >= 5000 ) throw new RuntimeException( 'Registry capacity reached' );
+					if ( '' !== $device_key && ! empty( $rows[ $device_key ]['installation_id'] ) && $rows[ $device_key ]['installation_id'] !== $id ) {
+						$result = new WP_Error( 'mobishop_push_token_owned', 'Token already belongs to an installation.', array( 'status' => 409 ) ); return $rows;
+					}
+					if ( is_array( $meta ) && $revision === (int) $meta['revision'] ) {
+						$result = array( 'registered' => 'register' === $operation, 'binding_version' => 2, 'revision' => $revision, 'session_scope' => $context['session_scope'] ); return $rows;
+					}
+					foreach ( $rows as &$row ) {
+						if ( ( $row['installation_id'] ?? '' ) === $id && ! empty( $row['token'] ) ) { $row['enabled'] = false; $row['disabled_reason'] = 'binding_replaced'; }
+					}
+					unset( $row );
+					// user_id stays zero on the tombstone: deleting a customer cannot erase operation ordering.
+					$rows[ $meta_key ] = array( 'installation_id' => $id, 'proof_hash' => $proof_hash, 'revision' => $revision, 'request_hash' => $request_hash, 'device_key' => $device_key, 'enabled' => false, 'user_id' => 0 );
+					if ( '' !== $device_key ) {
+						$rows[ $device_key ] = array( 'token' => $token, 'platform' => $platform, 'client_id' => $client, 'user_id' => $context['user_id'], 'session_hash' => $context['session_hash'], 'session_scope' => $context['session_scope'], 'session_expires' => $context['expires'], 'installation_id' => $id, 'binding_revision' => $revision, 'locale' => sanitize_key( (string) $request->get_param( 'locale' ) ), 'test' => rest_sanitize_boolean( $request->get_param( 'test' ) ), 'enabled' => true, 'updated_at' => time() );
+					}
+					$result = array( 'registered' => 'register' === $operation, 'binding_version' => 2, 'revision' => $revision, 'session_scope' => $context['session_scope'] );
+					return $rows;
+				} );
+			} catch ( Throwable $error ) { return new WP_Error( 'mobishop_push_registration_unavailable', 'Device registration is temporarily unavailable.', array( 'status' => 503 ) ); }
+			return is_wp_error( $result ) ? $result : rest_ensure_response( $result );
+		};
+		return $context['user_id'] > 0 ? ( new MobiShop_Customer_Auth_Endpoint() )->with_live_push_session( $context, $apply ) : $apply();
+	}
+
+	/** Called after auth revocation; a late A logout must never detach B. */
+	public static function unbind_session( int $user_id, string $session_hash, callable $after ) {
+		try {
+			self::mutate_customer_option( self::DEVICES_OPTION, static function ( array $rows ) use ( $user_id, $session_hash ): array {
+				foreach ( $rows as &$row ) {
+					if ( $user_id === (int) ( $row['user_id'] ?? 0 ) && hash_equals( $session_hash, (string) ( $row['session_hash'] ?? '' ) ) ) { $row['enabled'] = false; $row['disabled_reason'] = 'session_revoked'; }
+				}
+				unset( $row ); return $rows;
+			} );
+			return $after();
+		} catch ( Throwable $error ) { return new WP_Error( 'mobishop_push_unbind_unavailable', 'Device cleanup is temporarily unavailable.', array( 'status' => 503 ) ); }
+	}
+
+	private static function eligible_device( array $device ): bool {
+		if ( empty( $device['enabled'] ) || empty( $device['token'] ) ) return false;
+		$check = static function () use ( $device ): bool {
+			$valid = false;
+			try {
+				self::mutate_customer_option( self::DEVICES_OPTION, static function ( array $rows ) use ( $device, &$valid ): array {
+					$current = $rows[ hash( 'sha256', $device['token'] ) ] ?? null;
+					$valid = is_array( $current ) && ! empty( $current['enabled'] ) && $current === $device;
+					return $rows;
+				} );
+			} catch ( Throwable $error ) { return false; }
+			return $valid;
+		};
+		if ( empty( $device['installation_id'] ) || (int) ( $device['user_id'] ?? 0 ) <= 0 ) return $check();
+		if ( ! class_exists( 'MobiShop_Customer_Auth_Endpoint' ) ) return false;
+		return true === ( new MobiShop_Customer_Auth_Endpoint() )->with_live_push_session( $device, $check );
 	}
 
 	public function record_event( WP_REST_Request $request ) {
@@ -321,11 +423,11 @@ final class MobiShop_Push_Service {
 			$payload['delivery'] = array( 'mode' => 'managed', 'sent' => 0, 'failed' => 0, 'errors' => array( (string) $status['reason'] ) );
 			return $payload;
 		}
-		$devices = array_values( array_filter( self::devices(), static fn( $device ) => ! empty( $device['enabled'] ) ) );
+		$devices = array_values( array_filter( self::devices(), static fn( $device ) => self::eligible_device( $device ) ) );
 		$target_user_id = absint( $payload['target_user_id'] ?? 0 );
 		$target_client_id = sanitize_text_field( (string) ( $payload['target_client_id'] ?? '' ) );
 		if ( $target_user_id > 0 ) {
-			$devices = array_values( array_filter( $devices, static fn( $device ) => $target_user_id === absint( $device['user_id'] ?? 0 ) ) );
+			$devices = array_values( array_filter( $devices, static fn( $device ) => ! empty( $device['installation_id'] ) && $target_user_id === absint( $device['user_id'] ?? 0 ) ) );
 		} elseif ( '' !== $target_client_id ) {
 			$devices = array_values( array_filter( $devices, static fn( $device ) => $target_client_id === (string) ( $device['client_id'] ?? '' ) ) );
 		}
@@ -367,7 +469,7 @@ final class MobiShop_Push_Service {
 		$customer_metrics = array();
 		return array_values( array_filter( $devices, static function ( $device ) use ( $audience, $segment, &$customer_metrics ): bool {
 			if ( ! is_array( $device ) || empty( $device['enabled'] ) ) return false;
-			$user_id = absint( $device['user_id'] ?? 0 );
+			$user_id = ! empty( $device['installation_id'] ) ? absint( $device['user_id'] ?? 0 ) : 0;
 			if ( 'customers' === $audience ) return $user_id > 0;
 			if ( 'guests' === $audience ) return 0 === $user_id;
 			if ( 'test' === $audience ) return ! empty( $device['test'] );
@@ -538,7 +640,7 @@ final class MobiShop_Push_Service {
 	/** @return array<string,array<string,mixed>> */
 	private static function devices(): array {
 		$devices = get_option( self::DEVICES_OPTION, array() );
-		return is_array( $devices ) ? $devices : array();
+		return is_array( $devices ) ? array_filter( $devices, static fn( $row ) => is_array( $row ) && ! empty( $row['token'] ) ) : array();
 	}
 
 	/** Current installs serialize writers and self-deletion; older standalone integrations retain their API. */
@@ -583,6 +685,8 @@ final class MobiShop_Push_Service {
 		$errors = array();
 		$targets = array_slice( $devices, 0, 500 );
 		foreach ( $targets as $device ) {
+			// Recheck immediately before handoff; provider-accepted notifications cannot be recalled.
+			if ( ! self::eligible_device( $device ) ) continue;
 			$response = ( new MobiShop_License_Manager() )->firebase_service_request(
 				'messages',
 				'POST',
@@ -592,7 +696,7 @@ final class MobiShop_Push_Service {
 					'title'       => (string) ( $payload['title'] ?? '' ),
 					'body'        => (string) ( $payload['message'] ?? '' ),
 					'image_url'   => (string) ( $payload['image_url'] ?? '' ),
-					'data'        => array_map( 'strval', self::action_data( $payload ) ),
+					'data'        => array_map( 'strval', self::action_data( $payload ) + array( 'session_scope' => (string) ( $device['session_scope'] ?? '' ) ) ),
 				), self::delivery_options( $payload ) )
 			);
 			if ( is_wp_error( $response ) ) {

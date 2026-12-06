@@ -6,13 +6,20 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../config/app_config.dart';
+import '../analytics/installation_client_id.dart';
+import 'push_binding_store.dart';
 import 'push_bootstrap_config.dart';
 import 'push_messaging_client.dart';
 import 'foreground_push_notice.dart';
 import 'push_checkout_attribution.dart';
 import 'push_event_outbox.dart';
+
+final pushNotificationServiceProvider = Provider<PushNotificationService>(
+  (ref) => PushNotificationService.instance,
+);
 
 final class PushNotificationService with WidgetsBindingObserver {
   static const Duration _networkTimeout = Duration(seconds: 12);
@@ -37,6 +44,10 @@ final class PushNotificationService with WidgetsBindingObserver {
           (defaultTargetPlatform == TargetPlatform.android ||
               defaultTargetPlatform == TargetPlatform.iOS),
       _observeLifecycle = true,
+      _bindingStore = AppConfig.hasConfiguredStore
+          ? PushBindingStore(AppConfig.apiBaseUrl)
+          : null,
+      _merchantUrl = AppConfig.apiBaseUrl,
       _retryBase = const Duration(seconds: 5);
 
   @visibleForTesting
@@ -46,6 +57,8 @@ final class PushNotificationService with WidgetsBindingObserver {
     required String configUrl,
     String platform = 'android',
     Duration retryBase = const Duration(seconds: 5),
+    PushBindingStore? bindingStore,
+    String merchantUrl = '',
     // Retain readable public names for the dependency-injection seam.
     // ignore: prefer_initializing_formals
   }) : _dio = dio,
@@ -58,6 +71,10 @@ final class PushNotificationService with WidgetsBindingObserver {
        _enabled = true,
        _observeLifecycle = false,
        // ignore: prefer_initializing_formals
+       _bindingStore = bindingStore,
+       // ignore: prefer_initializing_formals
+       _merchantUrl = merchantUrl,
+       // ignore: prefer_initializing_formals
        _retryBase = retryBase;
 
   static final PushNotificationService instance = PushNotificationService._();
@@ -69,6 +86,15 @@ final class PushNotificationService with WidgetsBindingObserver {
   final bool _enabled;
   final bool _observeLifecycle;
   final Duration _retryBase;
+  final PushBindingStore? _bindingStore;
+  final String _merchantUrl;
+  String? _identityToken;
+  String _identityScope = '';
+  int _identityEpoch = 0;
+  bool _identityKnown = false;
+  bool _initialMessageRead = false;
+  Map<String, dynamic>? _pendingScopedAction;
+  final identityChanges = ValueNotifier<int>(0);
   final _storeChangeHints = StreamController<Map<String, dynamic>>.broadcast();
   Stream<Map<String, dynamic>> get storeChangeHints => _storeChangeHints.stream;
   final _openedActions = StreamController<Map<String, dynamic>>.broadcast();
@@ -91,8 +117,51 @@ final class PushNotificationService with WidgetsBindingObserver {
   bool _listening = false;
   bool _observing = false;
   bool _permissionDenied = false;
+  bool _detachNeedsRetry = false;
   bool _active = true;
   bool _disposed = false;
+
+  void setIdentity(String? token) {
+    if (!_enabled || _disposed || (_identityKnown && token == _identityToken)) {
+      return;
+    }
+    _identityKnown = true;
+    _identityToken = token;
+    _identityScope = '';
+    _identityEpoch++;
+    identityChanges.value++;
+    _pendingOpenedAction = null;
+    _pendingScopedAction = null;
+    _ready = false;
+    unawaited(initialize());
+  }
+
+  /// Invalidate locally before any logout wait; persist cleanup without the bearer.
+  Future<void> endIdentity(String token) async {
+    if (!_enabled || _disposed || (_identityKnown && _identityToken != token)) {
+      return;
+    }
+    _identityToken = null;
+    _identityScope = '';
+    _identityKnown = true;
+    _identityEpoch++;
+    identityChanges.value++;
+    _pendingOpenedAction = null;
+    _pendingScopedAction = null;
+    _ready = false;
+    try {
+      _detachNeedsRetry = _bindingStore != null;
+      await _bindingStore?.next(detach: true);
+    } finally {
+      unawaited(initialize());
+    }
+  }
+
+  bool acceptsAction(Map<String, dynamic> data) {
+    final scope = data['session_scope']?.toString() ?? '';
+    return scope.isEmpty ||
+        (_identityKnown && _identityToken != null && scope == _identityScope);
+  }
 
   Map<String, dynamic>? takePendingOpenedAction() {
     final action = _pendingOpenedAction;
@@ -101,7 +170,12 @@ final class PushNotificationService with WidgetsBindingObserver {
   }
 
   Future<void> initialize() {
-    if (_disposed || !_enabled || _configUrl.isEmpty || _ready || !_active) {
+    if (_disposed ||
+        !_enabled ||
+        _configUrl.isEmpty ||
+        _ready ||
+        !_active ||
+        (_bindingStore != null && !_identityKnown)) {
       return Future<void>.value();
     }
     final running = _initializing;
@@ -113,12 +187,31 @@ final class PushNotificationService with WidgetsBindingObserver {
     _retryTimer?.cancel();
     return _initializing = _initialize().whenComplete(() {
       _initializing = null;
-      if (!_ready && !_permissionDenied) _scheduleRetry();
+      if (!_ready && (!_permissionDenied || _detachNeedsRetry)) {
+        _scheduleRetry();
+      }
     });
   }
 
   Future<void> _initialize() async {
+    final epoch = _identityEpoch;
     try {
+      final merchant = Uri.tryParse(_merchantUrl);
+      if (_bindingStore != null && merchant != null) {
+        final endpoint = merchant.replace(
+          path:
+              '${merchant.path.replaceFirst(RegExp(r'/$'), '')}/wp-json/mobishop/v1/push/devices',
+          query: null,
+          fragment: null,
+        );
+        if (!_trustedRegistration(endpoint)) {
+          throw StateError('Untrusted push endpoint');
+        }
+        await _flushPendingDetach(endpoint);
+      }
+      // Cleanup does not need notification permission, and must keep retrying
+      // offline. Once it completes, do not ask a denied permission again.
+      if (_permissionDenied || _disposed) return;
       final uri = Uri.parse(_configUrl);
       if (uri.scheme != 'https' ||
           uri.host.isEmpty ||
@@ -140,6 +233,11 @@ final class PushNotificationService with WidgetsBindingObserver {
         return;
       }
 
+      if (_bindingStore != null &&
+          !_trustedRegistration(config.registrationUrl)) {
+        throw StateError('Push registration does not belong to the merchant');
+      }
+
       await _messaging.configure(options);
       if (_disposed) return;
       _registrationUrl = config.registrationUrl;
@@ -153,10 +251,19 @@ final class PushNotificationService with WidgetsBindingObserver {
       final token = _pendingToken ?? await _messaging.getToken(_platform);
       if (_disposed || token == null || token.isEmpty) return;
       await _registerToken(token);
-      if (_disposed) return;
+      if (_disposed || epoch != _identityEpoch) return;
       if (_pendingToken == token) _pendingToken = null;
       _ready = _pendingToken == null;
       if (_ready) _retryAttempt = 0;
+      final pendingAction = _pendingScopedAction;
+      _pendingScopedAction = null;
+      if (pendingAction != null) {
+        _publishOpenedAction(RemoteMessage(data: pendingAction));
+      }
+      if (!_initialMessageRead) {
+        _initialMessageRead = true;
+        unawaited(_readInitialMessage());
+      }
       unawaited(_flushEvents());
     } catch (_) {
       // Requests can contain device tokens: never log them on failure.
@@ -224,7 +331,6 @@ final class PushNotificationService with WidgetsBindingObserver {
         unawaited(_recordEvent(message, 'opened'));
       }, onError: (Object _) {}),
     );
-    unawaited(_readInitialMessage());
   }
 
   Future<void> _readInitialMessage() async {
@@ -246,7 +352,18 @@ final class PushNotificationService with WidgetsBindingObserver {
   }
 
   void _publishOpenedAction(RemoteMessage message) {
-    if (_disposed || message.data['type'] == 'mobishop_store_change') return;
+    if (!_disposed &&
+        !_ready &&
+        _identityToken != null &&
+        !acceptsAction(message.data)) {
+      _pendingScopedAction = Map<String, dynamic>.from(message.data);
+      return;
+    }
+    if (_disposed ||
+        !acceptsAction(message.data) ||
+        message.data['type'] == 'mobishop_store_change') {
+      return;
+    }
     final action = Map<String, dynamic>.unmodifiable(message.data);
     if (_openedActions.hasListener) {
       _openedActions.add(action);
@@ -258,6 +375,7 @@ final class PushNotificationService with WidgetsBindingObserver {
   void _publishForegroundNotice(RemoteMessage message) {
     // iOS uses its native foreground presentation configured by the SDK adapter.
     if (_disposed ||
+        !acceptsAction(message.data) ||
         _platform != 'android' ||
         message.data['type'] == 'mobishop_store_change') {
       return;
@@ -284,6 +402,7 @@ final class PushNotificationService with WidgetsBindingObserver {
       });
 
   Future<String> _loadClientId() async {
+    if (_merchantUrl.isNotEmpty) return InstallationClientId.load(_merchantUrl);
     final preferences = await SharedPreferences.getInstance();
     var clientId = preferences.getString('mobishop_push_client_id') ?? '';
     if (clientId.isEmpty) {
@@ -299,6 +418,36 @@ final class PushNotificationService with WidgetsBindingObserver {
     if (_disposed || url == null) return;
     final clientId = await _getClientId();
     if (_disposed) return;
+    final store = _bindingStore;
+    if (store != null) {
+      final epoch = _identityEpoch;
+      final credential = _identityToken;
+      if (!_trustedRegistration(url)) {
+        throw StateError('Untrusted push endpoint');
+      }
+      await _flushPendingDetach(url);
+      if (_disposed || epoch != _identityEpoch) return;
+      final operation = await store.next(detach: false);
+      if (_disposed || epoch != _identityEpoch) return;
+      final response = await _sendBinding(url, {
+        ...PushBindingStore.request(operation),
+        'operation': 'register',
+        'token': token,
+        'platform': _platform,
+        'client_id': clientId,
+        'locale': AppConfig.storeLocale,
+        'test': AppConfig.isTestBuild,
+      }, credential: credential);
+      if (_disposed || epoch != _identityEpoch) return;
+      final scope = response['session_scope']?.toString() ?? '';
+      if (credential != null &&
+          !RegExp(r'^mss1_[a-f0-9]{64}$').hasMatch(scope)) {
+        throw StateError('Missing verified push owner');
+      }
+      _identityScope = scope;
+      await store.acknowledge(operation['revision'] as int);
+      return;
+    }
     await _dio.postUri<dynamic>(
       url,
       data: <String, dynamic>{
@@ -311,14 +460,92 @@ final class PushNotificationService with WidgetsBindingObserver {
     );
   }
 
+  bool _trustedRegistration(Uri? endpoint) {
+    final merchant = Uri.tryParse(_merchantUrl.trim());
+    if (endpoint == null ||
+        merchant == null ||
+        merchant.scheme != 'https' ||
+        merchant.host.isEmpty ||
+        merchant.userInfo.isNotEmpty) {
+      return false;
+    }
+    final prefix = merchant.path.replaceFirst(RegExp(r'/$'), '');
+    return endpoint.scheme == 'https' &&
+        endpoint.origin == merchant.origin &&
+        endpoint.userInfo.isEmpty &&
+        endpoint.path == '$prefix/wp-json/mobishop/v1/push/devices' &&
+        !endpoint.hasQuery &&
+        !endpoint.hasFragment;
+  }
+
+  Future<void> _flushPendingDetach(Uri endpoint) async {
+    final store = _bindingStore;
+    if (store == null) return;
+    _detachNeedsRetry = true;
+    if (await store.pendingDetach() == null) {
+      _detachNeedsRetry = false;
+      return;
+    }
+    final detach = await store.next(detach: true);
+    await _sendBinding(endpoint, {
+      ...PushBindingStore.request(detach),
+      'operation': 'detach',
+      'platform': _platform,
+    });
+    await store.acknowledge(detach['revision'] as int);
+    _detachNeedsRetry = await store.pendingDetach() != null;
+  }
+
+  Future<Map<String, dynamic>> _sendBinding(
+    Uri url,
+    Map<String, dynamic> body, {
+    String? credential,
+  }) async {
+    final response = await _dio.postUri<dynamic>(
+      url,
+      data: body,
+      options: Options(
+        followRedirects: false,
+        maxRedirects: 0,
+        headers: {'X-MobiShop-Session': ?credential},
+      ),
+    );
+    if (response.realUri != url ||
+        (response.statusCode ?? 0) < 200 ||
+        (response.statusCode ?? 0) >= 300 ||
+        response.data is! Map ||
+        response.data['binding_version'] != 2 ||
+        response.data['registered'] != (body['operation'] == 'register') ||
+        response.data['revision'] != body['revision']) {
+      throw StateError('Push binding was not acknowledged');
+    }
+    return Map<String, dynamic>.from(response.data as Map);
+  }
+
   Future<void> _recordEvent(RemoteMessage message, String event) async {
     final url = _eventsUrl;
     final notificationId = message.data['notification_id']?.toString() ?? '';
-    if (_disposed || url == null || notificationId.isEmpty) return;
+    if (_disposed ||
+        !acceptsAction(message.data) ||
+        url == null ||
+        notificationId.isEmpty) {
+      return;
+    }
+    final epoch = _identityEpoch;
     try {
       final clientId = await _getClientId();
-      if (_disposed) return;
-      if (event == 'opened') await PushCheckoutAttribution.opened(url);
+      if (_disposed || epoch != _identityEpoch || !acceptsAction(message.data)) {
+        return;
+      }
+      // Customer attribution is already tied to the verified notification owner;
+      // don't leave an anonymous click marker that could follow a new account.
+      if (event == 'opened' &&
+          (message.data['session_scope']?.toString() ?? '').isEmpty) {
+        await PushCheckoutAttribution.opened(url);
+      }
+      if (_disposed || epoch != _identityEpoch || !acceptsAction(message.data)) {
+        return;
+      }
       final pending = await _eventOutbox?.enqueue(<String, dynamic>{
         'notification_id': notificationId,
         'event': event,
@@ -356,5 +583,6 @@ final class PushNotificationService with WidgetsBindingObserver {
     await _storeChangeHints.close();
     await _openedActions.close();
     await _foregroundNotices.close();
+    identityChanges.dispose();
   }
 }

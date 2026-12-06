@@ -535,7 +535,7 @@ final class MobiShop_Customer_Auth_Endpoint {
 		}
 
 		// Preserve optional integrations' callback contract after verified revocation.
-		// The bundled service currently has no per-session unbind capability.
+		// Keep other devices and replacement accounts bound to their own sessions.
 		if ( is_callable( array( 'MobiShop_Push_Service', 'unbind_session' ) ) ) {
 			$result = MobiShop_Push_Service::unbind_session( $context['user_id'], $context['session_hash'], static fn() => true );
 			if ( is_wp_error( $result ) ) {
@@ -573,6 +573,21 @@ final class MobiShop_Customer_Auth_Endpoint {
 	/** Non-secret, domain-separated opaque scope, stable for this session only. */
 	private function scope_for_session( string $session_hash ): string {
 		return 'mss1_' . hash_hmac( 'sha256', 'mobishop-push-session-scope-v1|' . $session_hash, wp_salt( 'auth' ) );
+	}
+
+	/** Internal push operation: user-session lease always precedes the device lease. */
+	public function with_live_push_session( array $binding, callable $operation ) {
+		$user_id = (int) ( $binding['user_id'] ?? 0 );
+		$hash = (string) ( $binding['session_hash'] ?? '' );
+		if ( $user_id <= 0 || ! preg_match( '/^[a-f0-9]{64}$/', $hash ) ) return $this->unauthorized_error();
+		$outcome = $this->unauthorized_error();
+		$guard = $this->mutate_sessions( $user_id, function ( array $current ) use ( $user_id, $hash, $operation, &$outcome ): array {
+			if ( $this->user_for_session_hash( $user_id, $hash, $current ) instanceof WP_User ) {
+				$outcome = $operation();
+			}
+			return $current;
+		} );
+		return is_wp_error( $guard ) ? $guard : $outcome;
 	}
 
 	/**
@@ -803,11 +818,16 @@ final class MobiShop_Customer_Auth_Endpoint {
 		}
 		$user_id = (int) $matches[1];
 		$target  = $this->token_hash( $token );
+		wp_cache_delete( $user_id, 'user_meta' );
+		return $this->user_for_session_hash( $user_id, $target, $this->sessions_for( $user_id ) );
+	}
+
+	/** Share the complete session policy with internal push eligibility checks. */
+	private function user_for_session_hash( int $user_id, string $target, array $sessions ): ?WP_User {
 		$now     = time();
 		$matched = false;
-		wp_cache_delete( $user_id, 'user_meta' );
 
-		foreach ( $this->sessions_for( $user_id ) as $session ) {
+		foreach ( $sessions as $session ) {
 			if ( (int) $session['expires'] <= $now ) {
 				continue;
 			}
