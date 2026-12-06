@@ -10,11 +10,13 @@ import 'package:go_router/go_router.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mobishop_store_app/core/analytics/installation_client_id.dart';
+import 'package:mobishop_store_app/core/config/app_config.dart';
 import 'package:mobishop_store_app/core/push/push_binding_store.dart';
 import 'package:mobishop_store_app/core/push/push_bootstrap_config.dart';
 import 'package:mobishop_store_app/core/push/push_messaging_client.dart';
 import 'package:mobishop_store_app/core/push/push_notification_service.dart';
 import 'package:mobishop_store_app/core/push/push_identity_host.dart';
+import 'package:mobishop_store_app/core/push/push_checkout_attribution.dart';
 import 'package:mobishop_store_app/core/push/native_push_actions_host.dart';
 import 'package:mobishop_store_app/core/push/foreground_push_notice.dart';
 import 'package:mobishop_store_app/features/auth/data/network/auth_api_transport.dart';
@@ -24,6 +26,7 @@ import 'package:mobishop_store_app/features/auth/data/storage/social_auth_pendin
 import 'package:mobishop_store_app/features/auth/domain/entities/auth_session.dart';
 import 'package:mobishop_store_app/features/auth/domain/entities/auth_user.dart';
 import 'package:mobishop_store_app/features/auth/presentation/providers/auth_providers.dart';
+import 'package:mobishop_store_app/features/checkout/data/network/checkout_api_transport.dart';
 
 const _merchant = 'https://fixture.example.invalid';
 final _scopeA = 'mss1_${'a' * 64}';
@@ -488,6 +491,184 @@ void main() {
     },
   );
 
+  test(
+    'attribution audit: scoped open belongs to checkout A but not B or guest',
+    () async {
+      final h = _Harness();
+      addTearDown(h.dispose);
+      h.service.setIdentity('fixture-account-a');
+      await _drain();
+      h.messaging.opened.add(
+        RemoteMessage(
+          data: {
+            'notification_id': 'fixture-scoped-campaign-a',
+            'session_scope': _scopeA,
+            'destination': 'cart',
+          },
+        ),
+      );
+      await _drain();
+      expect(
+        h.events.where((r) => _body(r)['event'] == 'opened'),
+        hasLength(1),
+      );
+      final client = _body(h.registers.first)['client_id'];
+      final checkoutA = await _mockCheckout('fixture-account-a');
+      h.service.setIdentity('fixture-account-b');
+      await _drain();
+      final checkoutB = await _mockCheckout('fixture-account-b');
+      final checkoutGuest = await _mockCheckout(null);
+      expect(checkoutA.headers['X-MobiShop-Session'], 'fixture-account-a');
+      expect(
+        checkoutA.headers['X-MobiShop-Push-Client'],
+        client,
+        reason:
+            'An accepted scoped open must reach the existing server order attribution hook.',
+      );
+      expect(checkoutB.headers['X-MobiShop-Push-Client'], isNull);
+      expect(checkoutGuest.headers['X-MobiShop-Push-Client'], isNull);
+    },
+    skip: !AppConfig.hasConfiguredStore,
+  );
+
+  test(
+    'attribution audit: old anonymous marker cannot expose newer scoped campaign to B',
+    () async {
+      final h = _Harness();
+      addTearDown(h.dispose);
+      h.service.setIdentity(null);
+      await _drain();
+      h.messaging.opened.add(
+        const RemoteMessage(
+          data: {
+            'notification_id': 'fixture-anonymous-campaign',
+            'destination': 'home',
+          },
+        ),
+      );
+      await _drain();
+      final guestBefore = await _mockCheckout(null);
+      expect(guestBefore.headers['X-MobiShop-Push-Client'], isNotNull);
+      h.service.setIdentity('fixture-account-a');
+      await _drain();
+      h.messaging.opened.add(
+        RemoteMessage(
+          data: {
+            'notification_id': 'fixture-newer-scoped-campaign-a',
+            'session_scope': _scopeA,
+            'destination': 'cart',
+          },
+        ),
+      );
+      await _drain();
+      expect(
+        h.events.where((r) => _body(r)['event'] == 'opened'),
+        hasLength(2),
+      );
+      h.service.setIdentity('fixture-account-b');
+      await _drain();
+      final checkoutB = await _mockCheckout('fixture-account-b');
+      final guestAfter = await _mockCheckout(null);
+      expect(
+        checkoutB.headers['X-MobiShop-Push-Client'],
+        isNull,
+        reason:
+            'The server selects latest opened by client hash: an old public marker must not authorize attribution to A latest campaign for B.',
+      );
+      expect(guestAfter.headers['X-MobiShop-Push-Client'], isNull);
+    },
+    skip: !AppConfig.hasConfiguredStore,
+  );
+
+  test(
+    'attribution audit: legacy ownerless marker works only for guest checkout',
+    () async {
+      SharedPreferences.setMockInitialValues({
+        'mobishop_push_client_id': 'legacy-attribution-fixture',
+        'mobishop_push_click_$_merchant': DateTime.now().millisecondsSinceEpoch,
+        'mobishop_push_click_${_merchant}_client': 'legacy-attribution-fixture',
+      });
+      final guest = await _mockCheckout(null);
+      final signedIn = await _mockCheckout('fixture-account-a');
+      expect(
+        guest.headers['X-MobiShop-Push-Client'],
+        'legacy-attribution-fixture',
+      );
+      expect(
+        signedIn.headers['X-MobiShop-Push-Client'],
+        isNull,
+        reason: 'A legacy marker does not prove a current customer owner.',
+      );
+    },
+    skip: !AppConfig.hasConfiguredStore,
+  );
+
+  test(
+    'attribution audit: scoped marker persists fingerprint and never the raw credential',
+    () async {
+      const credential = 'fixture-private-credential-do-not-persist';
+      SharedPreferences.setMockInitialValues({
+        'mobishop_push_client_id': 'privacy-fixture-client',
+      });
+      await PushCheckoutAttribution.opened(
+        Uri.parse('$_merchant/wp-json/mobishop/v1/push/events'),
+        sessionToken: credential,
+      );
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString('mobishop_push_click_${_merchant}_v2');
+      expect(raw, isNotNull);
+      final record = jsonDecode(raw!) as Map;
+      expect(record['owner'], matches(RegExp(r'^[a-f0-9]{64}$')));
+      expect(record['client'], 'privacy-fixture-client');
+      expect(record['clicked'], isA<int>());
+      final allValues = jsonEncode({
+        for (final key in prefs.getKeys()) key: prefs.get(key),
+      });
+      expect(allValues, isNot(contains(credential)));
+      final checkout = await _mockCheckout(credential);
+      expect(
+        checkout.headers['X-MobiShop-Push-Client'],
+        'privacy-fixture-client',
+      );
+      expect(checkout.headers['X-MobiShop-Session'], credential);
+    },
+    skip: !AppConfig.hasConfiguredStore,
+  );
+
+  test(
+    'attribution audit: corrupt v2 marker fails closed instead of reviving old anonymous marker',
+    () async {
+      for (final invalid in [
+        '{invalid-json',
+        '[]',
+        jsonEncode({
+          'owner': 'guest',
+          'client': 'corrupt-fixture-client',
+          'clicked': 'not-a-time',
+        }),
+        jsonEncode({
+          'owner': null,
+          'client': 'corrupt-fixture-client',
+          'clicked': DateTime.now().millisecondsSinceEpoch,
+        }),
+      ]) {
+        SharedPreferences.setMockInitialValues({
+          'mobishop_push_client_id': 'corrupt-fixture-client',
+          'mobishop_push_click_$_merchant':
+              DateTime.now().millisecondsSinceEpoch,
+          'mobishop_push_click_${_merchant}_client': 'corrupt-fixture-client',
+          'mobishop_push_click_${_merchant}_v2': invalid,
+        });
+        final guest = await _mockCheckout(null);
+        final customer = await _mockCheckout('fixture-account-a');
+        expect(guest.headers['X-MobiShop-Push-Client'], isNull);
+        expect(customer.headers['X-MobiShop-Push-Client'], isNull);
+        expect(customer.headers['X-MobiShop-Session'], 'fixture-account-a');
+      }
+    },
+    skip: !AppConfig.hasConfiguredStore,
+  );
+
   testWidgets(
     'host rejects a previously accepted notice queued across account switch',
     (tester) async {
@@ -664,6 +845,40 @@ GoRouter _router() => GoRouter(
     ),
   ],
 );
+
+Future<RequestOptions> _mockCheckout(String? credential) async {
+  late RequestOptions captured;
+  final dio = Dio()
+    ..interceptors.add(
+      InterceptorsWrapper(
+        onRequest: (request, handler) {
+          captured = request;
+          handler.resolve(
+            Response(
+              requestOptions: request,
+              statusCode: 200,
+              data: {'order_id': 7},
+            ),
+          );
+        },
+      ),
+    );
+  try {
+    final transport = StoreApiCheckoutTransport(
+      storeUri: Uri.parse(_merchant),
+      dio: dio,
+      authTokenReader: credential == null ? null : () => credential,
+    );
+    await transport.placeOrder(
+      cartToken: 'fixture-cart',
+      idempotencyKey: 'fixture-key',
+      body: const {},
+    );
+    return captured;
+  } finally {
+    dio.close();
+  }
+}
 
 Map<String, dynamic> _body(RequestOptions request) =>
     Map<String, dynamic>.from(request.data as Map);

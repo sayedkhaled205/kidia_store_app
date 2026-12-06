@@ -532,18 +532,24 @@ final class PushNotificationService with WidgetsBindingObserver {
       return;
     }
     final epoch = _identityEpoch;
+    final credential = _identityToken;
     try {
       final clientId = await _getClientId();
-      if (_disposed || epoch != _identityEpoch || !acceptsAction(message.data)) {
+      if (_disposed ||
+          epoch != _identityEpoch ||
+          !acceptsAction(message.data)) {
         return;
       }
-      // Customer attribution is already tied to the verified notification owner;
-      // don't leave an anonymous click marker that could follow a new account.
-      if (event == 'opened' &&
-          (message.data['session_scope']?.toString() ?? '').isEmpty) {
-        await PushCheckoutAttribution.opened(url);
+      if (event == 'opened') {
+        await PushCheckoutAttribution.opened(
+          url,
+          sessionToken: credential,
+          isCurrent: () => !_disposed && epoch == _identityEpoch,
+        );
       }
-      if (_disposed || epoch != _identityEpoch || !acceptsAction(message.data)) {
+      if (_disposed ||
+          epoch != _identityEpoch ||
+          !acceptsAction(message.data)) {
         return;
       }
       final pending = await _eventOutbox?.enqueue(<String, dynamic>{

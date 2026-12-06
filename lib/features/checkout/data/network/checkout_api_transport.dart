@@ -264,6 +264,7 @@ class StoreApiCheckoutTransport
     headers.addAll(
       await PushCheckoutAttribution.headers(
         requestUri,
+        sessionToken: requestSession,
       ).timeout(const Duration(milliseconds: 300), onTimeout: () => const {}),
     );
     _assertCurrentSession(requestSession);
