@@ -35,6 +35,7 @@ final class MobiShop_Page_Layout_Store {
 				self::field( 'arrow_style', __( 'Arrow shape', 'mobishop' ), 'select', 'circle', array( 'circle' => __( 'Circle', 'mobishop' ), 'rounded' => __( 'Rounded', 'mobishop' ), 'plain' => __( 'Plain', 'mobishop' ) ) ),
 				self::field( 'arrow_position', __( 'Arrow position', 'mobishop' ), 'select', 'sides', array( 'sides' => __( 'Sides', 'mobishop' ), 'top' => __( 'Top', 'mobishop' ), 'bottom' => __( 'Bottom', 'mobishop' ) ) ),
 				self::field( 'arrow_placement', __( 'Arrow placement', 'mobishop' ), 'select', 'inside', array( 'inside' => __( 'Inside card', 'mobishop' ), 'outside' => __( 'Outside card', 'mobishop' ) ) ),
+				self::field( 'arrow_gap', __( 'Arrow spacing', 'mobishop' ), 'number', '', array(), 0, 24, 'any' ),
 				self::field( 'arrow_size', __( 'Arrow size', 'mobishop' ), 'number', 22, array(), 16, 36, 'any' ),
 				self::field( 'arrow_color', __( 'Arrow color', 'mobishop' ), 'color', '#1F2933' ),
 				self::field( 'arrow_background', __( 'Arrow background', 'mobishop' ), 'color', '#FFFFFF' ),

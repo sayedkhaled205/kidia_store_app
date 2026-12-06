@@ -1180,7 +1180,10 @@ class QuickLinksBlockWidget extends StatelessWidget {
                   block.arrowPosition == 'sides' &&
                   block.items.length > block.columns;
               final sideInset = outsideSides
-                  ? CarouselArrowLayout.outsideSideWidth(block.arrowSize)
+                  ? CarouselArrowLayout.outsideSideWidth(
+                      block.arrowSize,
+                      gap: block.arrowGap,
+                    )
                   : 16.0;
               final double contentWidth = (constraints.maxWidth - sideInset * 2)
                   .clamp(0, double.infinity)

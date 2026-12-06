@@ -82,6 +82,211 @@ Future<void> _pump(
 }
 
 void main() {
+  for (final entry in <String, List<Object?>>{
+    'invalid or blank': [null, '', ' ', 'invalid', false, double.nan, 'NaN'],
+    'out-of-range': [-1, -0.01, 24.01, 25, double.infinity, -double.infinity, '25'],
+  }.entries) {
+    testWidgets('Catalog ${entry.key} arrow gap preserves legacy geometry', (
+      tester,
+    ) async {
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      for (final direction in TextDirection.values) {
+        for (final position in ['sides', 'top', 'bottom']) {
+          final settings = <String, dynamic>{
+            'columns': 2,
+            'show_arrows': true,
+            'arrow_placement': 'outside',
+            'arrow_position': position,
+            'arrow_size': 22,
+          };
+          await _pump(
+            tester,
+            direction: direction,
+            itemWidth: 260,
+            settings: settings,
+          );
+          await tester.pumpAndSettle();
+          List<Rect> geometry() => [
+            tester.getRect(find.byType(ListView)),
+            tester.getRect(find.byKey(const ValueKey<int>(1))),
+            tester.getRect(find.byKey(const ValueKey<int>(2))),
+            tester.getRect(_button('previous')),
+            tester.getRect(_button('next')),
+          ];
+          final legacy = geometry();
+          if (position == 'sides') {
+            expect(legacy.first.left, 32);
+            expect(legacy.first.right, 390 - 32);
+            expect(legacy.last.width, 32);
+          }
+          for (final value in entry.value) {
+            await _pump(
+              tester,
+              direction: direction,
+              itemWidth: 260,
+              settings: {...settings, 'arrow_gap': value},
+            );
+            await tester.pumpAndSettle();
+            expect(
+              geometry(),
+              legacy,
+              reason: '$direction/$position arrow_gap=$value',
+            );
+            expect(tester.takeException(), isNull);
+          }
+        }
+      }
+    });
+  }
+  for (final direction in TextDirection.values) {
+    for (final width in [320.0, 390.0, 430.0]) {
+      testWidgets(
+        'arrow gap reclaims two full Catalog slots $direction $width',
+        (tester) async {
+          final controller = ScrollController();
+          addTearDown(controller.dispose);
+          addTearDown(tester.view.resetPhysicalSize);
+          addTearDown(tester.view.resetDevicePixelRatio);
+          final tapped = <int>[];
+          var previousWidth = 0.0;
+          for (final gap in [24.0, 6.0, 0.0]) {
+            await _pump(
+              tester,
+              width: width,
+              direction: direction,
+              controller: controller,
+              itemWidth: 260,
+              onTap: tapped.add,
+              settings: {
+                'columns': 2,
+                'show_arrows': true,
+                'arrow_placement': 'outside',
+                'arrow_position': 'sides',
+                'arrow_size': 22,
+                'arrow_gap': gap,
+              },
+            );
+            await tester.pumpAndSettle();
+            controller.jumpTo(0);
+            await tester.pumpAndSettle();
+            final viewport = tester.getRect(find.byType(ListView));
+            final cardWidth = (width - 2 * (26 + gap) - 12) / 2;
+            final left = tester.getRect(
+              _button(direction == TextDirection.ltr ? 'previous' : 'next'),
+            );
+            final right = tester.getRect(
+              _button(direction == TextDirection.ltr ? 'next' : 'previous'),
+            );
+            expect(left.left, 0);
+            expect(right.right, width);
+            expect(left.width, 26);
+            expect(right.width, 26);
+            expect(viewport.left - left.right, closeTo(gap, .01));
+            expect(right.left - viewport.right, closeTo(gap, .01));
+            expect(cardWidth, greaterThan(previousWidth));
+            previousWidth = cardWidth;
+            void complete(int id) {
+              final rect = tester.getRect(find.byKey(ValueKey<int>(id)));
+              expect(rect.width, closeTo(cardWidth, .01));
+              expect(rect.left, greaterThanOrEqualTo(viewport.left - .01));
+              expect(rect.right, lessThanOrEqualTo(viewport.right + .01));
+              expect(rect.bottom, lessThanOrEqualTo(viewport.bottom + .01));
+            }
+
+            complete(1);
+            complete(2);
+            await tester.tap(_button('next'));
+            await tester.pumpAndSettle();
+            expect(controller.offset, closeTo(cardWidth + 12, .01));
+            complete(2);
+            complete(3);
+            controller.jumpTo(controller.position.maxScrollExtent);
+            await tester.pumpAndSettle();
+            complete(7);
+            complete(8);
+            await tester.tap(find.byKey(const ValueKey<int>(8)));
+            expect(tapped.last, 7);
+            expect(tester.takeException(), isNull);
+          }
+        },
+      );
+    }
+    for (final position in ['top', 'bottom']) {
+      testWidgets('Catalog outside $position gap is vertical only $direction', (
+        tester,
+      ) async {
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        for (final gap in [0.0, 6.0, 24.0]) {
+          await _pump(
+            tester,
+            direction: direction,
+            settings: {
+              'show_arrows': true,
+              'arrow_placement': 'outside',
+              'arrow_position': position,
+              'arrow_gap': gap,
+            },
+          );
+          await tester.pumpAndSettle();
+          final viewport = tester.getRect(find.byType(ListView));
+          final arrow = tester.getRect(_button('next'));
+          expect(
+            position == 'top'
+                ? viewport.top - arrow.bottom
+                : arrow.top - viewport.bottom,
+            closeTo(gap, .01),
+          );
+          expect(tester.getSize(find.byKey(const ValueKey<int>(1))).width, 164);
+          expect(tester.takeException(), isNull);
+        }
+      });
+    }
+  }
+  for (final position in ['sides', 'top', 'bottom']) {
+    for (final arrows in [true, false]) {
+      testWidgets('Catalog inside/off ignores arrow gap $position $arrows', (
+        tester,
+      ) async {
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        Rect? before;
+        for (final gap in [null, 0, 24]) {
+          await _pump(
+            tester,
+            settings: {
+              'show_arrows': arrows,
+              'arrow_placement': arrows ? 'inside' : 'outside',
+              'arrow_position': position,
+              'arrow_gap': ?gap,
+            },
+          );
+          await tester.pumpAndSettle();
+          final rect = tester.getRect(find.byType(ListView));
+          if (before != null) expect(rect, before);
+          before = rect;
+          expect(tester.getSize(find.byKey(const ValueKey<int>(1))).width, 164);
+          expect(tester.takeException(), isNull);
+        }
+      });
+    }
+  }
+  test('Home carries explicit arrow gap into the shared Catalog settings', () {
+    final value = HomeBlockModel.fromJson({
+      'id': 'gap',
+      'type': 'product_grid',
+      'enabled': true,
+      'data': {
+        'items': <dynamic>[],
+        'catalog_settings': {'columns': 2, 'arrow_gap': 24},
+        'arrow_gap': 0,
+      },
+    }) as ProductGridBlock;
+    expect(value.catalogSettings!['arrow_gap'], 0);
+    expect(value.catalogSettings!['columns'], 2);
+  });
+
   for (final direction in TextDirection.values) {
     for (final iconSize in [22.0, 36.0]) {
       testWidgets(

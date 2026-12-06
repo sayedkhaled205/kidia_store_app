@@ -546,4 +546,12 @@ abstract class MobiShop_Block {
 			'value' => $value,
 		);
 	}
+
+	/** Optional spacing: blank/invalid input retains the native legacy geometry. */
+	protected function arrow_gap_settings( array $settings ): array {
+		$value = $settings['arrow_gap'] ?? null;
+		if ( ! is_int( $value ) && ! is_float( $value ) && ! ( is_string( $value ) && preg_match( '/^-?(?:\d+(?:\.\d+)?|\.\d+)$/D', $value ) ) ) { return array(); }
+		$number = (float) $value;
+		return is_finite( $number ) && $number >= 0 && $number <= 24 ? array( 'arrow_gap' => $number ) : array();
+	}
 }

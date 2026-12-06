@@ -224,11 +224,11 @@
 			refreshCategorySource(card);
 			// Navigation belongs to this Home row; keep hidden values when switching layouts.
 			var arrows = card.querySelector('input[type="checkbox"][name$="[settings][show_arrows]"]');
-			['show_arrows','arrow_style','arrow_position','arrow_placement','arrow_size','arrow_color','arrow_background'].forEach(function (key) {
+			['show_arrows','arrow_style','arrow_position','arrow_placement','arrow_gap','arrow_size','arrow_color','arrow_background'].forEach(function (key) {
 				var control = key === 'show_arrows' ? arrows : input(key);
 				var field = control && control.closest('.mobishop-builder-field');
 				if (!field) return;
-				var visible = (layout.value === 'carousel' && (key === 'show_arrows' || !!(arrows && arrows.checked))) || Boolean(field.querySelector(':invalid'));
+				var visible = (layout.value === 'carousel' && (key === 'show_arrows' || !!(arrows && arrows.checked)) && (key !== 'arrow_gap' || !!(input('arrow_placement') && input('arrow_placement').value === 'outside'))) || Boolean(field.querySelector(':invalid'));
 				field.hidden = !visible;
 				if (visible) field.style.removeProperty('display'); else field.style.setProperty('display','none','important');
 			});
@@ -274,10 +274,13 @@
 				else element.style.setProperty('display', 'none', 'important');
 			}
 			show(section, field('layout').value === 'carousel');
-			section.querySelectorAll('[data-quick-arrow-field]').forEach(function (element) {
+			card.querySelectorAll('[data-quick-arrow-field]').forEach(function (element) {
 				var sharedDotsColor = element.querySelector('[name$="[settings][arrow_color]"]') && field('show_dots').checked;
-				show(element, field('show_arrows').checked || sharedDotsColor);
+				var isGap = element.querySelector('[name$="[settings][arrow_gap]"]');
+                show(element, field('layout').value === 'carousel' && ((field('show_arrows').checked && (!isGap || !!(field('arrow_placement') && field('arrow_placement').value === 'outside'))) || sharedDotsColor));
 			});
+			var arrowRow = card.querySelector('.mobishop-carousel-arrow-row');
+			if (arrowRow) show(arrowRow, field('layout').value === 'carousel');
 			section.querySelectorAll('[data-quick-autoplay-field]').forEach(function (element) { show(element, field('auto_play').checked); });
 		});
 	}

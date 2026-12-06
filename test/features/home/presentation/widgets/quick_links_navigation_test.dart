@@ -92,6 +92,201 @@ Future<void> finish(WidgetTester tester) async {
 }
 
 void main() {
+  test('QuickLinks arrow gap is nullable and bounded', () {
+    expect(block({}).arrowGap, isNull);
+    for (final value in [null, '']) {
+      expect(block({'arrow_gap': value}).arrowGap, isNull);
+    }
+    for (final value in [0, 6, 24, '6']) {
+      expect(block({'arrow_gap': value}).arrowGap, double.parse('$value'));
+    }
+    for (final value in [
+      -1,
+      25,
+      'invalid',
+      double.nan,
+      double.infinity,
+      'NaN',
+    ]) {
+      expect(() => block({'arrow_gap': value}), throwsFormatException);
+    }
+  });
+  for (final direction in TextDirection.values) {
+    for (final width in [320.0, 390.0, 430.0]) {
+      testWidgets(
+        'QuickLinks gap fits two complete artworks $direction $width',
+        (tester) async {
+          tester.view.devicePixelRatio = 1;
+          tester.view.physicalSize = Size(width, 800);
+          addTearDown(tester.view.resetPhysicalSize);
+          addTearDown(tester.view.resetDevicePixelRatio);
+          final tapped = <String>[];
+          var lastSlotWidth = 0.0;
+          for (final gap in [24.0, 6.0, 0.0]) {
+            final value = block({
+              'columns': 2,
+              'layout': 'carousel',
+              'image_shape': 'square',
+              'item_size': 140,
+              'gap': 4,
+              'content_scale': 120,
+              'show_labels': true,
+              'show_arrows': true,
+              'arrow_position': 'sides',
+              'arrow_placement': 'outside',
+              'arrow_size': 22,
+              'arrow_gap': gap,
+              'loop': false,
+            }, count: 8);
+            await tester.pumpWidget(
+              ProviderScope(
+                child: MaterialApp(
+                  home: Directionality(
+                    textDirection: direction,
+                    child: Scaffold(
+                      body: HomeBlockFrame(
+                        block: value,
+                        child: QuickLinksBlockWidget(
+                          block: value,
+                          onAction: (action) => tapped.add(action.value),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            );
+            await tester.pump();
+            await tester.pump(const Duration(milliseconds: 400));
+            await tester.pump();
+            final controller = tester
+                .widget<ListView>(find.byType(ListView))
+                .controller!;
+            controller.jumpTo(0);
+            await tester.pump();
+            await tester.pump(const Duration(milliseconds: 400));
+            await tester.pump();
+            final viewport = tester.getRect(find.byType(ListView));
+            final left = tester.getRect(
+              direction == TextDirection.ltr ? previous() : next(),
+            );
+            final right = tester.getRect(
+              direction == TextDirection.ltr ? next() : previous(),
+            );
+            expect(left.left, 0);
+            expect(right.right, width);
+            expect(left.width, 26);
+            expect(right.width, 26);
+            expect(viewport.left - left.right, closeTo(gap, .01));
+            expect(right.left - viewport.right, closeTo(gap, .01));
+            Finder artwork(int i) => find.byWidgetPredicate(
+              (widget) =>
+                  widget is AppNetworkImage &&
+                  widget.imageUrl == 'https://example.com/$i.webp',
+            );
+            final slot = tester.getRect(
+              find
+                  .ancestor(of: artwork(0), matching: find.byType(InkWell))
+                  .first,
+            );
+            expect(slot.width, greaterThan(lastSlotWidth));
+            lastSlotWidth = slot.width;
+            Future<void> complete(int start) async {
+              for (var i = start; i < start + 2; i++) {
+                for (final finder in [artwork(i), find.text('Link $i')]) {
+                  final rect = tester.getRect(finder);
+                  expect(rect.left, greaterThanOrEqualTo(viewport.left - .01));
+                  expect(rect.right, lessThanOrEqualTo(viewport.right + .01));
+                  expect(rect.bottom, lessThanOrEqualTo(viewport.bottom + .01));
+                }
+                await tester.tap(artwork(i));
+                expect(tapped.last, '$i');
+              }
+            }
+
+            await complete(0);
+            await tester.tap(next());
+            await tester.pump();
+            await tester.pump(const Duration(milliseconds: 400));
+            await tester.pump();
+            await complete(2);
+            controller.jumpTo(controller.position.maxScrollExtent);
+            await tester.pump();
+            await tester.pump(const Duration(milliseconds: 400));
+            await tester.pump();
+            await complete(6);
+            expect(tester.takeException(), isNull);
+          }
+          await finish(tester);
+        },
+      );
+    }
+    for (final position in ['top', 'bottom']) {
+      testWidgets(
+        'QuickLinks outside $position gap is vertical only $direction',
+        (tester) async {
+          for (final gap in [0.0, 6.0, 24.0]) {
+            await pumpRow(
+              tester,
+              block({
+                'show_arrows': true,
+                'arrow_placement': 'outside',
+                'arrow_position': position,
+                'arrow_gap': gap,
+              }),
+              direction: direction,
+            );
+            await tester.pumpAndSettle();
+            final viewport = tester.getRect(find.byType(ListView));
+            final arrow = tester.getRect(next());
+            expect(
+              position == 'top'
+                  ? viewport.top - arrow.bottom
+                  : arrow.top - viewport.bottom,
+              closeTo(gap, .01),
+            );
+            expect(
+              tester.getSize(find.byKey(const ValueKey('link-0'))).width,
+              100,
+            );
+            expect(tester.takeException(), isNull);
+          }
+          await finish(tester);
+        },
+      );
+    }
+  }
+  for (final position in ['sides', 'top', 'bottom']) {
+    for (final arrows in [true, false]) {
+      testWidgets('QuickLinks inside/off ignores gap $position $arrows', (
+        tester,
+      ) async {
+        Rect? before;
+        for (final gap in [null, 0, 24]) {
+          await pumpRow(
+            tester,
+            block({
+              'show_arrows': arrows,
+              'arrow_placement': arrows ? 'inside' : 'outside',
+              'arrow_position': position,
+              'arrow_gap': ?gap,
+            }),
+          );
+          await tester.pumpAndSettle();
+          final viewport = tester.getRect(find.byType(ListView));
+          if (before != null) expect(viewport, before);
+          before = viewport;
+          expect(
+            tester.getSize(find.byKey(const ValueKey('link-0'))).width,
+            100,
+          );
+          expect(tester.takeException(), isNull);
+        }
+        await finish(tester);
+      });
+    }
+  }
+
   for (final direction in TextDirection.values) {
     for (final iconSize in [22, 32]) {
       testWidgets(

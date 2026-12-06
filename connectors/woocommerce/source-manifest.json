@@ -2640,8 +2640,8 @@
     "includes/blocks/class-mobishop-product-grid-block.php": {
       "source": "connectors/woocommerce/source/includes/blocks/class-mobishop-product-grid-block.php",
       "newline": "lf",
-      "source_sha256": "5de0ba5b3cc263644b7efb8dbb8dd5ee329bffe38d21f565e470a73ebb5679ef",
-      "sha256": "5de0ba5b3cc263644b7efb8dbb8dd5ee329bffe38d21f565e470a73ebb5679ef"
+      "source_sha256": "2e486d90f401dbdcfd06beacaedd0a03ad506eaea7b96c2890be2c5d8d8eb6f5",
+      "sha256": "2e486d90f401dbdcfd06beacaedd0a03ad506eaea7b96c2890be2c5d8d8eb6f5"
     },
     "includes/blocks/class-mobishop-promo-strip-block.php": {
       "source": "connectors/woocommerce/source/includes/blocks/class-mobishop-promo-strip-block.php",
@@ -2652,8 +2652,8 @@
     "includes/blocks/class-mobishop-quick-links-block.php": {
       "source": "connectors/woocommerce/source/includes/blocks/class-mobishop-quick-links-block.php",
       "newline": "lf",
-      "source_sha256": "2155662282ef6cc326d1c8bbb2e564810917adb438829b73faa067af166a2df3",
-      "sha256": "2155662282ef6cc326d1c8bbb2e564810917adb438829b73faa067af166a2df3"
+      "source_sha256": "8d6f469f7fa99bb9ad5ed55c78ac54d53ed4dba36b9b0fc640d7a8bc5ce486ae",
+      "sha256": "8d6f469f7fa99bb9ad5ed55c78ac54d53ed4dba36b9b0fc640d7a8bc5ce486ae"
     },
     "includes/blocks/class-mobishop-section-header-block.php": {
       "source": "connectors/woocommerce/source/includes/blocks/class-mobishop-section-header-block.php",
@@ -2802,8 +2802,8 @@
     "includes/class-mobishop-block.php": {
       "source": "connectors/woocommerce/source/includes/class-mobishop-block.php",
       "newline": "lf",
-      "source_sha256": "1c9574e5399151b06931ecf47a12f8340c4ad175b2b354d842f161395b02f4bf",
-      "sha256": "1c9574e5399151b06931ecf47a12f8340c4ad175b2b354d842f161395b02f4bf"
+      "source_sha256": "75a0cc57f96ed96b092df39732853c5374ad13fa9a72eed729d500f350e959b5",
+      "sha256": "75a0cc57f96ed96b092df39732853c5374ad13fa9a72eed729d500f350e959b5"
     },
     "includes/class-mobishop-bundle-recipes.php": {
       "source": "connectors/woocommerce/source/includes/class-mobishop-bundle-recipes.php",
@@ -2874,8 +2874,8 @@
     "includes/class-mobishop-page-layout-store.php": {
       "source": "connectors/woocommerce/source/includes/class-mobishop-page-layout-store.php",
       "newline": "lf",
-      "source_sha256": "c55c50b26c80fc3959f0f0939f6bc595cda62c9ded86a70a7246480424a9dd0d",
-      "sha256": "c55c50b26c80fc3959f0f0939f6bc595cda62c9ded86a70a7246480424a9dd0d"
+      "source_sha256": "6caf8748e6e332d54e421ea9679a309a1b1cd1bbc9004366e70c4380c5cbe129",
+      "sha256": "6caf8748e6e332d54e421ea9679a309a1b1cd1bbc9004366e70c4380c5cbe129"
     },
     "includes/class-mobishop-product-channel-visibility.php": {
       "source": "connectors/woocommerce/source/includes/class-mobishop-product-channel-visibility.php",
@@ -3018,8 +3018,8 @@
     "includes/schema/quick-links.php": {
       "source": "connectors/woocommerce/source/includes/schema/quick-links.php",
       "newline": "lf",
-      "source_sha256": "4f049610252f4c65dc94b5729ca08af3055b9c129f70ece04a3d0d8457965916",
-      "sha256": "4f049610252f4c65dc94b5729ca08af3055b9c129f70ece04a3d0d8457965916"
+      "source_sha256": "1915d0fa4c2f61eef89e43f4c0f82f0ed8b1c7ca4bbe03eec29a37a4d1db2ea1",
+      "sha256": "1915d0fa4c2f61eef89e43f4c0f82f0ed8b1c7ca4bbe03eec29a37a4d1db2ea1"
     },
     "includes/schema/section-header.php": {
       "source": "connectors/woocommerce/source/includes/schema/section-header.php",
@@ -3132,8 +3132,8 @@
     "admin/partials/page-builder-fields.php": {
       "source": "mobishop/admin/partials/page-builder-fields.php",
       "newline": "lf",
-      "source_sha256": "4375dc3816683d94ace65a4f1aa51da7bc7ecf1bd0638375e744980f8360ce32",
-      "sha256": "4375dc3816683d94ace65a4f1aa51da7bc7ecf1bd0638375e744980f8360ce32"
+      "source_sha256": "6402b79ece1416ad48f61035d2ef06f018198790eabaaff369b6583c0bb96c00",
+      "sha256": "6402b79ece1416ad48f61035d2ef06f018198790eabaaff369b6583c0bb96c00"
     }
   },
   "baseline_release": {
