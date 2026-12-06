@@ -213,7 +213,15 @@ class _HorizontalCatalogProductsState
       widget.settings.string('arrow_placement', '') == 'outside';
   double get _arrowSize =>
       widget.settings.number('arrow_size', 22).clamp(16, 36).toDouble();
-  double get _sideWidth => CarouselArrowLayout.outsideSideWidth(_arrowSize);
+  double? get _arrowGap {
+    final value = widget.settings.number('arrow_gap', double.nan);
+    return value.isFinite && value >= 0 && value <= 24 ? value.toDouble() : null;
+  }
+
+  double get _sideWidth =>
+      CarouselArrowLayout.outsideSideWidth(_arrowSize, gap: _arrowGap);
+  double get _buttonWidth =>
+      CarouselArrowLayout.outsideButtonWidth(_arrowSize, gap: _arrowGap);
 
   @override
   void initState() {
@@ -298,8 +306,8 @@ class _HorizontalCatalogProductsState
       iconSize: _arrowSize,
       color: _elementColor(widget.settings.string('arrow_color', '#1F2933')),
       style: IconButton.styleFrom(
-        minimumSize: Size(_outsideSides ? _sideWidth : 48, 48),
-        fixedSize: _outsideSides ? Size(_sideWidth, 48) : null,
+        minimumSize: Size(_outsideSides ? _buttonWidth : 48, 48),
+        fixedSize: _outsideSides ? Size(_buttonWidth, 48) : null,
         padding: _outsideSides
             ? const EdgeInsets.symmetric(horizontal: 2)
             : null,
@@ -462,6 +470,7 @@ class _HorizontalCatalogProductsState
         position: widget.settings.string('arrow_position', 'sides'),
         placement: widget.settings.string('arrow_placement', ''),
         sideWidth: _sideWidth,
+        gap: _arrowGap,
         previous: _arrow(-1),
         next: _arrow(1),
         child: viewport,

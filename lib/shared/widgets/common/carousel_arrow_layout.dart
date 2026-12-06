@@ -30,6 +30,7 @@ class CarouselArrowLayout extends StatelessWidget {
     required this.position,
     this.placement,
     this.sideWidth = 32,
+    this.gap,
     super.key,
   });
 
@@ -37,8 +38,11 @@ class CarouselArrowLayout extends StatelessWidget {
   final String position;
   final String? placement;
   final double sideWidth;
-  static double outsideSideWidth(double iconSize) =>
-      (iconSize + 4).clamp(32, 40).toDouble();
+  final double? gap;
+  static double outsideButtonWidth(double iconSize, {double? gap}) =>
+      (iconSize + 4).clamp(gap == null ? 32 : 24, 40).toDouble();
+  static double outsideSideWidth(double iconSize, {double? gap}) =>
+      outsideButtonWidth(iconSize, gap: gap) + (gap ?? 0);
 
   @override
   Widget build(BuildContext context) {
@@ -55,17 +59,35 @@ class CarouselArrowLayout extends StatelessWidget {
         return Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (position == 'top') arrows,
+            if (position == 'top') ...[
+              arrows,
+              if (gap != null) SizedBox(height: gap),
+            ],
             child,
-            if (position == 'bottom') arrows,
+            if (position == 'bottom') ...[
+              if (gap != null) SizedBox(height: gap),
+              arrows,
+            ],
           ],
         );
       }
       return Row(
         children: [
-          SizedBox(width: sideWidth, child: previous),
+          SizedBox(
+            width: sideWidth,
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: previous,
+            ),
+          ),
           Expanded(child: child),
-          SizedBox(width: sideWidth, child: next),
+          SizedBox(
+            width: sideWidth,
+            child: Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: next,
+            ),
+          ),
         ],
       );
     }

@@ -129,6 +129,88 @@ Future<void> _pumpFeed(
 }
 
 void main() {
+  for (final layout in ['grid', 'carousel']) {
+    for (final rtl in [false, true]) {
+      testWidgets(
+        'Home $layout ${rtl ? 'RTL' : 'LTR'} starts its next 12 earlier only after forward scrolling',
+        (tester) async {
+          tester.view.physicalSize = const Size(390, 700);
+          tester.view.devicePixelRatio = 1;
+          addTearDown(tester.view.resetPhysicalSize);
+          addTearDown(tester.view.resetDevicePixelRatio);
+          final second = Completer<CatalogPage<CatalogProduct>>();
+          final repository = _Repository()
+            ..fetch = (query) async => query.page == 2
+                ? second.future
+                : page(query, List.generate(12, (i) => i + 1), more: true);
+          final hydrated = await hydrateSavedHome58({
+            'version': 1, 'page': 'home', 'locale': 'en',
+            'updated_at': '2026-12-06T00:00:00Z',
+            'blocks': [{
+              'id': 'early-next', 'type': 'product_grid', 'enabled': true,
+              'data': {
+                'limit': 'all', 'layout': layout, 'item_width': 164,
+                'catalog_settings': {
+                  'pagination_mode': 'none', 'products_per_page': 12,
+                  'image_ratio': 0.75,
+                  'show_cart': false, 'show_wishlist': false,
+                }, 'items': <dynamic>[],
+              },
+              'catalog_query': {'kind': 'products', 'mode': 'category',
+                'category_id': 37, 'limit': 12, 'sort': 'newest'},
+            }],
+          }, repository, locale: 'en');
+          final scroll = ScrollController();
+          addTearDown(scroll.dispose);
+          await _pumpFeed(tester, repository, scroll,
+              seed: hydrated.blocks.single as ProductGridBlock, rtl: rtl);
+          await tester.pumpAndSettle();
+          await tester.pump(const Duration(seconds: 2));
+          // Hydration's original page is the only startup request.
+          expect(repository.queries.map((q) => q.page), [1]);
+          final horizontal = find.byWidgetPredicate((widget) =>
+              widget is ListView && widget.scrollDirection == Axis.horizontal);
+          final active = layout == 'carousel'
+              ? tester.widget<ListView>(horizontal).controller!
+              : scroll;
+          final remaining = layout == 'carousel' ? 450.0 : 750.0;
+          final oldLead = (active.position.viewportDimension * .85)
+              .clamp(160.0, 520.0);
+          expect(remaining, greaterThan(oldLead));
+          expect(active.position.maxScrollExtent, greaterThan(remaining + 80));
+          // A small forward move and then a reverse move still request nothing.
+          active.jumpTo(40);
+          await tester.pump();
+          active.jumpTo(0);
+          await tester.pump();
+          expect(repository.queries.map((q) => q.page), [1]);
+
+          active.jumpTo(active.position.maxScrollExtent - remaining);
+          await tester.pump();
+          expect(repository.queries.map((q) => q.page), [1, 2]);
+          expect(repository.queries.every((q) => q.perPage == 12), isTrue);
+          expect(repository.queries.every((q) => q.categoryIds.single == 37), isTrue);
+          expect(repository.queries.every((q) => q.sort == CatalogSort.newest), isTrue);
+          active.jumpTo(active.offset + 30);
+          await tester.pump();
+          active.jumpTo(active.offset - 20);
+          await tester.pump();
+          expect(repository.queries.map((q) => q.page), [1, 2]);
+
+          second.complete(page(repository.queries.last,
+              List.generate(12, (i) => i + 13), more: true));
+          await tester.pumpAndSettle();
+          await tester.pump(const Duration(seconds: 2));
+          expect(repository.queries.map((q) => q.page), [1, 2]);
+          final items = tester.widget<ProductGridBlockWidget>(
+              find.byType(ProductGridBlockWidget)).block.items;
+          expect(items.map((p) => p.id), List.generate(24, (i) => i + 1));
+          await tester.pumpWidget(const SizedBox());
+        },
+      );
+    }
+  }
+
   testWidgets('an empty Home feed uses quiet cards during its first read',
       (tester) async {
     final first = Completer<CatalogPage<CatalogProduct>>();

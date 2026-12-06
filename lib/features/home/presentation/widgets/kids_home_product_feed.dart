@@ -55,7 +55,7 @@ class _KidsHomeProductFeedState extends ConsumerState<KidsHomeProductFeed>
   Offset? _edgeStart;
   final _productBounds = GlobalKey();
   static const _minimumPrefetch = 160.0;
-  static const _maximumPrefetch = 520.0;
+  static const _maximumPrefetch = 1040.0;
 
   @override
   bool get wantKeepAlive => _page > 1;
@@ -217,10 +217,10 @@ class _KidsHomeProductFeedState extends ConsumerState<KidsHomeProductFeed>
 
   bool _nearSectionEnd(ScrollPosition position) {
     if (!position.hasContentDimensions) return false;
-    // Give the next page most of a screen to arrive, but only for the row
+    // Give the next page one and a half screens to arrive, only for the row
     // being swiped or a vertical section already in view. Nothing chains
     // another automatic request merely because this response completes.
-    final lead = (position.viewportDimension * .85).clamp(
+    final lead = (position.viewportDimension * 1.5).clamp(
       _minimumPrefetch,
       _maximumPrefetch,
     );

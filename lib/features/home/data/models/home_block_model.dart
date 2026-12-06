@@ -386,6 +386,12 @@ abstract final class HomeBlockModel {
     if (!const <String>{'circle', 'rounded', 'square'}.contains(imageShape)) {
       throw FormatException('Unsupported quick links shape: $imageShape');
     }
+    final arrowGap = _optionalBoundedDouble(
+      data, 'arrow_gap', minimum: 0, maximum: 24,
+    );
+    if (arrowGap != null && !arrowGap.isFinite) {
+      throw const FormatException('Invalid Quick Links arrow gap.');
+    }
     return QuickLinksBlock(
       id: id,
       enabled: enabled,
@@ -441,6 +447,7 @@ abstract final class HomeBlockModel {
       arrowPlacement: const {'inside', 'outside'}.contains(data['arrow_placement'])
           ? data['arrow_placement'] as String
           : null,
+      arrowGap: arrowGap,
       arrowSize: _boundedDouble(
         data,
         'arrow_size',
@@ -605,7 +612,7 @@ abstract final class HomeBlockModel {
           ? Map<String, dynamic>.unmodifiable(
               <String, dynamic>{
                 ...Map<String, dynamic>.from(data['catalog_settings'] as Map),
-                for (final key in const ['show_arrows', 'arrow_style', 'arrow_position', 'arrow_placement', 'arrow_size', 'arrow_color', 'arrow_background'])
+                for (final key in const ['show_arrows', 'arrow_style', 'arrow_position', 'arrow_placement', 'arrow_gap', 'arrow_size', 'arrow_color', 'arrow_background'])
                   if (data.containsKey(key)) key: data[key],
               },
             )

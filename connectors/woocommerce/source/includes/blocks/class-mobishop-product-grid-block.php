@@ -232,7 +232,7 @@ final class MobiShop_Product_Grid_Block extends MobiShop_Block {
 		foreach ( array( 'view_all_position' => array( 'bottom', 'top' ), 'view_all_alignment' => array( 'center', 'start', 'end' ), 'view_all_style' => array( 'text', 'filled', 'outlined' ), 'view_all_shape' => array( 'pill', 'rectangle', 'rounded' ) ) as $key => $allowed ) {
 			if ( array_key_exists( $key, $settings ) ) { $view_all[ $key ] = in_array( $settings[ $key ], $allowed, true ) ? $settings[ $key ] : $allowed[0]; }
 		}
-		return array_merge( $catalog_settings, $navigation, $brand_settings, $view_all, array(
+		return array_merge( $catalog_settings, $navigation, $this->arrow_gap_settings( $settings ), $brand_settings, $view_all, array(
 			'title'          => sanitize_text_field( (string) ( $settings['title'] ?? '' ) ),
 			'subtitle'       => sanitize_textarea_field( (string) ( $settings['subtitle'] ?? '' ) ),
 			'source'         => $source,
@@ -337,7 +337,7 @@ final class MobiShop_Product_Grid_Block extends MobiShop_Block {
 			'columns'         => $settings['columns'],
 			'layout'          => $settings['layout'],
 			'item_width'      => $settings['item_width'],
-		), array_intersect_key( $settings, array_flip( array( 'show_arrows', 'arrow_style', 'arrow_position', 'arrow_placement', 'arrow_size', 'arrow_color', 'arrow_background' ) ) ), array(
+		), array_intersect_key( $settings, array_flip( array( 'show_arrows', 'arrow_style', 'arrow_position', 'arrow_placement', 'arrow_gap', 'arrow_size', 'arrow_color', 'arrow_background' ) ) ), array(
 			'show_view_all'   => $settings['show_view_all'],
 			'view_all_label'  => $settings['view_all_label'],
 		), array_intersect_key( $settings, array_flip( array( 'view_all_position', 'view_all_alignment', 'view_all_style', 'view_all_shape' ) ) ), array(

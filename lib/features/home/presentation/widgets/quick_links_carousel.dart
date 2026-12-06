@@ -50,8 +50,14 @@ class _QuickLinksCarouselState extends State<QuickLinksCarousel>
       widget.block.showArrows &&
       widget.block.arrowPlacement == 'outside' &&
       widget.block.arrowPosition == 'sides';
-  double get _sideWidth =>
-      CarouselArrowLayout.outsideSideWidth(widget.block.arrowSize);
+  double get _sideWidth => CarouselArrowLayout.outsideSideWidth(
+    widget.block.arrowSize,
+    gap: widget.block.arrowGap,
+  );
+  double get _buttonWidth => CarouselArrowLayout.outsideButtonWidth(
+    widget.block.arrowSize,
+    gap: widget.block.arrowGap,
+  );
 
   @override
   void initState() {
@@ -202,8 +208,8 @@ class _QuickLinksCarouselState extends State<QuickLinksCarousel>
       color: _color(widget.block.arrowColor),
       style: IconButton.styleFrom(
         backgroundColor: background,
-        minimumSize: Size(_outsideSides ? _sideWidth : 48, 48),
-        fixedSize: _outsideSides ? Size(_sideWidth, 48) : null,
+        minimumSize: Size(_outsideSides ? _buttonWidth : 48, 48),
+        fixedSize: _outsideSides ? Size(_buttonWidth, 48) : null,
         padding: _outsideSides
             ? const EdgeInsets.symmetric(horizontal: 2)
             : null,
@@ -345,6 +351,7 @@ class _QuickLinksCarouselState extends State<QuickLinksCarousel>
                 position: position,
                 placement: widget.block.arrowPlacement,
                 sideWidth: _sideWidth,
+                gap: widget.block.arrowGap,
                 previous: _arrow(-1, previous),
                 next: _arrow(1, next),
                 child: viewport,

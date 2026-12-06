@@ -52,7 +52,7 @@ function mobishop_render_page_fields( string $name_prefix, array $fields, array 
 			<?php elseif ( 'color' === $field['type'] ) : ?>
 				<input type="color" name="<?php echo esc_attr( $name ); ?>" value="<?php echo esc_attr( sanitize_hex_color( (string) $value ) ?: (string) $field['default'] ); ?>">
 			<?php elseif ( 'number' === $field['type'] ) : ?>
-				<input type="number" name="<?php echo esc_attr( $name ); ?>" min="<?php echo esc_attr( (string) $field['min'] ); ?>" max="<?php echo esc_attr( (string) $field['max'] ); ?>" step="<?php echo esc_attr( (string) $field['step'] ); ?>" value="<?php echo esc_attr( (string) $value ); ?>">
+				<input type="number" <?php if ( 'arrow_gap' === $key ) : ?>placeholder="<?php echo esc_attr( __( 'Auto', 'mobishop' ) ); ?>"<?php endif; ?> name="<?php echo esc_attr( $name ); ?>" min="<?php echo esc_attr( (string) $field['min'] ); ?>" max="<?php echo esc_attr( (string) $field['max'] ); ?>" step="<?php echo esc_attr( (string) $field['step'] ); ?>" value="<?php echo esc_attr( (string) $value ); ?>">
 			<?php elseif ( 'image' === $field['type'] ) : ?>
 				<div class="mobishop-page-media"><input class="mobishop-page-media-url" type="url" name="<?php echo esc_attr( $name ); ?>" value="<?php echo esc_attr( (string) $value ); ?>"><button type="button" class="button mobishop-page-media-choose"><?php esc_html_e( 'Choose image', 'mobishop' ); ?></button></div>
 				<img class="mobishop-page-media-preview" src="<?php echo esc_url( (string) $value ); ?>" alt="" <?php echo empty( $value ) ? 'hidden' : ''; ?>>

@@ -47,6 +47,7 @@ final class MobiShop_Quick_Links_Block extends MobiShop_Block {
 			'arrow_style' => 'circle',
 			'arrow_position' => 'sides',
 			'arrow_placement' => 'inside',
+			'arrow_gap' => '',
 			'arrow_size' => 22,
 			'arrow_color' => '#1F2933',
 			'arrow_background' => '#FFFFFF',
@@ -108,7 +109,7 @@ final class MobiShop_Quick_Links_Block extends MobiShop_Block {
 			);
 		}
 
-		return array(
+		return array_merge( $this->arrow_gap_settings( $settings ), array(
 			'title'       => sanitize_text_field( (string) ( $settings['title'] ?? '' ) ),
 			'subtitle'    => sanitize_textarea_field( (string) ( $settings['subtitle'] ?? '' ) ),
 			'layout'      => $layout,
@@ -132,7 +133,7 @@ final class MobiShop_Quick_Links_Block extends MobiShop_Block {
 			'interval_ms' => max( 2000, min( 15000, absint( $settings['interval_ms'] ?? 4500 ) ) ),
 			'loop' => array_key_exists( 'loop', $settings ) ? ! empty( $settings['loop'] ) : true,
 			'items'       => $clean,
-		);
+		) );
 	}
 
 	/** @param array<string,mixed> $settings Settings. @return array<string,mixed>|null */
@@ -155,7 +156,7 @@ final class MobiShop_Quick_Links_Block extends MobiShop_Block {
 			);
 		}
 
-		return array(
+		return array_merge( $this->arrow_gap_settings( $settings ), array(
 			'title'       => $settings['title'],
 			'subtitle'    => $settings['subtitle'],
 			'layout'      => $settings['layout'],
@@ -179,7 +180,7 @@ final class MobiShop_Quick_Links_Block extends MobiShop_Block {
 			'interval_ms' => $settings['interval_ms'],
 			'loop' => $settings['loop'],
 			'items'       => $items,
-		);
+		) );
 	}
 
 	/** @param int $index Block index. @param array<string,mixed> $settings Settings. */
@@ -224,6 +225,7 @@ final class MobiShop_Quick_Links_Block extends MobiShop_Block {
 				<?php foreach ( array( 'inside' => __( 'Inside card', 'mobi2app-connector' ), 'outside' => __( 'Outside card', 'mobi2app-connector' ) ) as $value => $label ) : ?>
 				<option value="<?php echo esc_attr( $value ); ?>" <?php selected( $value, $settings['arrow_placement'] ); ?>><?php echo esc_html( $label ); ?></option>
 				<?php endforeach; ?></select></div>
+				<div class="mobishop-builder-field" data-quick-arrow-field><label><?php esc_html_e( 'Arrow spacing', 'mobi2app-connector' ); ?></label><input type="number" min="0" max="24" step="any" placeholder="<?php echo esc_attr( __( 'Auto', 'mobi2app-connector' ) ); ?>" name="blocks[<?php echo esc_attr( (string) $index ); ?>][settings][arrow_gap]" value="<?php echo esc_attr( (string) ( $settings['arrow_gap'] ?? '' ) ); ?>"></div>
 				<div class="mobishop-builder-field" data-quick-arrow-field><label><?php esc_html_e( 'Arrow size', 'mobi2app-connector' ); ?></label><input type="number" required min="16" max="32" step="any" name="blocks[<?php echo esc_attr( (string) $index ); ?>][settings][arrow_size]" value="<?php echo esc_attr( (string) $settings['arrow_size'] ); ?>"></div>
 				<div class="mobishop-builder-field" data-quick-arrow-field><label><?php esc_html_e( 'Arrow and dots color', 'mobi2app-connector' ); ?></label><input type="color"  name="blocks[<?php echo esc_attr( (string) $index ); ?>][settings][arrow_color]" value="<?php echo esc_attr( (string) $settings['arrow_color'] ); ?>"></div>
 				<div class="mobishop-builder-field" data-quick-arrow-field><label><?php esc_html_e( 'Arrow background', 'mobi2app-connector' ); ?></label><input type="color"  name="blocks[<?php echo esc_attr( (string) $index ); ?>][settings][arrow_background]" value="<?php echo esc_attr( (string) $settings['arrow_background'] ); ?>"></div>
