@@ -555,6 +555,9 @@ class _KidsHomeProductFeedState extends ConsumerState<KidsHomeProductFeed>
               block: block,
               onAction: widget.onAction,
               horizontalScrollController: _rowController,
+              trailingItem: _automatic && _loading && _items.isNotEmpty
+                  ? HomeProductLoadingPlaceholder.nextCard(block: block)
+                  : null,
             ),
           ),
         if (_settings != null &&

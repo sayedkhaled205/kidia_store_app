@@ -1778,11 +1778,13 @@ class ProductCarouselBlockWidget extends ConsumerWidget {
     required this.block,
     required this.onAction,
     this.scrollController,
+    this.trailingItem,
     super.key,
   });
 
   final ProductCarouselBlock block;
   final ScrollController? scrollController;
+  final Widget? trailingItem;
   final ValueChanged<HomeAction> onAction;
 
   @override
@@ -1812,6 +1814,7 @@ class ProductCarouselBlockWidget extends ConsumerWidget {
         viewAllLabel: block.viewAllLabel,
         itemWidth: block.itemWidth,
         scrollController: scrollController,
+        trailingItem: trailingItem,
       );
     }
     return Padding(
@@ -1860,11 +1863,14 @@ class ProductCarouselBlockWidget extends ConsumerWidget {
               controller: scrollController,
               padding: const EdgeInsets.symmetric(horizontal: 16),
               scrollDirection: Axis.horizontal,
-              itemCount: block.items.length,
+              itemCount: block.items.length + (trailingItem == null ? 0 : 1),
               separatorBuilder: (BuildContext context, int index) {
                 return const SizedBox(width: 12);
               },
               itemBuilder: (BuildContext context, int index) {
+                if (index == block.items.length) {
+                  return SizedBox(width: block.itemWidth, child: trailingItem!);
+                }
                 return SizedBox(
                   width: block.itemWidth,
                   child: _HomeProductCardAdapter(
@@ -1902,11 +1908,13 @@ class ProductGridBlockWidget extends ConsumerWidget {
     required this.block,
     required this.onAction,
     this.horizontalScrollController,
+    this.trailingItem,
     super.key,
   });
 
   final ProductGridBlock block;
   final ScrollController? horizontalScrollController;
+  final Widget? trailingItem;
   final ValueChanged<HomeAction> onAction;
 
   @override
@@ -2011,6 +2019,7 @@ class ProductGridBlockWidget extends ConsumerWidget {
             horizontal: block.layout == 'carousel',
             itemWidth: block.itemWidth,
             scrollController: horizontalScrollController,
+            trailingItem: trailingItem,
             onTap: (index) => block.items[index].action == null
                 ? null
                 : () => onAction(block.items[index].action!),
@@ -2023,6 +2032,7 @@ class ProductGridBlockWidget extends ConsumerWidget {
       // interactions remain identical for legacy and unified product sections.
       return ProductCarouselBlockWidget(
         scrollController: horizontalScrollController,
+        trailingItem: trailingItem,
         onAction: onAction,
         block: ProductCarouselBlock(
           id: block.id, enabled: block.enabled, presentation: block.presentation,
@@ -2067,6 +2077,7 @@ class ProductGridBlockWidget extends ConsumerWidget {
         viewAllAction: block.viewAllAction,
         viewAllLabel: block.viewAllLabel,
         columns: block.columns,
+        trailingItem: trailingItem,
       );
     }
     final int columns = block.columns.clamp(1, 4).toInt();
@@ -2124,7 +2135,7 @@ class ProductGridBlockWidget extends ConsumerWidget {
                     );
 
                 return GridView.builder(
-                  itemCount: block.items.length,
+                  itemCount: block.items.length + (trailingItem == null ? 0 : 1),
                   shrinkWrap: true,
                   physics: const NeverScrollableScrollPhysics(),
                   gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
@@ -2134,6 +2145,7 @@ class ProductGridBlockWidget extends ConsumerWidget {
                     mainAxisExtent: itemHeight,
                   ),
                   itemBuilder: (BuildContext context, int index) {
+                    if (index == block.items.length) return trailingItem!;
                     return _HomeProductCardAdapter(
                       product: block.items[index],
                       onAction: onAction,

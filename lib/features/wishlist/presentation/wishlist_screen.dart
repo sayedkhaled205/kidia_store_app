@@ -1,5 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mobishop_store_app/shared/widgets/product/shared_product_card_provider.dart';
+import 'package:mobishop_store_app/shared/widgets/product/store_product_card.dart';
+import 'package:mobishop_store_app/shared/widgets/product/store_product_card_data.dart';
 
 import 'dart:async';
 
@@ -58,16 +60,13 @@ class WishlistRemoveButton extends StatelessWidget {
       return const SizedBox.shrink();
     }
     final ColorScheme colors = Theme.of(context).colorScheme;
-    final bool filled =
-        settings.string('product_wishlist_icon_style', 'outline') == 'filled';
     final IconData icon = switch (settings.string(
       'product_wishlist_icon_variant',
       'heart',
     )) {
-      'bookmark' => filled ? Icons.bookmark : Icons.bookmark_border,
-      'rounded' =>
-        filled ? Icons.favorite_rounded : Icons.favorite_border_rounded,
-      _ => filled ? Icons.favorite : Icons.favorite_border,
+      'bookmark' => Icons.bookmark,
+      'rounded' => Icons.favorite_rounded,
+      _ => Icons.favorite,
     };
     return SizedBox.square(
       dimension: settings
@@ -93,6 +92,7 @@ class WishlistRemoveButton extends StatelessWidget {
         clipBehavior: Clip.antiAlias,
         child: IconButton(
           key: buttonKey,
+          isSelected: true,
           tooltip: tooltip,
           padding: EdgeInsets.zero,
           constraints: const BoxConstraints(),
@@ -103,11 +103,7 @@ class WishlistRemoveButton extends StatelessWidget {
                 .number('product_wishlist_icon_size', 20)
                 .clamp(10, 36)
                 .toDouble(),
-            color:
-                _wishlistHexColor(
-                  settings.string('product_wishlist_icon_color', ''),
-                ) ??
-                colors.error,
+            color: colors.error,
           ),
         ),
       ),
@@ -1179,6 +1175,7 @@ class _WishlistGrid extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final shared = ref.watch(sharedProductCardProvider);
+    final cardSettings = _savedWishlistCardSettings(shared ?? settings);
     if (shared != null) {
       return LayoutBuilder(
         builder: (context, constraints) {
@@ -1206,17 +1203,20 @@ class _WishlistGrid extends ConsumerWidget {
                       width: width,
                       child: AbsorbPointer(
                         absorbing: isMutating,
-                        child: CatalogProductCard(
+                        child: StoreProductCard(
                           key: Key('wishlist-product-${product.id}'),
-                          product: product,
-                          settings: shared,
+                          product: StoreProductCardData.catalog(
+                            product,
+                            shared: true,
+                          ),
+                          settings: cardSettings,
                           fitImageRatio: true,
                           onTap: onProductTap == null
                               ? null
                               : () => onProductTap!(product),
                           wishlistAction: WishlistRemoveButton(
                             buttonKey: Key('wishlist-remove-${product.id}'),
-                            settings: shared,
+                            settings: cardSettings,
                             tooltip: copy.remove,
                             onPressed: isMutating
                                 ? null
@@ -1300,7 +1300,7 @@ class _WishlistGrid extends ConsumerWidget {
               instanceId: instanceId,
               product: product,
               copy: copy,
-              settings: settings,
+              settings: cardSettings,
               imageHeight: imageHeight,
               removeEnabled: !isMutating,
               onTap: onProductTap == null ? null : () => onProductTap!(product),
@@ -1652,6 +1652,35 @@ List<String> _wishlistProductImageUrls(CatalogProduct product) => product.images
     .where((String url) => url.isNotEmpty)
     .toSet()
     .toList(growable: false);
+
+// Saved items must keep their remove action hittable. If both actions resolve
+// to the same corner, keep the heart anchored and move Quick Add on this
+// page only. Never rewrite the published card appearance.
+CmsPageComponent _savedWishlistCardSettings(CmsPageComponent settings) {
+  if (!settings.boolean('show_wishlist', true) ||
+      !settings.boolean('quick_add_enabled', true)) {
+    return settings;
+  }
+  final heart = settings.string('product_wishlist_position', 'top_end');
+  final quickAdd = settings.string('quick_add_position', 'bottom_end');
+  final heartAtTop = heart.startsWith('top_');
+  final heartAtStart = heart.endsWith('_start');
+  if (heartAtTop != quickAdd.startsWith('top_') ||
+      heartAtStart != quickAdd.endsWith('_start')) {
+    return settings;
+  }
+  final vertical = heartAtTop ? 'bottom' : 'top';
+  final horizontal = heartAtStart ? 'end' : 'start';
+  return CmsPageComponent(
+    id: settings.id,
+    type: settings.type,
+    enabled: settings.enabled,
+    settings: {
+      ...settings.settings,
+      'quick_add_position': '${vertical}_$horizontal',
+    },
+  );
+}
 
 Widget _positionedWishlistAction(String position, Widget child) {
   final bool top = position.startsWith('top_');

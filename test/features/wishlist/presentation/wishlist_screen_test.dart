@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'package:mobishop_store_app/shared/widgets/product/shared_product_card_provider.dart';
 import '../../../support/viewport_rotation.dart';
 import 'package:flutter/material.dart';
 import 'package:mobishop_store_app/features/catalog/presentation/widgets/catalog_product_card.dart';
@@ -22,6 +24,85 @@ class ImportableWishlist extends FakeWishlistRepository implements GuestWishlist
 }
 
 void main() {
+  for (final shared in [false, true]) {
+    testWidgets('saved heart is red and first tap removes before storage, retaining Undo (shared=$shared)', (tester) async {
+      final removeWrite = Completer<void>();
+      final undoWrite = Completer<void>();
+      final repository = FakeWishlistRepository(ids: [1]);
+      repository.onSave = (ids) async {
+        await (ids.isEmpty ? removeWrite.future : undoWrite.future);
+        repository.ids = ids;
+      };
+      await tester.pumpWidget(_savedCardApp(repository, shared: shared));
+      await tester.pumpAndSettle();
+
+      final heart = find.byKey(const Key('wishlist-remove-1'));
+      final button = tester.widget<IconButton>(heart);
+      final icon = button.icon as Icon;
+      expect(icon.icon, Icons.favorite);
+      expect(icon.color, Theme.of(tester.element(heart)).colorScheme.error);
+      expect(button.isSelected, isTrue);
+
+      await tester.tap(heart);
+      await tester.pump();
+      expect(repository.ids, [1], reason: 'the server answer is still pending');
+      expect(find.byKey(const Key('wishlist-product-1')), findsNothing);
+      expect(find.text('Removed from wishlist'), findsNothing);
+      expect(repository.saveCalls, 1);
+
+      removeWrite.complete();
+      await tester.pumpAndSettle();
+      expect(repository.ids, isEmpty);
+      expect(find.text('Removed from wishlist'), findsOneWidget);
+      await tester.tap(find.text('Undo'));
+      await tester.pump();
+      expect(find.byKey(const Key('wishlist-product-1')), findsOneWidget);
+      expect(repository.ids, isEmpty, reason: 'Undo is optimistic too');
+      undoWrite.complete();
+      await tester.pumpAndSettle();
+      expect(repository.ids, [1]);
+      expect((tester.widget<IconButton>(heart).icon as Icon).icon, Icons.favorite);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('one heart tap rolls back on a failed delayed write (shared=$shared)', (tester) async {
+      final write = Completer<void>();
+      final repository = FakeWishlistRepository(ids: [1], onSave: (_) => write.future);
+      await tester.pumpWidget(_savedCardApp(repository, shared: shared));
+      await tester.pumpAndSettle();
+      final heart = find.byKey(const Key('wishlist-remove-1'));
+
+      await tester.tap(heart);
+      await tester.pump();
+      expect(heart, findsNothing);
+      expect(repository.ids, [1]);
+      write.completeError(StateError('offline'));
+      await tester.pumpAndSettle();
+
+      expect(repository.ids, [1]);
+      expect(heart, findsOneWidget);
+      expect(tester.widget<IconButton>(heart).onPressed, isNotNull);
+      expect(find.byKey(const Key('wishlist-mutation-error')), findsOneWidget);
+      expect(find.text('Undo'), findsNothing);
+    });
+
+    testWidgets('quick add cannot steal the saved heart tap at the same configured corner (shared=$shared)', (tester) async {
+      final repository = FakeWishlistRepository(ids: [1]);
+      await tester.pumpWidget(_savedCardApp(repository, shared: shared, overlappingActions: true));
+      await tester.pumpAndSettle();
+      final heart = find.byKey(const Key('wishlist-remove-1'));
+      final quickAdd = find.byKey(const Key('quick-add-product-1'));
+      expect(quickAdd.hitTestable(), findsOneWidget);
+      expect(heart.hitTestable(), findsOneWidget);
+
+      await tester.tap(heart);
+      await tester.pumpAndSettle();
+      expect(repository.ids, isEmpty);
+      expect(repository.saveCalls, 1);
+      expect(find.byKey(const Key('product-quick-add-sheet')), findsNothing);
+    });
+  }
+
   testWidgets('device favorites are imported only after the account owner taps Import', (tester) async {
     final repository = ImportableWishlist();
     await tester.pumpWidget(_testApp(WishlistScreen(
@@ -435,3 +516,50 @@ Widget _testApp(Widget home) {
   );
 }
 
+
+Widget _savedCardApp(
+  FakeWishlistRepository repository, {
+  required bool shared,
+  bool overlappingActions = false,
+}) {
+  final base = CmsPageLayout.fallback('wishlist');
+  const overrides = {
+    'show_wishlist': true,
+    'product_wishlist_icon_style': 'outline',
+    'product_wishlist_icon_variant': 'heart',
+    'product_wishlist_icon_color': '#1F2933',
+    'product_wishlist_position': 'top_end',
+  };
+  final grid = CmsPageComponent(
+    id: 'wishlist_grid',
+    type: 'wishlist_grid',
+    enabled: true,
+    settings: {
+      ...base.element('wishlist_grid').settings,
+      ...overrides,
+      'quick_add_enabled': overlappingActions,
+      'quick_add_position': 'top_end',
+    },
+  );
+  final layout = CmsPageLayout(
+    page: base.page,
+    header: base.header,
+    footer: base.footer,
+    elements: [
+      for (final element in base.elements)
+        element.type == 'wishlist_grid' ? grid : element,
+    ],
+  );
+  return ProviderScope(
+    overrides: [
+      cmsPageLayoutProvider('wishlist').overrideWith((_) async => layout),
+      sharedProductCardProvider.overrideWithValue(shared ? grid : null),
+    ],
+    child: MaterialApp(
+      home: WishlistScreen(
+        repository: repository,
+        catalogRepository: FakeWishlistCatalogRepository(products: [wishlistProductOne]),
+      ),
+    ),
+  );
+}

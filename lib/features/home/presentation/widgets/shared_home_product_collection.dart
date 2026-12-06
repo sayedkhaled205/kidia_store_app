@@ -19,6 +19,7 @@ class SharedHomeProductCollection extends StatelessWidget {
     this.columns = 2,
     this.itemWidth,
     this.scrollController,
+    this.trailingItem,
     super.key,
   });
   final List<HomeProductItem> items;
@@ -30,6 +31,7 @@ class SharedHomeProductCollection extends StatelessWidget {
   final int columns;
   final double? itemWidth;
   final ScrollController? scrollController;
+  final Widget? trailingItem;
 
   @override
   Widget build(BuildContext context) {
@@ -40,6 +42,9 @@ class SharedHomeProductCollection extends StatelessWidget {
       onTap: item.action == null ? null : () => onAction(item.action!),
     );
     final data = items.map(StoreProductCardData.home).toList();
+    final itemCount = items.length + (trailingItem == null ? 0 : 1);
+    Widget itemAt(int index) =>
+        index == items.length ? trailingItem! : card(items[index]);
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 8),
       child: Column(
@@ -73,10 +78,10 @@ class SharedHomeProductCollection extends StatelessWidget {
                 controller: scrollController,
                 scrollDirection: Axis.horizontal,
                 padding: const EdgeInsets.symmetric(horizontal: 16),
-                itemCount: items.length,
+                itemCount: itemCount,
                 separatorBuilder: (_, _) => const SizedBox(width: 12),
                 itemBuilder: (_, index) =>
-                    SizedBox(width: itemWidth, child: card(items[index])),
+                    SizedBox(width: itemWidth, child: itemAt(index)),
               ),
             )
           else
@@ -95,14 +100,14 @@ class SharedHomeProductCollection extends StatelessWidget {
                   return GridView.builder(
                     shrinkWrap: true,
                     physics: const NeverScrollableScrollPhysics(),
-                    itemCount: items.length,
+                    itemCount: itemCount,
                     gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                       crossAxisCount: count,
                       crossAxisSpacing: 12,
                       mainAxisSpacing: 12,
                       mainAxisExtent: height,
                     ),
-                    itemBuilder: (_, index) => card(items[index]),
+                    itemBuilder: (_, index) => itemAt(index),
                   );
                 },
               ),

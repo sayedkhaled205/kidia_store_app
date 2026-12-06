@@ -186,6 +186,11 @@ void main() {
       }, repository, locale: 'en');
       final scroll = ScrollController();
       await _pumpFeed(tester, repository, scroll, seed: hydrated.blocks.single as ProductGridBlock);
+      final loadingCard = find.byKey(
+        const ValueKey('home-product-next-loading-flash-sale'),
+        skipOffstage: false,
+      );
+      expect(loadingCard, findsNothing);
       expect(repository.queries.map((q) => q.page), [1]);
       expect(scroll.position.maxScrollExtent, greaterThan(240));
 
@@ -201,19 +206,117 @@ void main() {
         find.byType(ProductGridBlockWidget),
       ).block.items.map((p) => p.id).toList();
       expect(ids(), List.generate(12, (i) => i + 1));
+      expect(loadingCard, findsOneWidget);
+      expect(
+        find.descendant(of: loadingCard, matching: find.byType(InkWell)),
+        findsNothing,
+      );
       scroll.jumpTo(scroll.position.maxScrollExtent);
       await tester.pump();
       expect(repository.queries.map((q) => q.page), [1, 2]);
 
+      final loadingPosition = tester.getTopLeft(loadingCard);
       second.complete(page(repository.queries.last, List.generate(12, (i) => i + 13), more: true));
       await tester.pumpAndSettle();
       expect(ids(), List.generate(24, (i) => i + 1));
+      expect(tester.getTopLeft(find.byKey(const ValueKey<int>(13))), loadingPosition);
+      expect(loadingCard, findsNothing);
       expect(repository.queries.map((q) => q.page), [1, 2]);
 
       await tester.pumpWidget(const SizedBox());
       scroll.dispose();
     },
   );
+
+
+  for (final rtl in [false, true]) {
+    testWidgets(
+      'Home carousel fills its next card slot without moving ${rtl ? 'RTL' : 'LTR'} products',
+      (tester) async {
+        final second = Completer<CatalogPage<CatalogProduct>>();
+        final repository = _Repository()
+          ..fetch = (query) async => query.page == 2
+              ? second.future
+              : page(query, List.generate(12, (i) => i + 1), more: true);
+        final hydrated = await hydrateSavedHome58({
+          'version': 1,
+          'page': 'home',
+          'locale': 'en',
+          'updated_at': '2026-12-06T00:00:00Z',
+          'blocks': [
+            {
+              'id': 'rail',
+              'type': 'product_grid',
+              'enabled': true,
+              'data': {
+                'limit': 'all',
+                'layout': 'carousel',
+                'item_width': 164,
+                'catalog_settings': {
+                  'pagination_mode': 'none',
+                  'products_per_page': 12,
+                  'show_cart': false,
+                  'show_wishlist': false,
+                },
+                'items': <dynamic>[],
+              },
+              'catalog_query': {
+                'kind': 'products',
+                'mode': 'on_sale',
+                'limit': 12,
+                'sort': 'newest',
+              },
+            },
+          ],
+        }, repository, locale: 'en');
+        final scroll = ScrollController();
+        addTearDown(scroll.dispose);
+        await _pumpFeed(
+          tester,
+          repository,
+          scroll,
+          seed: hydrated.blocks.single as ProductGridBlock,
+          rtl: rtl,
+        );
+        await tester.pumpAndSettle();
+        final list = find.byWidgetPredicate(
+          (widget) => widget is ListView && widget.scrollDirection == Axis.horizontal,
+        );
+        final controller = tester.widget<ListView>(list).controller!;
+        final oldEnd = controller.position.maxScrollExtent;
+        final oldListHeight = tester.getSize(list).height;
+        final loading = find.byKey(const ValueKey('home-product-next-loading-rail'));
+        expect(loading, findsNothing);
+
+        controller.jumpTo(oldEnd);
+        await tester.pumpAndSettle();
+        expect(repository.queries.map((q) => q.page), [1, 2]);
+        expect(controller.offset, oldEnd);
+        expect(tester.getSize(list).height, oldListHeight);
+
+        final endWithSlot = controller.position.maxScrollExtent;
+        expect(endWithSlot, greaterThan(oldEnd));
+        controller.jumpTo(endWithSlot);
+        await tester.pumpAndSettle();
+        final last = find.byKey(const ValueKey<int>(12));
+        expect(loading.hitTestable(), findsNothing);
+        final slot = tester.getRect(loading);
+        expect(slot.width, tester.getSize(last).width);
+        expect(slot.center.dx.compareTo(tester.getCenter(last).dx), rtl ? -1 : 1);
+        expect(find.byType(CatalogPaginationFooter), findsNothing);
+
+        second.complete(page(repository.queries.last, [13, 14]));
+        await tester.pumpAndSettle();
+        final product = find.byKey(const ValueKey<int>(13));
+        expect(tester.getTopLeft(product), slot.topLeft);
+        expect(controller.offset, endWithSlot);
+        expect(loading, findsNothing);
+        expect(repository.queries.map((q) => q.page), [1, 2]);
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox());
+      },
+    );
+  }
 
   testWidgets('Home manual CTA stays put and retry remains usable without a loading status', (tester) async {
     final second = Completer<CatalogPage<CatalogProduct>>();
