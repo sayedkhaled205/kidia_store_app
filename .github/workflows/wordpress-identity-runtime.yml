@@ -13,6 +13,8 @@ on:
       - 'connectors/woocommerce/source/api/class-*auth*.php'
       - 'connectors/woocommerce/source/api/class-customer-account-deletion.php'
       - 'connectors/woocommerce/source/api/class-storefront-admin.php'
+      - 'connectors/woocommerce/source/includes/class-mobishop-push-service.php'
+      - 'connectors/woocommerce/source/includes/class-mobishop-license-manager.php'
       - 'integrations/woocommerce/kidia-auth/**'
   pull_request:
     paths:
@@ -27,6 +29,8 @@ on:
       - 'integrations/woocommerce/kidia-auth/**'
       - 'connectors/woocommerce/source/api/class-customer-account-deletion.php'
       - 'connectors/woocommerce/source/api/class-storefront-admin.php'
+      - 'connectors/woocommerce/source/includes/class-mobishop-push-service.php'
+      - 'connectors/woocommerce/source/includes/class-mobishop-license-manager.php'
 
 permissions:
   contents: read
@@ -72,6 +76,7 @@ jobs:
       - name: Lint integration test
         run: |
           php -l tools/customer_identity/tests/wordpress-runtime-test.php
+          php -l tools/customer_identity/tests/push-binding-runtime-test.php
           php -l tools/native_checkout/tests/wordpress-runtime-test.php
           php -l tools/native_checkout/tests/wordpress-bootstrap.php
           php -l tools/native_checkout/tests/wordpress-shipping-variation-runtime.php
@@ -99,7 +104,7 @@ jobs:
           mkdir -p "$WP_PATH/wp-content/mu-plugins"
           cat > "$WP_PATH/wp-content/mu-plugins/kidia-ci-network.php" <<'PHP'
           <?php
-          if (getenv('KIDIA_IDENTITY_RUNTIME_TEST') === '1' || getenv('KIDIA_CHECKOUT_RUNTIME_TEST') === '1') {
+          if (getenv('KIDIA_IDENTITY_RUNTIME_TEST') === '1' || getenv('KIDIA_CHECKOUT_RUNTIME_TEST') === '1' || getenv('KIDIA_PUSH_RUNTIME_TEST') === '1') {
               add_filter('pre_http_request', static fn() => new WP_Error('ci_network_disabled', 'No outbound HTTP in runtime fixture.'), PHP_INT_MAX);
               add_filter('pre_wp_mail', static fn() => true, PHP_INT_MAX);
           }
@@ -122,3 +127,7 @@ jobs:
         env:
           KIDIA_IDENTITY_RUNTIME_TEST: '1'
         run: php "$WP_CLI" eval-file "$GITHUB_WORKSPACE/tools/customer_identity/tests/social-direct-runtime.php" --path="$WP_PATH"
+      - name: Exercise real Push binding leases and account transitions with provider HTTP stub only
+        env:
+          KIDIA_PUSH_RUNTIME_TEST: '1'
+        run: php "$GITHUB_WORKSPACE/tools/customer_identity/tests/push-binding-runtime-test.php"

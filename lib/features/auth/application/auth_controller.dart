@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mobishop_store_app/core/analytics/mobile_analytics.dart';
+import 'package:mobishop_store_app/core/push/push_notification_service.dart';
 import 'package:mobishop_store_app/features/auth/data/website_auth_service.dart';
 import '../data/storage/auth_session_store.dart';
 import 'package:mobishop_store_app/features/auth/domain/entities/auth_identity.dart';
@@ -19,6 +20,7 @@ class AuthController extends AsyncNotifier<AuthSession?> {
 
   /// The deletion endpoint already revoked the captured server session.
   Future<void> completeAccountDeletion(String token) async {
+    if (state.value?.token == token) await _detachPush(token);
     final store = ref.read(authSessionStoreProvider);
     if (store is! ConditionalAuthSessionStore) {
       throw StateError('Conditional session cleanup is unavailable.');
@@ -49,6 +51,7 @@ class AuthController extends AsyncNotifier<AuthSession?> {
 
   /// Rejection of an old request must never clear a replacement account.
   Future<void> expireSession(String token) async {
+    if (state.value?.token == token) await _detachPush(token);
     final store = ref.read(authSessionStoreProvider);
     try {
       if (store is ConditionalAuthSessionStore) {
@@ -182,14 +185,16 @@ class AuthController extends AsyncNotifier<AuthSession?> {
 
   Future<void> _performSignOut() async {
     final Ref operationRef = ref;
+    final repository = _repository;
     final AuthSession? session = state.value;
     if (session == null) {
       if (ref.mounted) state = const AsyncData<AuthSession?>(null);
       return;
     }
+    await _detachPush(session.token);
     bool localSessionCleared = true;
     try {
-      await _repository.signOut(session);
+      await repository.signOut(session);
     } on AuthRepositoryException catch (error) {
       localSessionCleared = error.code != 'local_sign_out_failed';
       rethrow;
@@ -199,6 +204,14 @@ class AuthController extends AsyncNotifier<AuthSession?> {
           state.value?.token == session.token) {
         state = const AsyncData<AuthSession?>(null);
       }
+    }
+  }
+
+  Future<void> _detachPush(String token) async {
+    try {
+      await ref.read(pushNotificationServiceProvider).endIdentity(token);
+    } catch (_) {
+      // Still revoke auth if optional push storage is unavailable. No bearer is queued.
     }
   }
 }

@@ -26,6 +26,19 @@ $GLOBALS['mobishop_force_meta_write_failure'] = false;
 $GLOBALS['mobishop_held_locks'] = array();
 $GLOBALS['mobishop_lock_calls'] = array();
 $GLOBALS['mobishop_social_tracker'] = '';
+// The real optional Push integration now removes revoked bindings from options.
+// More detailed cache/lease fixtures may supply these WordPress functions first.
+if ( ! function_exists( 'get_option' ) ) {
+	function get_option( $key, $default = false ) {
+		return $GLOBALS['mobishop_fixture_options'][ $key ] ?? $default;
+	}
+}
+if ( ! function_exists( 'update_option' ) ) {
+	function update_option( $key, $value, $autoload = null ): bool {
+		$GLOBALS['mobishop_fixture_options'][ $key ] = $value;
+		return true;
+	}
+}
 $GLOBALS['mobishop_users']      = array(
 	7 => array(
 		'email'        => 'customer@example.com',

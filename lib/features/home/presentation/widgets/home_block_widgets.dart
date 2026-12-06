@@ -350,17 +350,34 @@ class HeroSliderBlockWidget extends StatefulWidget {
   }
 }
 
-class _HeroSliderBlockWidgetState extends State<HeroSliderBlockWidget> {
+class _HeroSliderBlockWidgetState extends State<HeroSliderBlockWidget>
+    with WidgetsBindingObserver {
   late final PageController _pageController;
 
   Timer? _autoPlayTimer;
   int _currentPage = 0;
+  bool _foreground = true;
 
   @override
   void initState() {
     super.initState();
 
     _pageController = PageController();
+    _foreground =
+        WidgetsBinding.instance.lifecycleState == null ||
+        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _configureAutoPlay();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _foreground = state == AppLifecycleState.resumed;
     _configureAutoPlay();
   }
 
@@ -386,7 +403,13 @@ class _HeroSliderBlockWidgetState extends State<HeroSliderBlockWidget> {
   void _configureAutoPlay() {
     _autoPlayTimer?.cancel();
 
-    if (!widget.block.autoPlay || widget.block.items.length < 2) {
+    if (!mounted ||
+        !_foreground ||
+        !widget.block.autoPlay ||
+        widget.block.items.length < 2 ||
+        MediaQuery.disableAnimationsOf(context) ||
+        !TickerMode.valuesOf(context).enabled ||
+        !(ModalRoute.of(context)?.isCurrent ?? true)) {
       return;
     }
 
@@ -396,6 +419,15 @@ class _HeroSliderBlockWidgetState extends State<HeroSliderBlockWidget> {
         if (!mounted || !_pageController.hasClients) {
           return;
         }
+
+        final box = context.findRenderObject();
+        final visible =
+            box is RenderBox &&
+            box.hasSize &&
+            (box.localToGlobal(Offset.zero) & box.size).overlaps(
+              Offset.zero & MediaQuery.sizeOf(context),
+            );
+        if (!visible) return;
 
         final int nextPage = (_currentPage + 1) % widget.block.items.length;
 
@@ -411,6 +443,7 @@ class _HeroSliderBlockWidgetState extends State<HeroSliderBlockWidget> {
   @override
   void dispose() {
     _autoPlayTimer?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
     _pageController.dispose();
 
     super.dispose();

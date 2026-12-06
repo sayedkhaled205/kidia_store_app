@@ -14,6 +14,7 @@ class NativePushActionsHost extends StatefulWidget {
     this.pendingAction,
     this.foregroundNotices,
     this.onForegroundOpened,
+    this.service,
   });
   final GoRouter router;
   final Widget child;
@@ -21,11 +22,14 @@ class NativePushActionsHost extends StatefulWidget {
   final Map<String, dynamic>? pendingAction;
   final Stream<ForegroundPushNotice>? foregroundNotices;
   final Future<void> Function(Map<String, dynamic>)? onForegroundOpened;
+  final PushNotificationService? service;
   @override
   State<NativePushActionsHost> createState() => _NativePushActionsHostState();
 }
 
 class _NativePushActionsHostState extends State<NativePushActionsHost> {
+  PushNotificationService get _service =>
+      widget.service ?? PushNotificationService.instance;
   StreamSubscription<Map<String, dynamic>>? _subscription;
   StreamSubscription<ForegroundPushNotice>? _foregroundSubscription;
   ForegroundPushNotice? _notice;
@@ -33,7 +37,8 @@ class _NativePushActionsHostState extends State<NativePushActionsHost> {
   @override
   void initState() {
     super.initState();
-    final service = PushNotificationService.instance;
+    final service = _service;
+    service.identityChanges.addListener(_identityChanged);
     _subscription = (widget.openedActions ?? service.openedActions).listen(
       _open,
     );
@@ -51,8 +56,16 @@ class _NativePushActionsHostState extends State<NativePushActionsHost> {
     }
   }
 
+  void _identityChanged() {
+    final notice = _notice;
+    if (notice != null && !_service.acceptsAction(notice.data)) {
+      _dismissNotice();
+    }
+  }
+
   void _showNotice(ForegroundPushNotice notice) {
     if (!mounted ||
+        !_service.acceptsAction(notice.data) ||
         notice.data['type'] == 'mobishop_store_change' ||
         (notice.title.trim().isEmpty && notice.body.trim().isEmpty)) {
       return;
@@ -73,21 +86,25 @@ class _NativePushActionsHostState extends State<NativePushActionsHost> {
     _dismissNotice();
     await _open(notice.data);
     try {
-      await (widget.onForegroundOpened ??
-          PushNotificationService.instance.recordForegroundOpened)(notice.data);
+      await (widget.onForegroundOpened ?? _service.recordForegroundOpened)(
+        notice.data,
+      );
     } catch (_) {
       // Optional analytics must not interfere with navigation.
     }
   }
 
   Future<void> _open(Map<String, dynamic> data) async {
-    if (!mounted) return;
+    if (!mounted || !_service.acceptsAction(data)) {
+      return;
+    }
     final destination = PushActionDestination.fromData(data);
     if (destination != null) widget.router.go(destination.location);
   }
 
   @override
   void dispose() {
+    _service.identityChanges.removeListener(_identityChanged);
     unawaited(_subscription?.cancel());
     unawaited(_foregroundSubscription?.cancel());
     _noticeTimer?.cancel();

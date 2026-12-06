@@ -191,6 +191,7 @@ Future<HomeLayout> hydrateSavedHome58(
   CatalogRepository repository, {
   required String locale,
   void Function(HomeLayout)? onProgress,
+  bool Function()? isActive,
 }) async {
   final base = HomeLayoutModel.fromJson(saved);
   if (locale != base.locale && !const {'ar', 'en'}.contains(locale)) {
@@ -222,7 +223,7 @@ Future<HomeLayout> hydrateSavedHome58(
     blocks: List<HomeBlock>.unmodifiable(blocks),
   );
   onProgress?.call(snapshot());
-  final limiter = _CatalogReadLimiter(_maxConcurrentCatalogReads);
+  final limiter = _CatalogReadLimiter(_maxConcurrentCatalogReads, isActive);
   Object? fatalError;
 
   final tasks = <Future<void>>[];
@@ -367,8 +368,9 @@ Future<HomeBlock> _hydrateCatalogBlock58(
 /// the surrounding per-section coordination), so nested scheduling cannot
 /// deadlock: a section awaiting its own reads never itself occupies a slot.
 class _CatalogReadLimiter {
-  _CatalogReadLimiter(this._maxConcurrent);
+  _CatalogReadLimiter(this._maxConcurrent, this._isActive);
   final int _maxConcurrent;
+  final bool Function()? _isActive;
   int _active = 0;
   final Queue<Completer<bool>> _waiters = Queue<Completer<bool>>();
   bool _stopped = false;
@@ -396,6 +398,7 @@ class _CatalogReadLimiter {
       Error.throwWithStackTrace(_failure!, _failureStack!);
     }
     try {
+      _stopIfInactive();
       if (_stopped) Error.throwWithStackTrace(_failure!, _failureStack!);
       return await task();
     } on Object catch (error, stackTrace) {
@@ -409,6 +412,7 @@ class _CatalogReadLimiter {
   }
 
   Future<bool> _acquire() {
+    _stopIfInactive();
     if (_stopped) return Future.value(false);
     if (_active < _maxConcurrent) {
       _active++;
@@ -417,6 +421,14 @@ class _CatalogReadLimiter {
     final completer = Completer<bool>();
     _waiters.add(completer);
     return completer.future;
+  }
+
+  void _stopIfInactive() {
+    if (!_stopped && _isActive?.call() == false) {
+      // Reads already in flight may settle; don't start queued work for a
+      // disposed or superseded Home. No extra request is made on initial load.
+      stop(StateError('Home catalog read cancelled.'), StackTrace.current);
+    }
   }
 
   void _release() {

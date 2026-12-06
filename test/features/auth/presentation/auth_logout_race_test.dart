@@ -223,12 +223,12 @@ class _FlakyStore extends MemoryAuthSessionStore {
   final failure = StateError('Synthetic locked storage');
   bool fail = true;
   @override
-  Future<void> clear() async {
+  Future<bool> clearIfToken(String token) async {
     if (fail) {
       fail = false;
       throw failure;
     }
-    await super.clear();
+    return super.clearIfToken(token);
   }
 }
 

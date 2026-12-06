@@ -8,6 +8,7 @@ import '../core/analytics/telemetry_host.dart';
 import '../core/localization/app_locale_provider.dart';
 import '../features/checkout/data/network/native_payment_client92.dart';
 import '../core/push/native_push_actions_host.dart';
+import '../core/push/push_identity_host.dart';
 import '../core/app_design/application_identity_provider58.dart';
 import '../core/app_design/live_app_design_provider.dart';
 import '../core/app_design/app_ui_controls.dart';
@@ -88,7 +89,9 @@ class MobiShopApp extends ConsumerWidget {
             router: routerConfig,
             child: LiveAppDesignHost(
               router: routerConfig,
-              child: NativeLiveUpdatesHost(child: TelemetryHost(child: app)),
+              child: PushIdentityHost(
+                child: NativeLiveUpdatesHost(child: TelemetryHost(child: app)),
+              ),
             ),
           );
         }
