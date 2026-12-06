@@ -9,11 +9,16 @@ import 'package:mobishop_store_app/features/home/presentation/widgets/home_block
 import 'package:mobishop_store_app/features/page_builder/domain/cms_page_layout.dart';
 import 'package:mobishop_store_app/features/page_builder/presentation/widgets/cms_page_chrome.dart';
 
-/// One quiet row while a verified Home product section is being hydrated.
+/// Quiet card shapes for initial Home hydration and for the next product slot.
 class HomeProductLoadingPlaceholder extends ConsumerWidget {
-  const HomeProductLoadingPlaceholder({required this.block, super.key});
+  const HomeProductLoadingPlaceholder({required this.block, super.key})
+    : _nextCard = false;
+
+  const HomeProductLoadingPlaceholder.nextCard({required this.block, super.key})
+    : _nextCard = true;
 
   final HomeBlock block;
+  final bool _nextCard;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -73,6 +78,83 @@ class HomeProductLoadingPlaceholder extends ConsumerWidget {
         grid?.showPrice ??
         carousel!.showPrice;
 
+    final colors = Theme.of(context).colorScheme;
+    final blockColor = colors.onSurface.withValues(alpha: .08);
+    final arabic = Localizations.localeOf(context).languageCode == 'ar';
+    final textScaler = MediaQuery.textScalerOf(context);
+    Widget card() => DecoratedBox(
+      decoration: BoxDecoration(
+        color: colors.surface,
+        borderRadius: BorderRadius.circular(radius),
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(radius),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            AspectRatio(
+              aspectRatio: ratio,
+              child: ColoredBox(
+                color: blockColor,
+                child: _nextCard
+                    ? Center(
+                        child: Icon(
+                          Icons.more_horiz,
+                          size: 24,
+                          color: colors.onSurfaceVariant,
+                        ),
+                      )
+                    : null,
+              ),
+            ),
+            Padding(
+              padding: EdgeInsets.fromLTRB(
+                number('content_horizontal_padding', 9, 0, 24),
+                top,
+                number('content_horizontal_padding', 9, 0, 24),
+                bottom,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (showName) _bar(blockColor, .7, textScaler.scale(14)),
+                  if (showName && showPrice) const SizedBox(height: 5),
+                  if (showPrice)
+                    _bar(blockColor, .4, textScaler.scale(priceSize)),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    if (_nextCard) {
+      return Semantics(
+        key: ValueKey('home-product-next-loading-${block.id}'),
+        label: arabic
+            ? 'جارٍ تحميل المزيد من المنتجات'
+            : 'Loading more products',
+        liveRegion: true,
+        excludeSemantics: true,
+        child: IgnorePointer(
+          child: LayoutBuilder(
+            builder: (context, constraints) => constraints.hasBoundedHeight
+                ? ClipRect(
+                    child: OverflowBox(
+                      alignment: Alignment.topCenter,
+                      minHeight: 0,
+                      maxHeight: double.infinity,
+                      child: card(),
+                    ),
+                  )
+                : card(),
+          ),
+        ),
+      );
+    }
+
     double inset = 16;
     double topSpacing = 8;
     if (settings != null) {
@@ -95,10 +177,6 @@ class HomeProductLoadingPlaceholder extends ConsumerWidget {
           number('space_up', 0, 0, 80);
     }
 
-    final colors = Theme.of(context).colorScheme;
-    final blockColor = colors.onSurface.withValues(alpha: .08);
-    final arabic = Localizations.localeOf(context).languageCode == 'ar';
-    final textScaler = MediaQuery.textScalerOf(context);
     final title = grid?.title ?? carousel?.title;
     final cards = Semantics(
       key: ValueKey('home-product-loading-${block.id}'),
@@ -132,48 +210,7 @@ class HomeProductLoadingPlaceholder extends ConsumerWidget {
                       'home-product-loading-card-${block.id}-$index',
                     ),
                     width: width,
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: colors.surface,
-                        borderRadius: BorderRadius.circular(radius),
-                      ),
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(radius),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            AspectRatio(
-                              aspectRatio: ratio,
-                              child: ColoredBox(color: blockColor),
-                            ),
-                            Padding(
-                              padding: EdgeInsets.fromLTRB(
-                                number('content_horizontal_padding', 9, 0, 24),
-                                top,
-                                number('content_horizontal_padding', 9, 0, 24),
-                                bottom,
-                              ),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  if (showName)
-                                    _bar(blockColor, .7, textScaler.scale(14)),
-                                  if (showName && showPrice)
-                                    const SizedBox(height: 5),
-                                  if (showPrice)
-                                    _bar(
-                                      blockColor,
-                                      .4,
-                                      textScaler.scale(priceSize),
-                                    ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
+                    child: card(),
                   ),
                 ],
               ],

@@ -18,6 +18,7 @@ class CatalogProductGrid extends StatelessWidget {
     this.horizontal = false,
     this.itemWidth = 168,
     this.scrollController,
+    this.trailingItem,
     super.key,
   });
   final List<StoreProductCardData> items;
@@ -29,6 +30,9 @@ class CatalogProductGrid extends StatelessWidget {
   final bool sliver, horizontal;
   final double itemWidth;
   final ScrollController? scrollController;
+
+  /// Presentation-only slot. It never participates in product actions.
+  final Widget? trailingItem;
 
   @override
   Widget build(BuildContext context) {
@@ -69,7 +73,9 @@ class CatalogProductGrid extends StatelessWidget {
           settings.number('padding_vertical', 0).clamp(0, 40) +
           settings.number('space_down', 0).clamp(0, 80),
     );
+    final itemCount = items.length + (trailingItem == null ? 0 : 1);
     Widget card(int index) {
+      if (index == items.length) return trailingItem!;
       final child = StoreProductCard(
         key: ValueKey<int>(items[index].id),
         product: items[index],
@@ -88,7 +94,7 @@ class CatalogProductGrid extends StatelessWidget {
           for (int column = 0; column < columns; column++) ...[
             if (column > 0) SizedBox(width: gap),
             Expanded(
-              child: rowIndex * columns + column < items.length
+              child: rowIndex * columns + column < itemCount
                   ? card(rowIndex * columns + column)
                   : const SizedBox.shrink(),
             ),
@@ -108,7 +114,7 @@ class CatalogProductGrid extends StatelessWidget {
           sliver: SliverPadding(
             padding: innerSpacing,
             sliver: SliverList.builder(
-              itemCount: (items.length / columns).ceil(),
+              itemCount: (itemCount / columns).ceil(),
               itemBuilder: row,
             ),
           ),
@@ -123,7 +129,8 @@ class CatalogProductGrid extends StatelessWidget {
             ? _HorizontalCatalogProducts(
                 controller: scrollController,
                 settings: settings,
-                count: items.length,
+                count: itemCount,
+                trailingIndex: trailingItem == null ? null : items.length,
                 itemWidth: itemWidth,
                 gap: gap,
                 initialHeight:
@@ -138,7 +145,7 @@ class CatalogProductGrid extends StatelessWidget {
                 primary: false,
                 shrinkWrap: true,
                 physics: const NeverScrollableScrollPhysics(),
-                itemCount: (items.length / columns).ceil(),
+                itemCount: (itemCount / columns).ceil(),
                 itemBuilder: row,
               ),
       ),
@@ -158,9 +165,11 @@ class _HorizontalCatalogProducts extends StatefulWidget {
     required this.initialHeight,
     required this.itemBuilder,
     this.controller,
+    this.trailingIndex,
   });
   final CmsPageComponent settings;
   final int count;
+  final int? trailingIndex;
   final double itemWidth, gap, initialHeight;
   final Widget Function(int) itemBuilder;
   final ScrollController? controller;
@@ -325,15 +334,17 @@ class _HorizontalCatalogProductsState
           separatorBuilder: (_, index) => SizedBox(width: widget.gap),
           itemBuilder: (_, index) => SizedBox(
             width: widget.itemWidth,
-            child: OverflowBox(
-              alignment: Alignment.topCenter,
-              minHeight: 0,
-              maxHeight: double.infinity,
-              child: _MeasureCatalogCard(
-                onSize: _measure,
-                child: widget.itemBuilder(index),
-              ),
-            ),
+            child: index == widget.trailingIndex
+                ? widget.itemBuilder(index)
+                : OverflowBox(
+                    alignment: Alignment.topCenter,
+                    minHeight: 0,
+                    maxHeight: double.infinity,
+                    child: _MeasureCatalogCard(
+                      onSize: _measure,
+                      child: widget.itemBuilder(index),
+                    ),
+                  ),
           ),
         ),
       ),
