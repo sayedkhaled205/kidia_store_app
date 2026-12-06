@@ -46,6 +46,7 @@ final class MobiShop_Quick_Links_Block extends MobiShop_Block {
 			'show_arrows' => false,
 			'arrow_style' => 'circle',
 			'arrow_position' => 'sides',
+			'arrow_placement' => 'inside',
 			'arrow_size' => 22,
 			'arrow_color' => '#1F2933',
 			'arrow_background' => '#FFFFFF',
@@ -55,6 +56,14 @@ final class MobiShop_Quick_Links_Block extends MobiShop_Block {
 			'loop' => true,
 			'items'       => array(),
 		);
+	}
+
+	public function get_instance_default_settings( array $settings ): array {
+		$defaults = $this->get_default_settings();
+		if ( ! array_key_exists( 'arrow_placement', $settings ) ) {
+			$defaults['arrow_placement'] = in_array( $settings['arrow_position'] ?? '', array( 'top', 'bottom' ), true ) ? 'outside' : 'inside';
+		}
+		return $defaults;
 	}
 
 	/** @param array<string,mixed> $settings Raw settings. @return array<string,mixed> */
@@ -114,6 +123,7 @@ final class MobiShop_Quick_Links_Block extends MobiShop_Block {
 			'show_arrows' => ! empty( $settings['show_arrows'] ),
 			'arrow_style' => in_array( $settings['arrow_style'] ?? '', array( 'circle', 'rounded', 'plain' ), true ) ? $settings['arrow_style'] : 'circle',
 			'arrow_position' => in_array( $settings['arrow_position'] ?? '', array( 'sides', 'top', 'bottom' ), true ) ? $settings['arrow_position'] : 'sides',
+			'arrow_placement' => in_array( $settings['arrow_placement'] ?? '', array( 'inside', 'outside' ), true ) ? $settings['arrow_placement'] : ( in_array( $settings['arrow_position'] ?? '', array( 'top', 'bottom' ), true ) ? 'outside' : 'inside' ),
 			'arrow_size' => max( 16, min( 32, (float) ( $settings['arrow_size'] ?? 22 ) ) ),
 			'arrow_color' => sanitize_hex_color( $settings['arrow_color'] ?? '' ) ?: '#1F2933',
 			'arrow_background' => sanitize_hex_color( $settings['arrow_background'] ?? '' ) ?: '#FFFFFF',
@@ -127,6 +137,7 @@ final class MobiShop_Quick_Links_Block extends MobiShop_Block {
 
 	/** @param array<string,mixed> $settings Settings. @return array<string,mixed>|null */
 	public function build_api_data( array $settings ): ?array {
+		$settings['arrow_placement'] = $settings['arrow_placement'] ?? ( in_array( $settings['arrow_position'] ?? '', array( 'top', 'bottom' ), true ) ? 'outside' : 'inside' );
 		$settings = $this->sanitize_settings( wp_parse_args( $settings, $this->get_default_settings() ) );
 
 		if ( empty( $settings['items'] ) ) {
@@ -159,6 +170,7 @@ final class MobiShop_Quick_Links_Block extends MobiShop_Block {
 			'show_arrows' => $settings['show_arrows'],
 			'arrow_style' => $settings['arrow_style'],
 			'arrow_position' => $settings['arrow_position'],
+			'arrow_placement' => $settings['arrow_placement'],
 			'arrow_size' => $settings['arrow_size'],
 			'arrow_color' => $settings['arrow_color'],
 			'arrow_background' => $settings['arrow_background'],
@@ -172,6 +184,7 @@ final class MobiShop_Quick_Links_Block extends MobiShop_Block {
 
 	/** @param int $index Block index. @param array<string,mixed> $settings Settings. */
 	public function render_settings( int $index, array $settings ): void {
+		$settings['arrow_placement'] = $settings['arrow_placement'] ?? ( in_array( $settings['arrow_position'] ?? '', array( 'top', 'bottom' ), true ) ? 'outside' : 'inside' );
 		$settings = wp_parse_args( $settings, $this->get_default_settings() );
 		$items    = isset( $settings['items'] ) && is_array( $settings['items'] ) ? array_values( $settings['items'] ) : array();
 		if ( empty( $items ) ) {
@@ -206,6 +219,10 @@ final class MobiShop_Quick_Links_Block extends MobiShop_Block {
 				<div class="mobishop-builder-field" data-quick-arrow-field><label><?php esc_html_e( 'Arrow position', 'mobi2app-connector' ); ?></label><select name="blocks[<?php echo esc_attr( (string) $index ); ?>][settings][arrow_position]">
 				<?php foreach ( array( 'sides' => __( 'Sides', 'mobi2app-connector' ), 'top' => __( 'Top', 'mobi2app-connector' ), 'bottom' => __( 'Bottom', 'mobi2app-connector' ) ) as $value => $label ) : ?>
 				<option value="<?php echo esc_attr( $value ); ?>" <?php selected( $value, $settings['arrow_position'] ); ?>><?php echo esc_html( $label ); ?></option>
+				<?php endforeach; ?></select></div>
+				<div class="mobishop-builder-field" data-quick-arrow-field><label><?php esc_html_e( 'Arrow placement', 'mobi2app-connector' ); ?></label><select name="blocks[<?php echo esc_attr( (string) $index ); ?>][settings][arrow_placement]">
+				<?php foreach ( array( 'inside' => __( 'Inside card', 'mobi2app-connector' ), 'outside' => __( 'Outside card', 'mobi2app-connector' ) ) as $value => $label ) : ?>
+				<option value="<?php echo esc_attr( $value ); ?>" <?php selected( $value, $settings['arrow_placement'] ); ?>><?php echo esc_html( $label ); ?></option>
 				<?php endforeach; ?></select></div>
 				<div class="mobishop-builder-field" data-quick-arrow-field><label><?php esc_html_e( 'Arrow size', 'mobi2app-connector' ); ?></label><input type="number" required min="16" max="32" step="any" name="blocks[<?php echo esc_attr( (string) $index ); ?>][settings][arrow_size]" value="<?php echo esc_attr( (string) $settings['arrow_size'] ); ?>"></div>
 				<div class="mobishop-builder-field" data-quick-arrow-field><label><?php esc_html_e( 'Arrow and dots color', 'mobi2app-connector' ); ?></label><input type="color"  name="blocks[<?php echo esc_attr( (string) $index ); ?>][settings][arrow_color]" value="<?php echo esc_attr( (string) $settings['arrow_color'] ); ?>"></div>

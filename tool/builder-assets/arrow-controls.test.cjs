@@ -29,10 +29,12 @@ function setup(t,type){
 for(const type of ['quick_links','product_grid']){
  test(type+': one shared row preserves original controls, shapes and position options',t=>{
   const s=setup(t,type),row=s.card.querySelector('.mobishop-carousel-arrow-row');assert(row);
-  const keys=['show_arrows','arrow_position','arrow_style','arrow_size','arrow_color','arrow_background'];
+  const keys=['show_arrows','arrow_position','arrow_placement','arrow_style','arrow_size','arrow_color','arrow_background'];
   for(const key of keys)assert.equal(s.input(key).closest('.mobishop-builder-field').parentElement,row,key);
   assert.deepEqual(Array.from(s.input('arrow_position').options,o=>o.value),['sides','top','bottom']);
   assert.deepEqual(Array.from(s.input('arrow_style').options,o=>o.value),['circle','rounded','plain']);
+  assert.deepEqual(Array.from(s.input('arrow_placement').options,o=>o.value),['inside','outside']);
+  s.change('arrow_placement','outside');
   assert(row.textContent.includes('Show arrows'));
   s.change('show_arrows',true);for(const key of keys)assert(!s.input(key).closest('.mobishop-builder-field').hidden,key);
   s.change('arrow_position','top');s.change('arrow_style','rounded');s.change('arrow_size','27.5');
@@ -44,7 +46,7 @@ for(const type of ['quick_links','product_grid']){
  test(type+': off hides details while retaining values; invalid settings remain reachable',t=>{
   const s=setup(t,type);s.change('show_arrows',true);s.change('arrow_position','bottom');s.change('arrow_style','plain');s.change('show_arrows',false);
   assert(!s.input('show_arrows').closest('.mobishop-builder-field').hidden);
-  for(const key of ['arrow_position','arrow_style','arrow_size','arrow_color','arrow_background'])assert(s.input(key).closest('.mobishop-builder-field').hidden,key);
+  for(const key of ['arrow_position','arrow_placement','arrow_style','arrow_size','arrow_color','arrow_background'])assert(s.input(key).closest('.mobishop-builder-field').hidden,key);
   assert.equal(s.input('arrow_position').value,'bottom');assert.equal(s.input('arrow_style').value,'plain');
   s.change('arrow_size','999');assert(!s.input('arrow_size').closest('.mobishop-builder-field').hidden);
   s.change('layout','grid');assert(!s.input('arrow_size').closest('.mobishop-builder-field').hidden);

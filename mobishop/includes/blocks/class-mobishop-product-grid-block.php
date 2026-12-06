@@ -95,9 +95,11 @@ final class MobiShop_Product_Grid_Block extends MobiShop_Block {
 
 
 	public function get_instance_default_settings( array $settings ): array {
-		return array_key_exists( 'products_per_page', $settings )
-			? $this->get_default_settings()
-			: $this->legacy_default_settings();
+		$defaults = array_key_exists( 'products_per_page', $settings ) ? $this->get_default_settings() : $this->legacy_default_settings();
+		if ( array_key_exists( 'arrow_placement', $defaults ) && ! array_key_exists( 'arrow_placement', $settings ) ) {
+			$defaults['arrow_placement'] = in_array( $settings['arrow_position'] ?? '', array( 'top', 'bottom' ), true ) ? 'outside' : 'inside';
+		}
+		return $defaults;
 	}
 
 	/** Keep the previous numeric types, defaults and bounds until explicit migration. */
@@ -206,13 +208,14 @@ final class MobiShop_Product_Grid_Block extends MobiShop_Block {
 			? MobiShop_Page_Layout_Store::sanitize_catalog_product_grid_settings( $settings )
 			: $this->sanitize_legacy_appearance( $settings );
 
-		$navigation_keys = array( 'show_arrows', 'arrow_style', 'arrow_position', 'arrow_size', 'arrow_color', 'arrow_background' );
+		$navigation_keys = array( 'show_arrows', 'arrow_style', 'arrow_position', 'arrow_placement', 'arrow_size', 'arrow_color', 'arrow_background' );
 		// Legacy records without navigation retain their exact read-only contract.
 		$navigation = array_key_exists( 'products_per_page', $settings ) || array_intersect_key( $settings, array_flip( $navigation_keys ) )
 			? array(
 			'show_arrows'    => ! empty( $settings['show_arrows'] ),
 			'arrow_style'    => in_array( $settings['arrow_style'] ?? '', array( 'circle', 'rounded', 'plain' ), true ) ? $settings['arrow_style'] : 'circle',
 			'arrow_position' => in_array( $settings['arrow_position'] ?? '', array( 'sides', 'top', 'bottom' ), true ) ? $settings['arrow_position'] : 'sides',
+			'arrow_placement' => in_array( $settings['arrow_placement'] ?? '', array( 'inside', 'outside' ), true ) ? $settings['arrow_placement'] : ( in_array( $settings['arrow_position'] ?? '', array( 'top', 'bottom' ), true ) ? 'outside' : 'inside' ),
 			'arrow_size'     => max( 16, min( 36, (float) ( $settings['arrow_size'] ?? 22 ) ) ),
 			'arrow_color'    => sanitize_hex_color( $settings['arrow_color'] ?? '' ) ?: '#1F2933',
 			'arrow_background' => sanitize_hex_color( $settings['arrow_background'] ?? '' ) ?: '#FFFFFF',
@@ -334,7 +337,7 @@ final class MobiShop_Product_Grid_Block extends MobiShop_Block {
 			'columns'         => $settings['columns'],
 			'layout'          => $settings['layout'],
 			'item_width'      => $settings['item_width'],
-		), array_intersect_key( $settings, array_flip( array( 'show_arrows', 'arrow_style', 'arrow_position', 'arrow_size', 'arrow_color', 'arrow_background' ) ) ), array(
+		), array_intersect_key( $settings, array_flip( array( 'show_arrows', 'arrow_style', 'arrow_position', 'arrow_placement', 'arrow_size', 'arrow_color', 'arrow_background' ) ) ), array(
 			'show_view_all'   => $settings['show_view_all'],
 			'view_all_label'  => $settings['view_all_label'],
 		), array_intersect_key( $settings, array_flip( array( 'view_all_position', 'view_all_alignment', 'view_all_style', 'view_all_shape' ) ) ), array(
@@ -384,6 +387,7 @@ final class MobiShop_Product_Grid_Block extends MobiShop_Block {
 	public function render_settings( int $index, array $settings ): void {
 		require_once dirname( __DIR__, 2 ) . '/admin/partials/page-builder-fields.php';
 		$schema = require dirname( __DIR__ ) . '/schema/product-grid.php';
+		$settings['arrow_placement'] = $settings['arrow_placement'] ?? ( in_array( $settings['arrow_position'] ?? '', array( 'top', 'bottom' ), true ) ? 'outside' : 'inside' );
 		$settings = $this->sanitize_settings( wp_parse_args( $settings, $schema['defaults'] ) );
 		$catalog_fields = MobiShop_Page_Layout_Store::catalog_product_grid_fields( false );
 		$catalog_keys = array_column( $catalog_fields, 'key' );

@@ -306,6 +306,7 @@ class QuickLinksBlock extends HomeBlock {
     this.showArrows = false,
     this.arrowStyle = 'circle',
     this.arrowPosition = 'sides',
+    this.arrowPlacement,
     this.arrowSize = 22,
     this.arrowColor = '#1F2933',
     this.arrowBackground = '#FFFFFF',
@@ -330,6 +331,7 @@ class QuickLinksBlock extends HomeBlock {
   final bool showArrows;
   final String arrowStyle;
   final String arrowPosition;
+  final String? arrowPlacement;
   final double arrowSize;
   final String arrowColor;
   final String arrowBackground;

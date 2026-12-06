@@ -34,6 +34,7 @@ final class MobiShop_Page_Layout_Store {
 				self::field( 'show_arrows', __( 'Show arrows', 'mobi2app-connector' ), 'checkbox', false ),
 				self::field( 'arrow_style', __( 'Arrow shape', 'mobi2app-connector' ), 'select', 'circle', array( 'circle' => __( 'Circle', 'mobi2app-connector' ), 'rounded' => __( 'Rounded', 'mobi2app-connector' ), 'plain' => __( 'Plain', 'mobi2app-connector' ) ) ),
 				self::field( 'arrow_position', __( 'Arrow position', 'mobi2app-connector' ), 'select', 'sides', array( 'sides' => __( 'Sides', 'mobi2app-connector' ), 'top' => __( 'Top', 'mobi2app-connector' ), 'bottom' => __( 'Bottom', 'mobi2app-connector' ) ) ),
+				self::field( 'arrow_placement', __( 'Arrow placement', 'mobi2app-connector' ), 'select', 'inside', array( 'inside' => __( 'Inside card', 'mobi2app-connector' ), 'outside' => __( 'Outside card', 'mobi2app-connector' ) ) ),
 				self::field( 'arrow_size', __( 'Arrow size', 'mobi2app-connector' ), 'number', 22, array(), 16, 36, 'any' ),
 				self::field( 'arrow_color', __( 'Arrow color', 'mobi2app-connector' ), 'color', '#1F2933' ),
 				self::field( 'arrow_background', __( 'Arrow background', 'mobi2app-connector' ), 'color', '#FFFFFF' ),

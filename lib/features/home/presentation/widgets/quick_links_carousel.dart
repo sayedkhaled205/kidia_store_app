@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:mobishop_store_app/shared/widgets/common/carousel_arrow_layout.dart';
 import 'package:mobishop_store_app/features/home/domain/entities/home_block.dart';
 
 /// Navigation reuses the row's controller without resizing its artwork slots.
@@ -35,11 +36,16 @@ class _QuickLinksCarouselState extends State<QuickLinksCarousel>
   bool _scrolling = false;
   bool _foreground = true;
   int _page = 0;
+  int? _visibleColumns;
   bool _atStart = true;
   bool _atEnd = false;
 
-  int get _pages => (widget.block.items.length / widget.block.columns).ceil();
-  double get _step => (widget.itemWidth + widget.gap) * widget.block.columns;
+  int get _pages =>
+      (widget.block.items.length / (_visibleColumns ?? widget.block.columns))
+          .ceil();
+  double get _step =>
+      (widget.itemWidth + widget.gap) *
+      (_visibleColumns ?? widget.block.columns);
   bool get _overflow => widget.block.items.length > widget.block.columns;
 
   @override
@@ -75,6 +81,18 @@ class _QuickLinksCarouselState extends State<QuickLinksCarousel>
     if (!_controller.hasClients || !_controller.position.hasContentDimensions) {
       return;
     }
+    final outsideSides =
+        widget.block.showArrows &&
+        widget.block.arrowPlacement == 'outside' &&
+        widget.block.arrowPosition == 'sides';
+    final visibleColumns = outsideSides
+        ? ((_controller.position.viewportDimension + widget.gap) /
+                  (widget.itemWidth + widget.gap))
+              .floor()
+              .clamp(1, widget.block.columns)
+        : widget.block.columns;
+    final columnsChanged = visibleColumns != _visibleColumns;
+    _visibleColumns = visibleColumns;
     final max = _controller.position.maxScrollExtent;
     final page = max > 0 && _controller.offset >= max - 1
         ? _pages - 1
@@ -82,7 +100,10 @@ class _QuickLinksCarouselState extends State<QuickLinksCarousel>
     final bounded = page.clamp(0, (_pages - 1).clamp(0, _pages));
     final atStart = _controller.offset <= 1;
     final atEnd = _controller.offset >= max - 1;
-    if (bounded != _page || atStart != _atStart || atEnd != _atEnd) {
+    if (columnsChanged ||
+        bounded != _page ||
+        atStart != _atStart ||
+        atEnd != _atEnd) {
       setState(() {
         _page = bounded;
         _atStart = atStart;
@@ -228,20 +249,24 @@ class _QuickLinksCarouselState extends State<QuickLinksCarousel>
             }
             return false;
           },
-          child: ListView.separated(
-            controller: _controller,
-            padding: EdgeInsets.zero,
-            scrollDirection: Axis.horizontal,
-            itemCount: widget.block.items.length,
-            separatorBuilder: (_, _) => SizedBox(width: widget.gap),
-            itemBuilder: widget.itemBuilder,
+          child: NotificationListener<ScrollMetricsNotification>(
+            onNotification: (_) {
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                if (mounted) _updatePage();
+              });
+              return false;
+            },
+            child: ListView.separated(
+              controller: _controller,
+              padding: EdgeInsets.zero,
+              scrollDirection: Axis.horizontal,
+              itemCount: widget.block.items.length,
+              separatorBuilder: (_, _) => SizedBox(width: widget.gap),
+              itemBuilder: widget.itemBuilder,
+            ),
           ),
         ),
       ),
-    );
-    Widget arrowRow() => Row(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [_arrow(-1, previous), _arrow(1, next)],
     );
     return MouseRegion(
       onEnter: (_) {
@@ -268,28 +293,16 @@ class _QuickLinksCarouselState extends State<QuickLinksCarousel>
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
-            if (showArrows && position == 'top') arrowRow(),
-            if (showArrows && position != 'top' && position != 'bottom')
-              Stack(
-                children: [
-                  viewport,
-                  PositionedDirectional(
-                    start: 0,
-                    top: 0,
-                    bottom: 0,
-                    child: Center(child: _arrow(-1, previous)),
-                  ),
-                  PositionedDirectional(
-                    end: 0,
-                    top: 0,
-                    bottom: 0,
-                    child: Center(child: _arrow(1, next)),
-                  ),
-                ],
+            if (showArrows)
+              CarouselArrowLayout(
+                position: position,
+                placement: widget.block.arrowPlacement,
+                previous: _arrow(-1, previous),
+                next: _arrow(1, next),
+                child: viewport,
               )
             else
               viewport,
-            if (showArrows && position == 'bottom') arrowRow(),
             if (_overflow && widget.block.showDots)
               Wrap(
                 alignment: WrapAlignment.center,
@@ -309,8 +322,9 @@ class _QuickLinksCarouselState extends State<QuickLinksCarousel>
                         ),
                       ),
                       iconSize: index == _page ? 10 : 7,
-                      color: _color(widget.block.arrowColor)
-                          .withValues(alpha: index == _page ? 1 : .35),
+                      color: _color(
+                        widget.block.arrowColor,
+                      ).withValues(alpha: index == _page ? 1 : .35),
                       icon: const Icon(Icons.circle),
                     ),
                   ),
