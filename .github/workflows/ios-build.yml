@@ -30,7 +30,9 @@ jobs:
   native-bootstrap:
     name: Verify iOS bootstrap and customer flows
     runs-on: macos-latest
-    timeout-minutes: 45
+    # Native compilation plus the complete fixture journey takes about 45 minutes.
+    # Keep enough time for simulator shutdown and runner cleanup after tests pass.
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2
