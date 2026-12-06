@@ -12,6 +12,16 @@ on:
       - 'packages/mobishop_measurement/**'
       - 'integration_test/measurement_bootstrap_test.dart'
       - 'integration_test/ios_customer_flows_test.dart'
+      - 'test/support/**'
+      - 'test/features/auth/presentation/auth_screen_test.dart'
+      - 'test/features/account/presentation/account_deletion_test.dart'
+      - 'test/features/product/presentation/product_image_gallery_test.dart'
+      - 'test/features/wishlist/presentation/wishlist_screen_test.dart'
+      - 'test/features/cart/presentation/cart_screen_test.dart'
+      - 'test/features/catalog/presentation/catalog_screens_test.dart'
+      - 'test/features/checkout/presentation/checkout_screen_test.dart'
+      - 'test/features/auth/presentation/checkout_auth_gate_test.dart'
+      - 'test/features/page_builder/presentation/wordmark_bounds_test.dart'
 
 permissions:
   contents: read

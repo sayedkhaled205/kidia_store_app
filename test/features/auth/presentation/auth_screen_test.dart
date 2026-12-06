@@ -9,6 +9,8 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:url_launcher_platform_interface/link.dart';
+import 'package:url_launcher_platform_interface/url_launcher_platform_interface.dart';
 import 'package:mobishop_store_app/core/app_design/application_identity_provider58.dart';
 import 'package:mobishop_store_app/core/app_design/app_ui_controls.dart';
 import 'package:mobishop_store_app/features/auth/application/auth_controller.dart';
@@ -800,17 +802,12 @@ void main() {
           message: 'Raw conflict details',
           code: 'mobishop_native_phone_account_conflict',
         );
-      final launched = <MethodCall>[];
-      const channel = MethodChannel('plugins.flutter.io/url_launcher');
-      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-          .setMockMethodCallHandler(channel, (call) async {
-            launched.add(call);
-            return true;
-          });
-      addTearDown(
-        () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-            .setMockMethodCallHandler(channel, null),
-      );
+      // Intercept the platform interface on both host tests and native iOS.
+      // iOS uses Pigeon, so the old MethodChannel mock let Safari open for real.
+      final previousLauncher = UrlLauncherPlatform.instance;
+      final launcher = _RecordingUrlLauncher();
+      UrlLauncherPlatform.instance = launcher;
+      addTearDown(() => UrlLauncherPlatform.instance = previousLauncher);
       await _Fixture(actions: actions).pump(tester);
       await _tap(tester, 'auth-google');
       await tester.enterText(
@@ -825,8 +822,12 @@ void main() {
       expect(find.byKey(const Key('auth-forgot-password')), findsOneWidget);
       await _tap(tester, 'auth-forgot-password');
       expect(
-        launched.single.arguments['url'],
+        launcher.launched.single.url,
         'https://shop.example/login/?kidia_stage=forgot',
+      );
+      expect(
+        launcher.launched.single.options.mode,
+        PreferredLaunchMode.externalApplication,
       );
       expect(actions.commits, 0);
       expect(actions.sentPhones, isEmpty);
@@ -2103,7 +2104,8 @@ void main() {
       tester.widget<IconButton>(find.byKey(const Key('auth-close'))).onPressed,
       isNotNull,
     );
-    await _tap(tester, 'auth-close');
+    // The pending provider deliberately keeps an indeterminate spinner alive.
+    await _tap(tester, 'auth-close', settleBefore: false);
     pending.complete(_authenticated());
     await tester.pumpAndSettle();
     expect(fixture.actions.cancelCalls, greaterThan(0));
@@ -2212,16 +2214,46 @@ void main() {
   });
 }
 
-Future<void> _tap(WidgetTester tester, String key, {bool settle = true}) async {
-  await tester.ensureVisible(find.byKey(Key(key)));
-  // A native frame must lay out the scrolled control before hit testing it.
-  await tester.pump();
-  await tester.tap(find.byKey(Key(key)));
+Future<void> _tap(
+  WidgetTester tester,
+  String key, {
+  bool settle = true,
+  bool settleBefore = true,
+}) async {
+  // Text entry schedules a caret-reveal scroll on the next native frame.
+  // Let that finish before scrolling the action into view, then hit test it.
+  if (settleBefore) {
+    await tester.pumpAndSettle();
+  } else {
+    await tester.pump();
+  }
+  final target = find.byKey(Key(key));
+  await tester.ensureVisible(target);
+  if (settleBefore) {
+    await tester.pumpAndSettle();
+  } else {
+    await tester.pump();
+  }
+  expect(target.hitTestable(), findsOneWidget, reason: '$key must receive tap');
+  await tester.tap(target);
   if (settle) {
     await tester.pumpAndSettle();
   } else {
     await tester.pump();
     await tester.pump();
+  }
+}
+
+class _RecordingUrlLauncher extends UrlLauncherPlatform {
+  final launched = <({String url, LaunchOptions options})>[];
+
+  @override
+  LinkDelegate? get linkDelegate => null;
+
+  @override
+  Future<bool> launchUrl(String url, LaunchOptions options) async {
+    launched.add((url: url, options: options));
+    return true;
   }
 }
 
