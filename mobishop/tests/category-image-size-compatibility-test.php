@@ -26,3 +26,19 @@ foreach (array_unique(array_merge([118], range(32, 120))) as $size) {
 }
 foreach ([31, 121] as $size) mobishop_category_assert(!$valid($size), 'Out of range must remain invalid');
 fwrite(STDOUT, "All supported category image sizes hydrate without step mismatch; bounds retained.\n");
+
+// Existing saved heights need to remain valid even when the card panel is collapsed.
+if (!preg_match('/<input[^>]+name="category_general\[card_height\]"[^>]*>/', $html, $match)) throw new RuntimeException('Missing card height control');
+$heightAttrs = [];
+foreach (['min', 'max', 'step'] as $attr) {
+    if (!preg_match('/\b' . $attr . '="([0-9]+)"/', $match[0], $m)) throw new RuntimeException('Missing card height constraint');
+    $heightAttrs[$attr] = (int)$m[1];
+}
+$validHeight = static fn(float $n): bool => $n >= $heightAttrs['min'] && $n <= $heightAttrs['max'] && fmod($n - $heightAttrs['min'], $heightAttrs['step']) === 0.0;
+foreach (array_unique(array_merge([170], range(0, 320))) as $height) {
+    $saved = $store->save_settings(['general' => ['card_height' => $height]]);
+    mobishop_category_assert($saved['general']['card_height'] === $height, 'Backend must retain supported card height');
+    mobishop_category_assert($validHeight($height), 'Hydrated supported card height must pass HTML constraints: ' . $height);
+}
+foreach ([-1, 321, 170.5] as $height) mobishop_category_assert(!$validHeight($height), 'Out of range or fractional card height must remain invalid');
+fwrite(STDOUT, "All supported category card heights hydrate without step mismatch; bounds and integer steps retained.\n");
