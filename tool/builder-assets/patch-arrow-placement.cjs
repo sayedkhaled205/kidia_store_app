@@ -15,7 +15,7 @@ function settingsForEditor(block) {
 }
 function patchFrame(source) {
   fresh(source);
-  const helper = '\nwindow.KidiaArrowPlacementSettings = ' + settingsForEditor.toString() + ';\n';
+  const helper = '\nwindow.KidiaArrowPlacementSettings = ' + settingsForEditor.toString().replace(/\r\n/g, '\n') + ';\n';
   let output = helper + source;
   output = once(output, "settings(block.settings || {},[]);", "settings(window.KidiaArrowPlacementSettings(block),[]);");
   output = once(output, "applySetting(savedBlock.settings || {}, []);", "applySetting(window.KidiaArrowPlacementSettings(savedBlock), []);");
