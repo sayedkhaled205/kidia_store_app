@@ -96,9 +96,20 @@ void main() {
     await tester.drag(grid, const Offset(0, -180));
     await tester.pumpAndSettle();
     expect(position().pixels, greaterThan(0));
+    // iOS consumes part of a drag as touch slop. Keep exercising real gestures
+    // until the child is reachable, rather than assuming a 180px drag reveals it.
+    for (var attempt = 0;
+        attempt < 3 && find.text('Dresses').hitTestable().evaluate().isEmpty;
+        attempt++) {
+      await tester.drag(grid, const Offset(0, -80));
+      await tester.pumpAndSettle();
+    }
     expect(find.text('Dresses').hitTestable(), findsOneWidget);
+    await tester.tap(find.text('Dresses').hitTestable());
+    await tester.pumpAndSettle();
+    expect(find.text('Products in 2'), findsOneWidget);
     expect(tester.takeException(), isNull);
-  });
+  }, variant: TargetPlatformVariant({TargetPlatform.android, TargetPlatform.iOS}));
 
   testWidgets('category loading uses the saved square grid', (tester) async {
     final ready = Completer<void>();
