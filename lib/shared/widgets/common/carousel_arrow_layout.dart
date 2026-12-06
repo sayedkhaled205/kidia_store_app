@@ -1,5 +1,26 @@
 import 'package:flutter/material.dart';
 
+/// Known slot widths keep lazy estimates from stopping a page before its last card.
+class CarouselItemDelegate extends SliverChildBuilderDelegate {
+  CarouselItemDelegate(
+    super.builder, {
+    required super.childCount,
+    required this.contentExtent,
+    super.addAutomaticKeepAlives,
+    super.semanticIndexCallback,
+  });
+
+  final double? contentExtent;
+
+  @override
+  double? estimateMaxScrollOffset(
+    int firstIndex,
+    int lastIndex,
+    double leadingScrollOffset,
+    double trailingScrollOffset,
+  ) => contentExtent?.clamp(trailingScrollOffset, double.infinity).toDouble();
+}
+
 /// Uses real gutters for outside arrows so clipping parents retain hit targets.
 class CarouselArrowLayout extends StatelessWidget {
   const CarouselArrowLayout({
@@ -8,13 +29,16 @@ class CarouselArrowLayout extends StatelessWidget {
     required this.next,
     required this.position,
     this.placement,
+    this.sideWidth = 32,
     super.key,
   });
 
   final Widget child, previous, next;
   final String position;
   final String? placement;
-  static const double sideGutter = 56;
+  final double sideWidth;
+  static double outsideSideWidth(double iconSize) =>
+      (iconSize + 4).clamp(32, 40).toDouble();
 
   @override
   Widget build(BuildContext context) {
@@ -39,9 +63,9 @@ class CarouselArrowLayout extends StatelessWidget {
       }
       return Row(
         children: [
-          SizedBox(width: sideGutter, child: previous),
+          SizedBox(width: sideWidth, child: previous),
           Expanded(child: child),
-          SizedBox(width: sideGutter, child: next),
+          SizedBox(width: sideWidth, child: next),
         ],
       );
     }
@@ -49,7 +73,7 @@ class CarouselArrowLayout extends StatelessWidget {
       children: [
         if (placement == 'inside')
           ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: sideGutter),
+            constraints: const BoxConstraints(minHeight: 56),
             child: child,
           )
         else

@@ -33,15 +33,17 @@ Future<void> _pump(
   ScrollController? controller,
   int count = 8,
   bool reduced = false,
+  double width = 390,
+  double itemWidth = 164,
   ValueChanged<int>? onTap,
 }) async {
-  tester.view.physicalSize = const Size(390, 900);
+  tester.view.physicalSize = Size(width, 900);
   tester.view.devicePixelRatio = 1;
   await tester.pumpWidget(
     MaterialApp(
       home: MediaQuery(
         data: MediaQueryData(
-          size: const Size(390, 900),
+          size: Size(width, 900),
           disableAnimations: reduced,
         ),
         child: Directionality(
@@ -50,7 +52,7 @@ Future<void> _pump(
             body: CatalogProductGrid(
               sliver: false,
               horizontal: true,
-              itemWidth: 164,
+              itemWidth: itemWidth,
               scrollController: controller,
               items: _items.take(count).toList(),
               settings: CmsPageComponent(
@@ -80,6 +82,138 @@ Future<void> _pump(
 }
 
 void main() {
+  for (final direction in TextDirection.values) {
+    for (final iconSize in [22.0, 36.0]) {
+      testWidgets(
+        'outside sides keep two complete products on resize $direction $iconSize',
+        (tester) async {
+          final controller = ScrollController();
+          addTearDown(controller.dispose);
+          addTearDown(tester.view.resetPhysicalSize);
+          addTearDown(tester.view.resetDevicePixelRatio);
+          final tapped = <int>[];
+          final settings = {
+            'show_arrows': true,
+            'arrow_placement': 'outside',
+            'arrow_position': 'sides',
+            'arrow_size': iconSize,
+          };
+          final rail = iconSize == 22 ? 32.0 : 40.0;
+          for (final width in [320.0, 390.0, 430.0]) {
+            await _pump(
+              tester,
+              width: width,
+              direction: direction,
+              controller: controller,
+              settings: settings,
+              onTap: tapped.add,
+            );
+            await tester.pumpAndSettle();
+            final viewport = tester.getRect(find.byType(ListView));
+            final expectedWidth = ((width - rail * 2 - 12) / 2)
+                .clamp(1, 164)
+                .toDouble();
+            expect(viewport.left, rail);
+            expect(viewport.right, width - rail);
+            void complete(int id) {
+              final card = tester.getRect(find.byKey(ValueKey<int>(id)));
+              expect(card.left, greaterThanOrEqualTo(viewport.left - .01));
+              expect(card.right, lessThanOrEqualTo(viewport.right + .01));
+              expect(card.width, closeTo(expectedWidth, .01));
+            }
+
+            // Resizing after a page movement retains a whole-card boundary.
+            final first =
+                (controller.offset / (expectedWidth + 12)).round() + 1;
+            complete(first);
+            complete(first + 1);
+            for (final button in [_button('previous'), _button('next')]) {
+              final rect = tester.getRect(button);
+              expect(rect.width, rail);
+              expect(rect.height, 48);
+              expect(rect.overlaps(viewport), isFalse);
+              final icon = tester.getRect(
+                find.descendant(of: button, matching: find.byType(Icon)),
+              );
+              expect(rect.contains(icon.topLeft), isTrue);
+              expect(
+                rect.contains(icon.bottomRight - const Offset(.01, .01)),
+                isTrue,
+              );
+            }
+            await tester.tap(_button('next'));
+            await tester.pumpAndSettle();
+            expect(
+              controller.offset,
+              closeTo(first * (expectedWidth + 12), .01),
+            );
+            complete(first + 1);
+            complete(first + 2);
+            await tester.tap(find.byKey(ValueKey<int>(first + 2)));
+            expect(tapped.last, first + 1);
+            await tester.tap(_button('previous'));
+            await tester.pumpAndSettle();
+            complete(first);
+            complete(first + 1);
+            await tester.tap(_button('next'));
+            await tester.pumpAndSettle();
+            final beforeLastPage = controller.offset;
+            controller.jumpTo(controller.position.maxScrollExtent);
+            await tester.pumpAndSettle();
+            complete(7);
+            complete(8);
+            expect(
+              tester.widget<IconButton>(_button('next')).onPressed,
+              isNull,
+            );
+            await tester.tap(find.byKey(const ValueKey<int>(8)));
+            expect(tapped.last, 7);
+            await tester.tap(_button('previous'));
+            await tester.pumpAndSettle();
+            complete(6);
+            complete(7);
+            controller.jumpTo(beforeLastPage);
+            await tester.pumpAndSettle();
+            expect(tester.takeException(), isNull);
+          }
+        },
+      );
+    }
+  }
+  testWidgets(
+    'outside sides keep explicit padding and configured width ceiling',
+    (tester) async {
+      final controller = ScrollController();
+      addTearDown(controller.dispose);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await _pump(
+        tester,
+        width: 430,
+        itemWidth: 110,
+        controller: controller,
+        settings: {
+          'show_arrows': true,
+          'arrow_placement': 'outside',
+          'padding_horizontal': 9,
+        },
+      );
+      await tester.pumpAndSettle();
+      expect(tester.getRect(find.byType(ListView)).left, 32 + 9);
+      expect(tester.getSize(find.byKey(const ValueKey<int>(1))).width, 110);
+      await _pump(
+        tester,
+        width: 320,
+        count: 2,
+        controller: controller,
+        settings: {'show_arrows': true, 'arrow_placement': 'outside'},
+      );
+      await tester.pumpAndSettle();
+      expect(_button('next'), findsNothing);
+      expect(controller.position.maxScrollExtent, 0);
+      expect(tester.takeException(), isNull);
+    },
+  );
   for (final placement in ['inside', 'outside']) {
     for (final position in ['sides', 'top', 'bottom']) {
       for (final direction in TextDirection.values) {
@@ -111,9 +245,17 @@ void main() {
             } else {
               expect(rect.overlaps(viewport), isFalse);
             }
-            expect(rect.width, greaterThanOrEqualTo(48));
+            expect(
+              rect.width,
+              placement == 'outside' && position == 'sides'
+                  ? 40
+                  : greaterThanOrEqualTo(48),
+            );
           }
-          expect(tester.getSize(find.byKey(const ValueKey<int>(1))).width, 164);
+          expect(
+            tester.getSize(find.byKey(const ValueKey<int>(1))).width,
+            placement == 'outside' && position == 'sides' ? 149 : 164,
+          );
           await tester.tap(_button('next'));
           await tester.pumpAndSettle();
           expect(controller.offset, greaterThan(0));
