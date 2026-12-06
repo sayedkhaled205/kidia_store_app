@@ -10,6 +10,7 @@ import 'package:flutter/gestures.dart';
 import 'package:mobishop_store_app/features/search/presentation/voice_search_dialog.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:mobishop_store_app/shared/widgets/common/carousel_arrow_layout.dart';
 import 'package:flutter/services.dart';
 import 'package:mobishop_store_app/features/home/domain/entities/home_block.dart';
 import 'package:mobishop_store_app/features/home/presentation/widgets/home_block_frame.dart';
@@ -1173,7 +1174,15 @@ class QuickLinksBlockWidget extends StatelessWidget {
           )
         : LayoutBuilder(
             builder: (BuildContext context, BoxConstraints constraints) {
-              final double contentWidth = (constraints.maxWidth - 32)
+              final outsideSides =
+                  block.showArrows &&
+                  block.arrowPlacement == 'outside' &&
+                  block.arrowPosition == 'sides' &&
+                  block.items.length > block.columns;
+              final sideInset = outsideSides
+                  ? CarouselArrowLayout.outsideSideWidth(block.arrowSize)
+                  : 16.0;
+              final double contentWidth = (constraints.maxWidth - sideInset * 2)
                   .clamp(0, double.infinity)
                   .toDouble();
               final int effectiveColumns = block.items.isEmpty
@@ -1190,16 +1199,24 @@ class QuickLinksBlockWidget extends StatelessWidget {
                           effectiveColumns)
                       .clamp(0, double.infinity)
                       .toDouble();
-              // Columns bound visual and touch slots; square artwork keeps its requested canvas.
+              // Outside arrows fit the complete canvas; other layouts retain their requested zoom.
               final double rowItemSize = itemSize < itemWidth
                   ? itemSize
                   : itemWidth;
-              final double artworkItemSize = block.imageShape == 'square'
+              final double artworkItemSize =
+                  outsideSides && block.imageShape == 'square'
+                  ? itemSize
+                        .clamp(
+                          0,
+                          rowItemSize / _quickArtworkScale(context, block),
+                        )
+                        .toDouble()
+                  : block.imageShape == 'square'
                   ? itemSize
                   : rowItemSize;
               return QuickLinksCarousel(
                 block: block,
-                contentPadding: 16,
+                contentPadding: outsideSides ? 0 : 16,
                 height:
                     artworkItemSize * _quickArtworkScale(context, block) +
                     (block.showLabels ? 54 : 8),

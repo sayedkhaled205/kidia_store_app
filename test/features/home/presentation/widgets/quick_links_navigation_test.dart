@@ -92,8 +92,120 @@ Future<void> finish(WidgetTester tester) async {
 }
 
 void main() {
+  for (final direction in TextDirection.values) {
+    for (final iconSize in [22, 32]) {
+      testWidgets(
+        'outside edge rails retain four complete artworks and captions on resize $direction $iconSize',
+        (tester) async {
+          tester.view.devicePixelRatio = 1;
+          addTearDown(tester.view.resetPhysicalSize);
+          addTearDown(tester.view.resetDevicePixelRatio);
+          final tapped = <String>[];
+          final value = block({
+            'columns': 4,
+            'layout': 'carousel',
+            'image_shape': 'square',
+            'item_size': 112,
+            'gap': 4,
+            'content_scale': 120,
+            'show_labels': true,
+            'show_arrows': true,
+            'arrow_size': iconSize,
+            'arrow_placement': 'outside',
+            'arrow_position': 'sides',
+            'loop': false,
+          }, count: 8);
+          final rail = iconSize == 22 ? 32.0 : 36.0;
+          for (final width in [320.0, 390.0, 430.0]) {
+            tester.view.physicalSize = Size(width, 800);
+            await tester.pumpWidget(
+              ProviderScope(
+                child: MaterialApp(
+                  home: Directionality(
+                    textDirection: direction,
+                    child: Scaffold(
+                      body: HomeBlockFrame(
+                        block: value,
+                        child: QuickLinksBlockWidget(
+                          block: value,
+                          onAction: (action) => tapped.add(action.value),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            );
+            await tester.pump();
+            await tester.pump(const Duration(milliseconds: 400));
+            await tester.pump();
+            final viewport = tester.getRect(find.byType(ListView));
+            expect(viewport.left, rail);
+            expect(viewport.right, width - rail);
+            for (final button in [previous(), next()]) {
+              final rect = tester.getRect(button);
+              expect(rect.width, rail);
+              expect(rect.height, 48);
+              expect(rect.overlaps(viewport), isFalse);
+            }
+            Future<void> completePage(int start) async {
+              for (var i = start; i < start + 4; i++) {
+                final image = find.byWidgetPredicate(
+                  (widget) =>
+                      widget is AppNetworkImage &&
+                      widget.imageUrl == 'https://example.com/$i.webp',
+                );
+                final artwork = tester.getRect(image);
+                final caption = tester.getRect(find.text('Link $i'));
+                for (final rect in [artwork, caption]) {
+                  expect(
+                    rect.left,
+                    greaterThanOrEqualTo(viewport.left - .01),
+                    reason:
+                        'width=$width item=$i artwork=$artwork caption=$caption offset=${offset(tester)}',
+                  );
+                  expect(
+                    rect.right,
+                    lessThanOrEqualTo(viewport.right + .01),
+                    reason:
+                        'width=$width item=$i artwork=$artwork caption=$caption offset=${offset(tester)}',
+                  );
+                  expect(rect.bottom, lessThanOrEqualTo(viewport.bottom + .01));
+                }
+                await tester.tap(image);
+                expect(tapped.last, '$i');
+              }
+            }
+
+            final controller = tester
+                .widget<ListView>(find.byType(ListView))
+                .controller!;
+            if (controller.offset > 0) {
+              await completePage(4);
+              await tester.tap(previous());
+              await tester.pump();
+              await tester.pump(const Duration(milliseconds: 400));
+              await tester.pump();
+            }
+            await completePage(0);
+            await tester.tap(next());
+            await tester.pump();
+            await tester.pump(const Duration(milliseconds: 400));
+            await tester.pump();
+            await completePage(4);
+            expect(
+              controller.offset,
+              closeTo(controller.position.maxScrollExtent, .01),
+            );
+            expect(tester.takeException(), isNull);
+          }
+          await finish(tester);
+        },
+      );
+    }
+  }
   testWidgets(
-    'outside gutters recalculate paging after resize and autoplay uses visible slots',
+    'outside gutters fit configured columns after resize and autoplay uses actual slots',
     (tester) async {
       final value = block({
         'show_arrows': true,
@@ -106,10 +218,10 @@ void main() {
       });
       await pumpRow(tester, value, width: 330);
       await tester.pump();
-      expect(find.byKey(const ValueKey('quick-links-page-3')), findsOneWidget);
+      expect(find.byKey(const ValueKey('quick-links-page-3')), findsNothing);
       await tester.pump(const Duration(milliseconds: 2001));
       await tester.pump(const Duration(milliseconds: 400));
-      expect(offset(tester), 230);
+      expect(offset(tester), closeTo(281, .01));
       await pumpRow(tester, value, width: 480);
       await tester.pump();
       expect(find.byKey(const ValueKey('quick-links-page-3')), findsNothing);
@@ -201,7 +313,9 @@ void main() {
           }
           expect(
             tester.getSize(find.byKey(const ValueKey('link-0'))).width,
-            100,
+            placement == 'outside' && position == 'sides'
+                ? closeTo(236 / 3, .01)
+                : 100,
           );
           await tester.tap(next());
           await tester.pumpAndSettle();

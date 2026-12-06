@@ -62,14 +62,22 @@ class CatalogProductGrid extends StatelessWidget {
         .clamp(0, 80)
         .toDouble();
     const EdgeInsets outerSpacing = EdgeInsets.zero;
+    final outsideSides =
+        horizontal &&
+        !sliver &&
+        settings.boolean('show_arrows', false) &&
+        settings.string('arrow_position', 'sides') == 'sides' &&
+        settings.string('arrow_placement', '') == 'outside';
+    final explicitHorizontalPadding = settings
+        .number('padding_horizontal', 0)
+        .clamp(0, 40)
+        .toDouble();
     final EdgeInsetsGeometry innerSpacing = EdgeInsetsDirectional.fromSTEB(
-      outerHorizontalPadding +
-          settings.number('padding_horizontal', 0).clamp(0, 40),
+      outsideSides ? 0 : outerHorizontalPadding + explicitHorizontalPadding,
       (topSpacing - mergeUp).clamp(0, topSpacing).toDouble() +
           settings.number('padding_vertical', 0).clamp(0, 40) +
           settings.number('space_up', 0).clamp(0, 80),
-      outerHorizontalPadding +
-          settings.number('padding_horizontal', 0).clamp(0, 40),
+      outsideSides ? 0 : outerHorizontalPadding + explicitHorizontalPadding,
       (20 - mergeDown).clamp(0, 20).toDouble() +
           settings.number('padding_vertical', 0).clamp(0, 40) +
           settings.number('space_down', 0).clamp(0, 80),
@@ -134,6 +142,8 @@ class CatalogProductGrid extends StatelessWidget {
                 trailingIndex: trailingItem == null ? null : items.length,
                 itemWidth: itemWidth,
                 gap: gap,
+                outsideOuterPadding: outerHorizontalPadding,
+                outsideExplicitPadding: explicitHorizontalPadding,
                 initialHeight:
                     itemWidth /
                     (cardSettings ?? settings)
@@ -165,6 +175,8 @@ class _HorizontalCatalogProducts extends StatefulWidget {
     required this.gap,
     required this.initialHeight,
     required this.itemBuilder,
+    required this.outsideOuterPadding,
+    required this.outsideExplicitPadding,
     this.controller,
     this.trailingIndex,
   });
@@ -172,6 +184,7 @@ class _HorizontalCatalogProducts extends StatefulWidget {
   final int count;
   final int? trailingIndex;
   final double itemWidth, gap, initialHeight;
+  final double outsideOuterPadding, outsideExplicitPadding;
   final Widget Function(int) itemBuilder;
   final ScrollController? controller;
   @override
@@ -191,6 +204,16 @@ class _HorizontalCatalogProductsState
       widget.controller ?? (_ownedController ??= ScrollController());
   bool _overflow = false, _atStart = true, _atEnd = true;
   bool _refreshScheduled = false;
+  double? _effectiveItemWidth;
+  bool _outsideOverflow = false;
+
+  bool get _outsideSides =>
+      widget.settings.boolean('show_arrows', false) &&
+      widget.settings.string('arrow_position', 'sides') == 'sides' &&
+      widget.settings.string('arrow_placement', '') == 'outside';
+  double get _arrowSize =>
+      widget.settings.number('arrow_size', 22).clamp(16, 36).toDouble();
+  double get _sideWidth => CarouselArrowLayout.outsideSideWidth(_arrowSize);
 
   @override
   void initState() {
@@ -227,14 +250,9 @@ class _HorizontalCatalogProductsState
       return;
     }
     final position = _controller.position;
-    final outsideGutters =
-        _overflow &&
-        widget.settings.boolean('show_arrows', false) &&
-        widget.settings.string('arrow_position', 'sides') == 'sides' &&
-        widget.settings.string('arrow_placement', '') == 'outside';
-    final overflow =
-        position.maxScrollExtent >
-        (outsideGutters ? CarouselArrowLayout.sideGutter * 2 : 0) + 1;
+    final overflow = _outsideSides
+        ? _outsideOverflow
+        : position.maxScrollExtent > 1;
     final start = position.pixels <= position.minScrollExtent + 1;
     final end = position.pixels >= position.maxScrollExtent - 1;
     if (overflow != _overflow || start != _atStart || end != _atEnd) {
@@ -250,7 +268,9 @@ class _HorizontalCatalogProductsState
     if (!_controller.hasClients || _controller.positions.length != 1) return;
     final position = _controller.position;
     final target =
-        (position.pixels + direction * (widget.itemWidth + widget.gap))
+        (position.pixels +
+                direction *
+                    ((_effectiveItemWidth ?? widget.itemWidth) + widget.gap))
             .clamp(position.minScrollExtent, position.maxScrollExtent)
             .toDouble();
     if (MediaQuery.disableAnimationsOf(context)) {
@@ -275,13 +295,15 @@ class _HorizontalCatalogProductsState
       onPressed: (direction < 0 ? _atStart : _atEnd)
           ? null
           : () => _move(direction),
-      iconSize: widget.settings
-          .number('arrow_size', 22)
-          .clamp(16, 36)
-          .toDouble(),
+      iconSize: _arrowSize,
       color: _elementColor(widget.settings.string('arrow_color', '#1F2933')),
       style: IconButton.styleFrom(
-        minimumSize: const Size(48, 48),
+        minimumSize: Size(_outsideSides ? _sideWidth : 48, 48),
+        fixedSize: _outsideSides ? Size(_sideWidth, 48) : null,
+        padding: _outsideSides
+            ? const EdgeInsets.symmetric(horizontal: 2)
+            : null,
+        tapTargetSize: _outsideSides ? MaterialTapTargetSize.shrinkWrap : null,
         backgroundColor: style == 'plain'
             ? Colors.transparent
             : _elementColor(
@@ -325,6 +347,60 @@ class _HorizontalCatalogProductsState
   @override
   Widget build(BuildContext context) {
     _scheduleNavigation();
+    return LayoutBuilder(builder: _buildViewport);
+  }
+
+  Widget _buildViewport(BuildContext context, BoxConstraints constraints) {
+    var width = widget.itemWidth;
+    var padding = 0.0;
+    if (_outsideSides) {
+      final columns = widget.settings.number('columns', 2).round().clamp(1, 4);
+      final ordinaryPadding =
+          widget.outsideOuterPadding + widget.outsideExplicitPadding;
+      final ordinaryViewport = (constraints.maxWidth - ordinaryPadding * 2)
+          .clamp(0, double.infinity);
+      final fitted = ((ordinaryViewport - widget.gap * (columns - 1)) / columns)
+          .clamp(1, widget.itemWidth)
+          .toDouble();
+      // Decide overflow before adding rails so a rail cannot create its own overflow.
+      _outsideOverflow =
+          widget.count * fitted + (widget.count - 1) * widget.gap >
+          ordinaryViewport + 1;
+      padding = _outsideOverflow
+          ? (widget.outsideOuterPadding - _sideWidth)
+                    .clamp(0, double.infinity)
+                    .toDouble() +
+                widget.outsideExplicitPadding
+          : ordinaryPadding;
+      final available =
+          constraints.maxWidth -
+          padding * 2 -
+          (_outsideOverflow ? _sideWidth * 2 : 0);
+      width = ((available - widget.gap * (columns - 1)) / columns)
+          .clamp(1, widget.itemWidth)
+          .toDouble();
+    }
+    final oldWidth = _effectiveItemWidth;
+    _effectiveItemWidth = width;
+    if (_outsideSides &&
+        oldWidth != null &&
+        oldWidth != width &&
+        _controller.hasClients) {
+      final index = (_controller.offset / (oldWidth + widget.gap)).round();
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted ||
+            !_controller.hasClients ||
+            _effectiveItemWidth != width) {
+          return;
+        }
+        _controller.jumpTo(
+          (index * (width + widget.gap)).clamp(
+            0,
+            _controller.position.maxScrollExtent,
+          ),
+        );
+      });
+    }
     final viewport = SizedBox(
       height: widget.count == 0 ? 0 : _height ?? widget.initialHeight,
       child: NotificationListener<ScrollMetricsNotification>(
@@ -332,40 +408,64 @@ class _HorizontalCatalogProductsState
           _scheduleNavigation();
           return false;
         },
-        child: ListView.separated(
+        child: ListView.custom(
           controller: _controller,
           primary: false,
           scrollDirection: Axis.horizontal,
           padding: EdgeInsets.zero,
-          addAutomaticKeepAlives: false,
-          itemCount: widget.count,
-          separatorBuilder: (_, index) => SizedBox(width: widget.gap),
-          itemBuilder: (_, index) => SizedBox(
-            width: widget.itemWidth,
-            child: index == widget.trailingIndex
-                ? widget.itemBuilder(index)
-                : OverflowBox(
-                    alignment: Alignment.topCenter,
-                    minHeight: 0,
-                    maxHeight: double.infinity,
-                    child: _MeasureCatalogCard(
-                      onSize: _measure,
-                      child: widget.itemBuilder(index),
-                    ),
-                  ),
+          semanticChildCount: widget.count,
+          itemExtentBuilder: _outsideSides
+              ? (index, _) => index.isEven ? width : widget.gap
+              : null,
+          childrenDelegate: CarouselItemDelegate(
+            (_, slot) {
+              if (slot.isOdd) return SizedBox(width: widget.gap);
+              final index = slot ~/ 2;
+              return SizedBox(
+                width: width,
+                child: index == widget.trailingIndex
+                    ? widget.itemBuilder(index)
+                    : OverflowBox(
+                        alignment: Alignment.topCenter,
+                        minHeight: 0,
+                        maxHeight: double.infinity,
+                        child: _MeasureCatalogCard(
+                          onSize: _measure,
+                          child: widget.itemBuilder(index),
+                        ),
+                      ),
+              );
+            },
+            contentExtent: _outsideSides
+                ? (widget.count == 0
+                      ? 0
+                      : widget.count * width + (widget.count - 1) * widget.gap)
+                : null,
+            childCount: widget.count == 0 ? 0 : widget.count * 2 - 1,
+            addAutomaticKeepAlives: false,
+            semanticIndexCallback: (_, index) =>
+                index.isEven ? index ~/ 2 : null,
           ),
         ),
       ),
     );
-    if (!widget.settings.boolean('show_arrows', false) || !_overflow) {
-      return viewport;
+    if (!widget.settings.boolean('show_arrows', false) ||
+        !(_outsideSides ? _outsideOverflow : _overflow)) {
+      return Padding(
+        padding: EdgeInsets.symmetric(horizontal: padding),
+        child: viewport,
+      );
     }
-    return CarouselArrowLayout(
-      position: widget.settings.string('arrow_position', 'sides'),
-      placement: widget.settings.string('arrow_placement', ''),
-      previous: _arrow(-1),
-      next: _arrow(1),
-      child: viewport,
+    return Padding(
+      padding: EdgeInsets.symmetric(horizontal: padding),
+      child: CarouselArrowLayout(
+        position: widget.settings.string('arrow_position', 'sides'),
+        placement: widget.settings.string('arrow_placement', ''),
+        sideWidth: _sideWidth,
+        previous: _arrow(-1),
+        next: _arrow(1),
+        child: viewport,
+      ),
     );
   }
 }

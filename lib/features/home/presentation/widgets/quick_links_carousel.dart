@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:mobishop_store_app/shared/widgets/common/carousel_arrow_layout.dart';
 import 'package:mobishop_store_app/features/home/domain/entities/home_block.dart';
 
-/// Navigation reuses the row's controller without resizing its artwork slots.
+/// Navigation reuses the row's controller and keeps complete outside-arrow slots.
 class QuickLinksCarousel extends StatefulWidget {
   const QuickLinksCarousel({
     required this.block,
@@ -36,17 +36,22 @@ class _QuickLinksCarouselState extends State<QuickLinksCarousel>
   bool _scrolling = false;
   bool _foreground = true;
   int _page = 0;
-  int? _visibleColumns;
+  double? _effectiveItemWidth;
   bool _atStart = true;
   bool _atEnd = false;
 
-  int get _pages =>
-      (widget.block.items.length / (_visibleColumns ?? widget.block.columns))
-          .ceil();
+  int get _pages => (widget.block.items.length / widget.block.columns).ceil();
   double get _step =>
-      (widget.itemWidth + widget.gap) *
-      (_visibleColumns ?? widget.block.columns);
+      ((_effectiveItemWidth ?? widget.itemWidth) + widget.gap) *
+      widget.block.columns;
   bool get _overflow => widget.block.items.length > widget.block.columns;
+  bool get _outsideSides =>
+      _overflow &&
+      widget.block.showArrows &&
+      widget.block.arrowPlacement == 'outside' &&
+      widget.block.arrowPosition == 'sides';
+  double get _sideWidth =>
+      CarouselArrowLayout.outsideSideWidth(widget.block.arrowSize);
 
   @override
   void initState() {
@@ -81,18 +86,6 @@ class _QuickLinksCarouselState extends State<QuickLinksCarousel>
     if (!_controller.hasClients || !_controller.position.hasContentDimensions) {
       return;
     }
-    final outsideSides =
-        widget.block.showArrows &&
-        widget.block.arrowPlacement == 'outside' &&
-        widget.block.arrowPosition == 'sides';
-    final visibleColumns = outsideSides
-        ? ((_controller.position.viewportDimension + widget.gap) /
-                  (widget.itemWidth + widget.gap))
-              .floor()
-              .clamp(1, widget.block.columns)
-        : widget.block.columns;
-    final columnsChanged = visibleColumns != _visibleColumns;
-    _visibleColumns = visibleColumns;
     final max = _controller.position.maxScrollExtent;
     final page = max > 0 && _controller.offset >= max - 1
         ? _pages - 1
@@ -100,10 +93,7 @@ class _QuickLinksCarouselState extends State<QuickLinksCarousel>
     final bounded = page.clamp(0, (_pages - 1).clamp(0, _pages));
     final atStart = _controller.offset <= 1;
     final atEnd = _controller.offset >= max - 1;
-    if (columnsChanged ||
-        bounded != _page ||
-        atStart != _atStart ||
-        atEnd != _atEnd) {
+    if (bounded != _page || atStart != _atStart || atEnd != _atEnd) {
       setState(() {
         _page = bounded;
         _atStart = atStart;
@@ -212,7 +202,12 @@ class _QuickLinksCarouselState extends State<QuickLinksCarousel>
       color: _color(widget.block.arrowColor),
       style: IconButton.styleFrom(
         backgroundColor: background,
-        minimumSize: const Size(48, 48),
+        minimumSize: Size(_outsideSides ? _sideWidth : 48, 48),
+        fixedSize: _outsideSides ? Size(_sideWidth, 48) : null,
+        padding: _outsideSides
+            ? const EdgeInsets.symmetric(horizontal: 2)
+            : null,
+        tapTargetSize: _outsideSides ? MaterialTapTargetSize.shrinkWrap : null,
         shape: style == 'circle'
             ? const CircleBorder()
             : RoundedRectangleBorder(
@@ -227,6 +222,40 @@ class _QuickLinksCarouselState extends State<QuickLinksCarousel>
 
   @override
   Widget build(BuildContext context) {
+    return LayoutBuilder(builder: _buildViewport);
+  }
+
+  Widget _buildViewport(BuildContext context, BoxConstraints constraints) {
+    final width = _outsideSides
+        ? ((constraints.maxWidth -
+                      _sideWidth * 2 -
+                      widget.contentPadding * 2 -
+                      widget.gap * (widget.block.columns - 1)) /
+                  widget.block.columns)
+              .clamp(1, widget.itemWidth)
+              .toDouble()
+        : widget.itemWidth;
+    final oldWidth = _effectiveItemWidth;
+    _effectiveItemWidth = width;
+    if (_outsideSides &&
+        oldWidth != null &&
+        oldWidth != width &&
+        _controller.hasClients) {
+      final index = (_controller.offset / (oldWidth + widget.gap)).round();
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted ||
+            !_controller.hasClients ||
+            _effectiveItemWidth != width) {
+          return;
+        }
+        _controller.jumpTo(
+          (index * (width + widget.gap)).clamp(
+            0,
+            _controller.position.maxScrollExtent,
+          ),
+        );
+      });
+    }
     final rtl = Directionality.of(context) == TextDirection.rtl;
     final previous = rtl ? 'السابق' : 'Previous';
     final next = rtl ? 'التالي' : 'Next';
@@ -256,13 +285,31 @@ class _QuickLinksCarouselState extends State<QuickLinksCarousel>
               });
               return false;
             },
-            child: ListView.separated(
+            child: ListView.custom(
               controller: _controller,
               padding: EdgeInsets.zero,
               scrollDirection: Axis.horizontal,
-              itemCount: widget.block.items.length,
-              separatorBuilder: (_, _) => SizedBox(width: widget.gap),
-              itemBuilder: widget.itemBuilder,
+              semanticChildCount: widget.block.items.length,
+              itemExtentBuilder: _outsideSides
+                  ? (index, _) => index.isEven ? width : widget.gap
+                  : null,
+              childrenDelegate: CarouselItemDelegate(
+                (context, index) => index.isOdd
+                    ? SizedBox(width: widget.gap)
+                    : SizedBox(
+                        width: width,
+                        child: widget.itemBuilder(context, index ~/ 2),
+                      ),
+                contentExtent: _outsideSides
+                    ? widget.block.items.length * width +
+                          (widget.block.items.length - 1) * widget.gap
+                    : null,
+                childCount: widget.block.items.isEmpty
+                    ? 0
+                    : widget.block.items.length * 2 - 1,
+                semanticIndexCallback: (_, index) =>
+                    index.isEven ? index ~/ 2 : null,
+              ),
             ),
           ),
         ),
@@ -297,6 +344,7 @@ class _QuickLinksCarouselState extends State<QuickLinksCarousel>
               CarouselArrowLayout(
                 position: position,
                 placement: widget.block.arrowPlacement,
+                sideWidth: _sideWidth,
                 previous: _arrow(-1, previous),
                 next: _arrow(1, next),
                 child: viewport,
