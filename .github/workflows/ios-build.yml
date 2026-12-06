@@ -11,13 +11,14 @@ on:
       - 'pubspec.lock'
       - 'packages/mobishop_measurement/**'
       - 'integration_test/measurement_bootstrap_test.dart'
+      - 'integration_test/ios_customer_flows_test.dart'
 
 permissions:
   contents: read
 
 jobs:
   native-bootstrap:
-    name: Verify unconfigured iOS launch and named Auth
+    name: Verify iOS bootstrap and customer flows
     runs-on: macos-latest
     timeout-minutes: 45
     steps:
@@ -37,6 +38,9 @@ jobs:
           xcrun simctl bootstatus "$SIM_ID" -b
       - name: Test native Firebase bootstrap without production credentials
         run: flutter test integration_test/measurement_bootstrap_test.dart -d "$MEASUREMENT_SIMULATOR" --no-pub
+      - name: Test customer journeys on the native iOS engine with offline fixtures
+        # Existing fixture suite never changes live accounts, orders or payments.
+        run: flutter test integration_test/ios_customer_flows_test.dart -d "$MEASUREMENT_SIMULATOR" --no-pub
       - name: Stop fixture simulator
         if: always() && env.MEASUREMENT_SIMULATOR != ''
         run: xcrun simctl shutdown "$MEASUREMENT_SIMULATOR"
