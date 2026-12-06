@@ -102,7 +102,7 @@
 				var productMatch = productInput && productInput.name.match(/\[settings\]\[([^\]]+)\]/);
 				var productKey = productMatch ? productMatch[1] : "";
 				if (/^(title|subtitle|source|limit|category_id|product_ids)$/.test(productKey) || (homeBlock && homeBlock.dataset.type === "product_grid" && productKey === "brand_id")) { section = "content_data"; }
-				else if (/^(show_view_all|view_all_(label|position|alignment|style|shape)|action_type|action_value|show_arrows|arrow_style|arrow_position|arrow_size|arrow_color|arrow_background)$/.test(productKey)) { section = "carousel_actions"; }
+				else if (/^(show_view_all|view_all_(label|position|alignment|style|shape)|action_type|action_value|show_arrows|arrow_style|arrow_position|arrow_placement|arrow_size|arrow_color|arrow_background)$/.test(productKey)) { section = "carousel_actions"; }
 				else if (/^(card_style|item_width|columns|gap|image_ratio|card_radius|enable_image_swipe)$/.test(productKey)) { section = "card_layout"; }
 				else if (/^(show_name|show_price|show_regular_price|show_badge|show_rating)$/.test(productKey)) { section = "carousel_visibility"; }
 				else if (/^quick_add_/.test(productKey)) { section = "quick_add"; }
@@ -208,7 +208,7 @@
 			row.className = 'mobishop-carousel-arrow-row';
 			toggleField.before(row);
 		}
-		['show_arrows','arrow_position','arrow_style','arrow_size','arrow_color','arrow_background'].forEach(function (key) {
+		['show_arrows','arrow_position','arrow_placement','arrow_style','arrow_size','arrow_color','arrow_background'].forEach(function (key) {
 			var control = key === 'show_arrows' ? toggle : container.querySelector('[name$="[settings][' + key + ']"]');
 			var field = control && control.closest('.mobishop-builder-field');
 			if (field && field.parentElement !== row) row.appendChild(field);

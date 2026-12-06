@@ -438,6 +438,9 @@ abstract final class HomeBlockModel {
           const <String>{'sides', 'top', 'bottom'}.contains(data['arrow_position'])
           ? data['arrow_position'] as String
           : 'sides',
+      arrowPlacement: const {'inside', 'outside'}.contains(data['arrow_placement'])
+          ? data['arrow_placement'] as String
+          : null,
       arrowSize: _boundedDouble(
         data,
         'arrow_size',
@@ -602,7 +605,7 @@ abstract final class HomeBlockModel {
           ? Map<String, dynamic>.unmodifiable(
               <String, dynamic>{
                 ...Map<String, dynamic>.from(data['catalog_settings'] as Map),
-                for (final key in const ['show_arrows', 'arrow_style', 'arrow_position', 'arrow_size', 'arrow_color', 'arrow_background'])
+                for (final key in const ['show_arrows', 'arrow_style', 'arrow_position', 'arrow_placement', 'arrow_size', 'arrow_color', 'arrow_background'])
                   if (data.containsKey(key)) key: data[key],
               },
             )

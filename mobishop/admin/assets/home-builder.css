@@ -1941,7 +1941,7 @@ body.mobishop-modal-open {
 .mobishop-builder-settings-content .mobishop-carousel-arrow-row {
   grid-column: 1 / -1;
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-columns: repeat(7, minmax(0, 1fr));
   align-items: end;
   gap: 12px;
   min-width: 0;

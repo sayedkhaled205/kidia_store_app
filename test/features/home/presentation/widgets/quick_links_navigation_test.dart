@@ -10,23 +10,24 @@ import 'package:mobishop_store_app/features/home/presentation/widgets/quick_link
 
 QuickLinksBlock block(Map<String, dynamic> settings, {int count = 7}) =>
     HomeBlockModel.fromJson({
-      'id': 'links',
-      'type': 'quick_links',
-      'enabled': true,
-      'data': {
-        'columns': 3,
-        'items': List.generate(
-          count,
-          (i) => {
-            'id': '$i',
-            'image_url': 'https://example.com/$i.webp',
-            'label': 'Link $i',
-            'action': {'type': 'category', 'value': '$i'},
+          'id': 'links',
+          'type': 'quick_links',
+          'enabled': true,
+          'data': {
+            'columns': 3,
+            'items': List.generate(
+              count,
+              (i) => {
+                'id': '$i',
+                'image_url': 'https://example.com/$i.webp',
+                'label': 'Link $i',
+                'action': {'type': 'category', 'value': '$i'},
+              },
+            ),
+            ...settings,
           },
-        ),
-        ...settings,
-      },
-    }) as QuickLinksBlock;
+        })
+        as QuickLinksBlock;
 
 Future<void> pumpRow(
   WidgetTester tester,
@@ -34,6 +35,7 @@ Future<void> pumpRow(
   TextDirection direction = TextDirection.ltr,
   bool reducedMotion = false,
   bool offscreen = false,
+  double width = 330,
   ValueChanged<int>? onTap,
 }) async {
   await tester.pumpWidget(
@@ -51,7 +53,7 @@ Future<void> pumpRow(
                 children: [
                   if (offscreen) const SizedBox(height: 2000),
                   SizedBox(
-                    width: 330,
+                    width: width,
                     child: QuickLinksCarousel(
                       block: value,
                       height: 120,
@@ -90,6 +92,131 @@ Future<void> finish(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets(
+    'outside gutters recalculate paging after resize and autoplay uses visible slots',
+    (tester) async {
+      final value = block({
+        'show_arrows': true,
+        'arrow_placement': 'outside',
+        'arrow_position': 'sides',
+        'show_dots': true,
+        'auto_play': true,
+        'interval_ms': 2000,
+        'loop': true,
+      });
+      await pumpRow(tester, value, width: 330);
+      await tester.pump();
+      expect(find.byKey(const ValueKey('quick-links-page-3')), findsOneWidget);
+      await tester.pump(const Duration(milliseconds: 2001));
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(offset(tester), 230);
+      await pumpRow(tester, value, width: 480);
+      await tester.pump();
+      expect(find.byKey(const ValueKey('quick-links-page-3')), findsNothing);
+      expect(find.byKey(const ValueKey('quick-links-page-2')), findsOneWidget);
+      final before = offset(tester);
+      await tester.pump(const Duration(milliseconds: 2001));
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(offset(tester), greaterThan(before));
+      await finish(tester);
+    },
+  );
+  for (final position in ['top', 'bottom']) {
+    testWidgets('small artwork keeps complete inside $position hit targets', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(320, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final value = block({
+        'columns': 4,
+        'layout': 'carousel',
+        'image_shape': 'square',
+        'item_size': 48,
+        'content_scale': 80,
+        'show_labels': false,
+        'show_arrows': true,
+        'arrow_position': position,
+        'arrow_placement': 'inside',
+        'loop': false,
+      }, count: 8);
+      await tester.pumpWidget(
+        ProviderScope(
+          child: MaterialApp(
+            home: Scaffold(
+              body: HomeBlockFrame(
+                block: value,
+                child: QuickLinksBlockWidget(block: value, onAction: (_) {}),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+      final frame = tester.getRect(find.byType(HomeBlockFrame));
+      final rect = tester.getRect(next());
+      expect(rect.top, greaterThanOrEqualTo(frame.top));
+      expect(rect.bottom, lessThanOrEqualTo(frame.bottom));
+      await tester.tapAt(Offset(rect.center.dx, rect.top + 2));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(offset(tester), greaterThan(0));
+      expect(tester.takeException(), isNull);
+      await finish(tester);
+    });
+  }
+
+  for (final placement in ['inside', 'outside']) {
+    for (final position in ['sides', 'top', 'bottom']) {
+      for (final direction in TextDirection.values) {
+        testWidgets('arrow placement $placement $position $direction', (
+          tester,
+        ) async {
+          final tapped = <int>[];
+          await pumpRow(
+            tester,
+            block({
+              'show_arrows': true,
+              'arrow_position': position,
+              'arrow_placement': placement,
+              'loop': false,
+              'show_dots': true,
+            }),
+            direction: direction,
+            onTap: tapped.add,
+          );
+          await tester.pumpAndSettle();
+          final viewport = tester.getRect(find.byType(ListView));
+          final bounds = tester.getRect(find.byType(QuickLinksCarousel));
+          for (final button in [previous(), next()]) {
+            final rect = tester.getRect(button);
+            expect(bounds.contains(rect.center), isTrue);
+            if (placement == 'inside') {
+              expect(viewport.contains(rect.center), isTrue);
+            } else {
+              expect(rect.overlaps(viewport), isFalse);
+            }
+          }
+          expect(
+            tester.getSize(find.byKey(const ValueKey('link-0'))).width,
+            100,
+          );
+          await tester.tap(next());
+          await tester.pumpAndSettle();
+          expect(offset(tester), greaterThan(0));
+          if (placement == 'outside' && position == 'sides') {
+            // A narrower viewport must not skip shortcuts between pages.
+            expect(offset(tester), lessThanOrEqualTo(viewport.width + 15));
+          }
+          expect(tapped, isEmpty);
+          await finish(tester);
+        });
+      }
+    }
+  }
+
   for (final position in ['sides', 'top', 'bottom']) {
     for (final direction in TextDirection.values) {
       testWidgets(

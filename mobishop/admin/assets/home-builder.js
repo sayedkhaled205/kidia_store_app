@@ -224,7 +224,7 @@
 			refreshCategorySource(card);
 			// Navigation belongs to this Home row; keep hidden values when switching layouts.
 			var arrows = card.querySelector('input[type="checkbox"][name$="[settings][show_arrows]"]');
-			['show_arrows','arrow_style','arrow_position','arrow_size','arrow_color','arrow_background'].forEach(function (key) {
+			['show_arrows','arrow_style','arrow_position','arrow_placement','arrow_size','arrow_color','arrow_background'].forEach(function (key) {
 				var control = key === 'show_arrows' ? arrows : input(key);
 				var field = control && control.closest('.mobishop-builder-field');
 				if (!field) return;

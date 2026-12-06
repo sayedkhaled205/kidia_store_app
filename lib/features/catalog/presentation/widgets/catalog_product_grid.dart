@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:mobishop_store_app/shared/widgets/common/carousel_arrow_layout.dart';
 import 'package:flutter/rendering.dart';
 import 'package:mobishop_store_app/features/page_builder/domain/cms_page_layout.dart';
 import 'package:mobishop_store_app/features/page_builder/presentation/widgets/cms_page_chrome.dart';
@@ -226,7 +227,14 @@ class _HorizontalCatalogProductsState
       return;
     }
     final position = _controller.position;
-    final overflow = position.maxScrollExtent > 1;
+    final outsideGutters =
+        _overflow &&
+        widget.settings.boolean('show_arrows', false) &&
+        widget.settings.string('arrow_position', 'sides') == 'sides' &&
+        widget.settings.string('arrow_placement', '') == 'outside';
+    final overflow =
+        position.maxScrollExtent >
+        (outsideGutters ? CarouselArrowLayout.sideGutter * 2 : 0) + 1;
     final start = position.pixels <= position.minScrollExtent + 1;
     final end = position.pixels >= position.maxScrollExtent - 1;
     if (overflow != _overflow || start != _atStart || end != _atEnd) {
@@ -352,37 +360,12 @@ class _HorizontalCatalogProductsState
     if (!widget.settings.boolean('show_arrows', false) || !_overflow) {
       return viewport;
     }
-    final position = widget.settings.string('arrow_position', 'sides');
-    if (position == 'top' || position == 'bottom') {
-      final arrows = Row(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [_arrow(-1), _arrow(1)],
-      );
-      return Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (position == 'top') arrows,
-          viewport,
-          if (position == 'bottom') arrows,
-        ],
-      );
-    }
-    return Stack(
-      children: [
-        viewport,
-        PositionedDirectional(
-          start: 0,
-          top: 0,
-          bottom: 0,
-          child: Center(child: _arrow(-1)),
-        ),
-        PositionedDirectional(
-          end: 0,
-          top: 0,
-          bottom: 0,
-          child: Center(child: _arrow(1)),
-        ),
-      ],
+    return CarouselArrowLayout(
+      position: widget.settings.string('arrow_position', 'sides'),
+      placement: widget.settings.string('arrow_placement', ''),
+      previous: _arrow(-1),
+      next: _arrow(1),
+      child: viewport,
     );
   }
 }
