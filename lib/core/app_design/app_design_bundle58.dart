@@ -102,11 +102,13 @@ class AppDesignBundle58 {
     CatalogRepository repository, {
     required String locale,
     void Function(HomeLayout)? onProgress,
+    bool Function()? isActive,
   }) => hydrateSavedHome58(
     _map(_json['home']),
     repository,
     locale: locale,
     onProgress: onProgress,
+    isActive: isActive,
   );
 
   static void _validateIdentity(Map<String, dynamic> value) {

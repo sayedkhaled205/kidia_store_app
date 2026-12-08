@@ -2430,8 +2430,8 @@
     "api/class-customer-auth-endpoint.php": {
       "source": "connectors/woocommerce/source/api/class-customer-auth-endpoint.php",
       "newline": "lf",
-      "source_sha256": "f96860a1f70bceb4729719fbadd788c137863b8e2136da05a553a73450ce24e3",
-      "sha256": "f96860a1f70bceb4729719fbadd788c137863b8e2136da05a553a73450ce24e3"
+      "source_sha256": "c1afc431ca7ba819174ae26425cc8ed7f7d8a7530dd09528cd0da7ffe4e31e8a",
+      "sha256": "c1afc431ca7ba819174ae26425cc8ed7f7d8a7530dd09528cd0da7ffe4e31e8a"
     },
     "api/class-customer-identity-client.php": {
       "source": "connectors/woocommerce/source/api/class-customer-identity-client.php",
@@ -2892,8 +2892,8 @@
     "includes/class-mobishop-push-service.php": {
       "source": "connectors/woocommerce/source/includes/class-mobishop-push-service.php",
       "newline": "lf",
-      "source_sha256": "74cd933170ee271357e8f4a783c24bd686039b391486bf1701798d2e87b85db8",
-      "sha256": "74cd933170ee271357e8f4a783c24bd686039b391486bf1701798d2e87b85db8"
+      "source_sha256": "40de9733ab7cb9ff722938f708e8fbd6a7afc89e79abf6a7b34765af15f4aa61",
+      "sha256": "40de9733ab7cb9ff722938f708e8fbd6a7afc89e79abf6a7b34765af15f4aa61"
     },
     "includes/class-mobishop-recovery-campaigns.php": {
       "source": "connectors/woocommerce/source/includes/class-mobishop-recovery-campaigns.php",

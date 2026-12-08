@@ -261,23 +261,32 @@ foreach(array('read'=>0,'table-read'=>0,'orders'=>0,'delete'=>1,'campaign-read'=
 	if($flag!=='schedule')mobishop_auth_assert((bool)wp_next_scheduled('mobishop_delete_customer_batch',array(7)),"Future retry survives: $flag");
 }
 // CAS loses a race to a concurrent device registration; retry preserves its data.
-deletion_reset();$deletion->request_deletion(deletion_request(deletion_login()));
+deletion_reset();$raceLogin=deletion_login();$deletion->request_deletion(deletion_request($raceLogin));
 $job=maybe_unserialize($GLOBALS['delete_options']['mobishop_account_deletion_v1_7']);$job['phase']=5;$GLOBALS['delete_options']['mobishop_account_deletion_v1_7']=serialize($job);
 $GLOBALS['delete_options']['mobishop_push_devices_v1']=serialize(array('a'=>array('user_id'=>7),'b'=>array('user_id'=>8)));
 $GLOBALS['delete_cas_race']=function(){$GLOBALS['delete_options']['mobishop_push_devices_v1']=serialize(array('a'=>array('user_id'=>7),'b'=>array('user_id'=>8),'new'=>array('user_id'=>9)));};
 deletion_tick();deletion_tick();deletion_tick();
 mobishop_auth_assert(unserialize($GLOBALS['delete_options']['mobishop_push_devices_v1'])===array('b'=>array('user_id'=>8),'new'=>array('user_id'=>9)),'Concurrent unrelated registration preserved.');
 
-// A request resolves its customer before deletion, then reaches the writer late.
+// Only the native session can assign ownership; legacy WordPress-cookie requests are guests.
 $push=new MobiShop_Push_Service();
-$late=$push->register_device(new DeletionRequest(array('token'=>str_repeat('x',32),'platform'=>'android','client_id'=>'fixture')));
-mobishop_auth_assert(is_wp_error($late),'A pending customer cannot reinsert a device after its cleanup phase.');
+$late=$push->register_device(new DeletionRequest(array('token'=>str_repeat('x',32),'platform'=>'android','client_id'=>'fixture','user_id'=>7)));
+$lateDevices=maybe_unserialize($GLOBALS['delete_options']['mobishop_push_devices_v1']);
+mobishop_auth_assert(!is_wp_error($late)&&$lateDevices[hash('sha256',str_repeat('x',32))]['user_id']===0,'A legacy registration cannot reinsert pending customer ownership from cookies or body user_id.');
+$boundRequest=new DeletionRequest(array('binding_version'=>2,'installation_id'=>str_repeat('d',32),'installation_proof'=>str_repeat('e',64),'revision'=>1,'operation'=>'register','token'=>str_repeat('y',32),'platform'=>'android','client_id'=>'deletion-fixture'),array('X-MobiShop-Session'=>$raceLogin->data['token']));
+$lateBound=$push->register_device($boundRequest);
+mobishop_auth_assert(is_wp_error($lateBound)&&$lateBound->get_error_data()['status']===401,'A revoked native session cannot reinsert a personal device after its cleanup phase.');
+mobishop_auth_assert(!isset(maybe_unserialize($GLOBALS['delete_options']['mobishop_push_devices_v1'])[hash('sha256',str_repeat('y',32))]),'Rejected pending-customer binding writes no device.');
 MobiShop_Push_Service::append_history(array('id'=>'late-mine','target_user_id'=>7));
 MobiShop_Push_Service::append_history(array('id'=>'other-event','target_user_id'=>8));
 mobishop_auth_assert(unserialize($GLOBALS['delete_options']['mobishop_push_history'])===array(array('id'=>'other-event','target_user_id'=>8)),'Late personal history is rejected; other customer update survives.');
 for($i=0;$i<25&&MobiShop_Customer_Account_Deletion::is_pending(7);$i++)deletion_tick();
 mobishop_auth_assert(!isset($GLOBALS['mobishop_users'][7]),'Deletion completes after race test.');
-mobishop_auth_assert(is_wp_error($push->register_device(new DeletionRequest(array('token'=>str_repeat('z',32),'platform'=>'android')))),'A resolved but now deleted customer cannot register again.');
+$afterDeletionLegacy=$push->register_device(new DeletionRequest(array('token'=>str_repeat('z',32),'platform'=>'android','user_id'=>7)));
+mobishop_auth_assert(!is_wp_error($afterDeletionLegacy)&&maybe_unserialize($GLOBALS['delete_options']['mobishop_push_devices_v1'])[hash('sha256',str_repeat('z',32))]['user_id']===0,'A deleted WordPress-cookie identity cannot be restored by legacy registration.');
+$deletedBound=$push->register_device($boundRequest);
+mobishop_auth_assert(is_wp_error($deletedBound)&&$deletedBound->get_error_data()['status']===401,'A deleted customer native session cannot register again.');
+mobishop_auth_assert(!isset(maybe_unserialize($GLOBALS['delete_options']['mobishop_push_devices_v1'])[hash('sha256',str_repeat('y',32))]),'Deleted-customer rejection leaves no personal device.');
 MobiShop_Push_Service::append_history(array('id'=>'after-deletion','target_user_id'=>7));
 mobishop_auth_assert(count(unserialize($GLOBALS['delete_options']['mobishop_push_history']))===1,'Removed customer data cannot reappear after job completion.');
 

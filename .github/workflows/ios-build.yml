@@ -11,15 +11,28 @@ on:
       - 'pubspec.lock'
       - 'packages/mobishop_measurement/**'
       - 'integration_test/measurement_bootstrap_test.dart'
+      - 'integration_test/ios_customer_flows_test.dart'
+      - 'test/support/**'
+      - 'test/features/auth/presentation/auth_screen_test.dart'
+      - 'test/features/account/presentation/account_deletion_test.dart'
+      - 'test/features/product/presentation/product_image_gallery_test.dart'
+      - 'test/features/wishlist/presentation/wishlist_screen_test.dart'
+      - 'test/features/cart/presentation/cart_screen_test.dart'
+      - 'test/features/catalog/presentation/catalog_screens_test.dart'
+      - 'test/features/checkout/presentation/checkout_screen_test.dart'
+      - 'test/features/auth/presentation/checkout_auth_gate_test.dart'
+      - 'test/features/page_builder/presentation/wordmark_bounds_test.dart'
 
 permissions:
   contents: read
 
 jobs:
   native-bootstrap:
-    name: Verify unconfigured iOS launch and named Auth
+    name: Verify iOS bootstrap and customer flows
     runs-on: macos-latest
-    timeout-minutes: 45
+    # Native compilation plus the complete fixture journey takes about 45 minutes.
+    # Keep enough time for simulator shutdown and runner cleanup after tests pass.
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2
@@ -37,6 +50,9 @@ jobs:
           xcrun simctl bootstatus "$SIM_ID" -b
       - name: Test native Firebase bootstrap without production credentials
         run: flutter test integration_test/measurement_bootstrap_test.dart -d "$MEASUREMENT_SIMULATOR" --no-pub
+      - name: Test customer journeys on the native iOS engine with offline fixtures
+        # Existing fixture suite never changes live accounts, orders or payments.
+        run: flutter test integration_test/ios_customer_flows_test.dart -d "$MEASUREMENT_SIMULATOR" --no-pub
       - name: Stop fixture simulator
         if: always() && env.MEASUREMENT_SIMULATOR != ''
         run: xcrun simctl shutdown "$MEASUREMENT_SIMULATOR"

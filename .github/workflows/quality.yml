@@ -195,6 +195,10 @@ jobs:
       - run: flutter test
       - name: Check deletion recovery with a configured merchant
         run: flutter test --dart-define=STORE_URL=https://fixture.example.invalid test/features/account/data/account_deletion_recovery_provider336_test.dart
+      - name: Check analytics session isolation and redirect boundaries
+        run: flutter test --dart-define=STORE_URL=https://fixture.example.invalid test/core/analytics/mobile_analytics_security_test.dart
+      - name: Check notification attribution through authenticated checkout
+        run: flutter test --dart-define=STORE_URL=https://fixture.example.invalid test/core/push/final_audit_review_test.dart --name '^attribution audit:'
       - name: Verify desktop preview gestures and idle selection
         run: flutter test --dart-define=CMS_PREVIEW=true test/features/home/presentation/widgets/preview_interaction_test.dart test/features/page_builder/preview_edit_inspector_test.dart test/app/app_locale_test.dart
       - name: Build embedded CMS Flutter Web preview

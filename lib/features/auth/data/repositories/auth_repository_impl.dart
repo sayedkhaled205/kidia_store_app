@@ -155,10 +155,14 @@ class AuthRepositoryImpl implements AuthRepository {
 
   @override
   Future<void> signOut(AuthSession session) async {
-    // Clear before waiting for the server so a delayed response cannot erase
-    // a newer session committed while revocation is in flight.
+    // A local push cleanup may have awaited storage before reaching here.
+    // Revoke the captured session without clearing a replacement account.
     try {
-      await sessionStore.clear();
+      final store = sessionStore;
+      if (store is! ConditionalAuthSessionStore) {
+        throw StateError('Conditional session cleanup is unavailable.');
+      }
+      await (store as ConditionalAuthSessionStore).clearIfToken(session.token);
     } catch (error) {
       throw AuthRepositoryException(
         kind: AuthFailureKind.unknown,

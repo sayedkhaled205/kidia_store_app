@@ -47,11 +47,34 @@ void main() {
   viewportRotationTests('Catalog', (tester, size) => tester.pumpWidget(_app(_ScreenCatalogRepository(), const CatalogProductListScreen(request:CatalogProductListRequest(title:'Products')))));
   viewportRotationTests('Search', (tester, size) => tester.pumpWidget(_app(_ScreenCatalogRepository(), const SearchScreen())));
 
-  testWidgets('fitting category cards stay fixed and expanded content scrolls', (tester) async {
+  for (final profile in [
+    (name: 'device insets', padding: null, viewPadding: null, viewInsets: null),
+    (
+      name: 'notched phone',
+      padding: const FakeViewPadding(top: 186, bottom: 102),
+      viewPadding: const FakeViewPadding(top: 186, bottom: 102),
+      viewInsets: const FakeViewPadding(),
+    ),
+    (
+      name: 'notched phone with keyboard',
+      padding: const FakeViewPadding(top: 186),
+      viewPadding: const FakeViewPadding(top: 186, bottom: 102),
+      viewInsets: const FakeViewPadding(bottom: 300),
+    ),
+  ]) {
+  testWidgets('fitting category cards stay fixed and expanded content scrolls (${profile.name})', (tester) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(390, 844);
     addTearDown(tester.view.resetDevicePixelRatio);
     addTearDown(tester.view.resetPhysicalSize);
+    if (profile.padding != null) {
+      tester.view.padding = profile.padding!;
+      tester.view.viewPadding = profile.viewPadding!;
+      tester.view.viewInsets = profile.viewInsets!;
+      addTearDown(tester.view.resetPadding);
+      addTearDown(tester.view.resetViewPadding);
+      addTearDown(tester.view.resetViewInsets);
+    }
     await tester.pumpWidget(_app(
       _ScreenCatalogRepository(
         categoryLayout: 'visual_grid',
@@ -71,9 +94,18 @@ void main() {
     ScrollPosition position() => tester.state<ScrollableState>(scrollable).position;
     final lastCard = find.byKey(const Key('category-visual-card-102'));
     final topCard = find.byKey(const Key('category-visual-card-1'));
+    // A native safe area can leave the final lazy row outside the first
+    // viewport. Reveal the full measured content before reading that card.
+    final measurementHeight = tester.view.physicalSize.height +
+        position().maxScrollExtent + 8;
+    tester.view.physicalSize = Size(390, measurementHeight);
+    await tester.pumpAndSettle();
+    expect(lastCard, findsOneWidget);
     // Match a phone where the final card fits but the former spacer did not.
+    // Use actual card bounds, not the full scroll extent, so extra trailing
+    // content would still fail the no-scroll assertion below.
     final actualCardsExtent = tester.getBottomLeft(lastCard).dy - tester.getTopLeft(grid).dy;
-    final chromeExtent = 844 - position().viewportDimension;
+    final chromeExtent = measurementHeight - position().viewportDimension;
     tester.view.physicalSize = Size(390, chromeExtent + actualCardsExtent + 8);
     await tester.pumpAndSettle();
     expect(position().maxScrollExtent, 0);
@@ -96,9 +128,21 @@ void main() {
     await tester.drag(grid, const Offset(0, -180));
     await tester.pumpAndSettle();
     expect(position().pixels, greaterThan(0));
+    // iOS consumes part of a drag as touch slop. Keep exercising real gestures
+    // until the child is reachable, rather than assuming a 180px drag reveals it.
+    for (var attempt = 0;
+        attempt < 3 && find.text('Dresses').hitTestable().evaluate().isEmpty;
+        attempt++) {
+      await tester.drag(grid, const Offset(0, -80));
+      await tester.pumpAndSettle();
+    }
     expect(find.text('Dresses').hitTestable(), findsOneWidget);
+    await tester.tap(find.text('Dresses').hitTestable());
+    await tester.pumpAndSettle();
+    expect(find.text('Products in 2'), findsOneWidget);
     expect(tester.takeException(), isNull);
-  });
+  }, variant: TargetPlatformVariant({TargetPlatform.android, TargetPlatform.iOS}));
+  }
 
   testWidgets('category loading uses the saved square grid', (tester) async {
     final ready = Completer<void>();

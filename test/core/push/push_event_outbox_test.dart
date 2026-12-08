@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mobishop_store_app/core/push/push_event_outbox.dart';
@@ -129,10 +131,14 @@ void main() {
         isEmpty,
       );
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setInt(
-        'mobishop_push_click_https://store.test',
-        DateTime.now().subtract(const Duration(days: 8)).millisecondsSinceEpoch,
+      const markerKey = 'mobishop_push_click_https://store.test_v2';
+      final marker = Map<String, dynamic>.from(
+        jsonDecode(prefs.getString(markerKey)!) as Map,
       );
+      marker['clicked'] = DateTime.now()
+          .subtract(const Duration(days: 8))
+          .millisecondsSinceEpoch;
+      await prefs.setString(markerKey, jsonEncode(marker));
       expect(await PushCheckoutAttribution.headers(endpoint), isEmpty);
     },
   );
