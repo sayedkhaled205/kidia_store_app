@@ -1,0 +1,35 @@
+name: TestFlight uploader tests
+
+on:
+  pull_request:
+    paths:
+      - 'codemagic.yaml'
+      - 'tool/distribute_testflight377.py'
+      - 'tool/run_testflight377.py'
+      - 'tool/test_distribute_testflight377.py'
+      - 'tool/test_run_testflight377.py'
+      - '.github/workflows/testflight-uploader.yml'
+  push:
+    branches:
+      - codex/testflight-uploader377
+    paths:
+      - 'codemagic.yaml'
+      - 'tool/distribute_testflight377.py'
+      - 'tool/run_testflight377.py'
+      - 'tool/test_distribute_testflight377.py'
+      - '.github/workflows/testflight-uploader.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  uploader-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Run mocked uploader and launcher tests
+        run: python -m unittest discover -s tool -p 'test_*testflight377.py' -v

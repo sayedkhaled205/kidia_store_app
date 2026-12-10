@@ -12,8 +12,12 @@ workflows:
           python3 tool/test_verify_ios_signing.py
           python3 tool/test_prepare_app_store_upload.py
           python3 tool/prepare_app_store_upload.py
+          python3 tool/test_distribute_testflight377.py
+          python3 tool/test_run_testflight377.py
+          python3 tool/run_testflight377.py
     artifacts:
       - build/verified-testflight/app.ipa
+      - build/verified-testflight/distribution-*.json
     publishing:
       app_store_connect:
         auth: integration
