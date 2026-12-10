@@ -64,7 +64,10 @@ class UnifiedWorkflowTests(unittest.TestCase):
         self.assertIn('python3 tool/test_verify_ios_signing.py', scripts)
         self.assertIn('python3 tool/test_prepare_app_store_upload.py', scripts)
         self.assertIn('python3 tool/prepare_app_store_upload.py', scripts)
-        self.assertEqual(workflow['artifacts'], ['build/verified-testflight/app.ipa'])
+        self.assertEqual(workflow['artifacts'], [
+            'build/verified-testflight/app.ipa',
+            'build/verified-testflight/distribution-*.json',
+        ])
         publisher = workflow['publishing']['app_store_connect']
         self.assertIs(publisher['submit_to_testflight'], False)
         self.assertIs(publisher['submit_to_app_store'], False)
