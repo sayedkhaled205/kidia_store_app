@@ -1838,6 +1838,7 @@ class _ProductOptionPicker extends ConsumerWidget {
                           ? chip
                           : UnavailableProductOption(
                               borderRadius: chipRadius,
+                              verticalInset: 6,
                               child: chip,
                             ),
                     );

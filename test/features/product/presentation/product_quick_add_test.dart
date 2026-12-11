@@ -108,10 +108,34 @@ void main() {
       final small = find.widgetWithText(ChoiceChip, 'Small');
       final medium = find.widgetWithText(ChoiceChip, 'Medium');
       final unavailableStyle = find.byType(UnavailableProductOption);
-      expect(
-        find.ancestor(of: medium, matching: unavailableStyle),
-        findsOneWidget,
+      final disabledMedium = find.ancestor(
+        of: medium,
+        matching: unavailableStyle,
       );
+      final slash = find.descendant(
+        of: disabledMedium,
+        matching: find.byWidgetPredicate(
+          (widget) => widget is CustomPaint && widget.child is ChoiceChip,
+        ),
+      );
+      final slashBounds = tester.getRect(slash);
+      final chipBounds = tester.getRect(
+        find.descendant(of: medium, matching: find.byType(Material)),
+      );
+      final canvas = TestRecordingCanvas();
+      tester
+          .widget<CustomPaint>(slash)
+          .foregroundPainter!
+          .paint(canvas, slashBounds.size);
+      final line = canvas.invocations.singleWhere(
+        (record) => record.invocation.memberName == #drawLine,
+      );
+      for (final point in line.invocation.positionalArguments.take(2)) {
+        expect(
+          chipBounds.contains(slashBounds.topLeft + (point as Offset)),
+          true,
+        );
+      }
       expect(tester.widget<ChoiceChip>(medium).onSelected, isNull);
       expect(
         find.ancestor(of: small, matching: unavailableStyle),

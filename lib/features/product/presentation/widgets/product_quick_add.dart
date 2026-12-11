@@ -295,40 +295,46 @@ class _ProductQuickAddSheetState extends ConsumerState<_ProductQuickAddSheet> {
                       ProductOptionTiles(
                         controller: _controller,
                         group: group,
-                        height: variations!.number('chip_height', 52).clamp(44, 56),
-                        radius: variations.number('chip_radius', 8).clamp(0, 32),
+                        height: variations!
+                            .number('chip_height', 52)
+                            .clamp(44, 56),
+                        radius: variations
+                            .number('chip_radius', 8)
+                            .clamp(0, 32),
                       )
-                    else Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: group.values
-                          .map((ProductOptionValue option) {
-                            final bool selected =
-                                _controller.selectedAttributes[group.key] ==
-                                option.value;
-                            final bool available = _controller
-                                .isOptionAvailable(group.key, option.value);
-                            final chip = ChoiceChip(
-                              selected: available && selected,
-                              label: Text(option.label),
-                              onSelected: available
-                                  ? (_) => _controller.selectOption(
-                                      group.key,
-                                      option.value,
-                                    )
-                                  : null,
-                            );
-                            return available
-                                ? chip
-                                : UnavailableProductOption(
-                                    borderRadius: const BorderRadius.all(
-                                      Radius.circular(8),
-                                    ),
-                                    child: chip,
-                                  );
-                          })
-                          .toList(growable: false),
-                    ),
+                    else
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: group.values
+                            .map((ProductOptionValue option) {
+                              final bool selected =
+                                  _controller.selectedAttributes[group.key] ==
+                                  option.value;
+                              final bool available = _controller
+                                  .isOptionAvailable(group.key, option.value);
+                              final chip = ChoiceChip(
+                                selected: available && selected,
+                                label: Text(option.label),
+                                onSelected: available
+                                    ? (_) => _controller.selectOption(
+                                        group.key,
+                                        option.value,
+                                      )
+                                    : null,
+                              );
+                              return available
+                                  ? chip
+                                  : UnavailableProductOption(
+                                      borderRadius: const BorderRadius.all(
+                                        Radius.circular(8),
+                                      ),
+                                      verticalInset: 10,
+                                      child: chip,
+                                    );
+                            })
+                            .toList(growable: false),
+                      ),
                     const SizedBox(height: 18),
                   ],
                   if (!usesHostedOdooCart297 && product.hasVariations)
