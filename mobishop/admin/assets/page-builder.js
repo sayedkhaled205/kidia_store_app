@@ -166,7 +166,8 @@
 
 	function productCards(card, forcedLimit) {
 		var columns = Math.max(1, Math.min(4, Math.round(number(card, "columns", 2))));
-		var limit = Math.max(columns, Math.min(forcedLimit || number(card, "products_per_page", number(card, "limit", 4)), 6));
+		var configuredLimit = forcedLimit || number(card, "products_per_page", number(card, "limit", 4));
+		var limit = configuredLimit === "all" ? 6 : Math.min(Math.max(1, configuredLimit), 6);
 		var items = sampleProducts().slice(0, limit);
 		var style = value(card, "card_style", "outlined");
 		var gap = number(card, "gap", 12);
@@ -213,6 +214,10 @@
 		return '<div class="mobishop-app-pagination" style="margin-top:' + number(card, "pagination_spacing", 16) + 'px">' + (mode === "numbers" ? '<button>1</button><button>2</button><button>3</button>' : '<button style="height:' + number(card, "pagination_size", 44) + 'px;background:' + color(card, "pagination_color", "#1F6F61") + ';color:' + color(card, "pagination_text_color", "#FFFFFF") + ';border-radius:' + number(card, "pagination_radius", 14) + 'px">' + escapeHtml(value(card, "pagination_label", "Load more")) + '</button>') + '</div>';
 	}
 
+	function previewQuantity() {
+		return '<section class="mobishop-app-purchase-inline"><strong>الكمية</strong><div class="mobishop-app-quantity"><button>−</button><b>1</b><button>＋</button></div></section>';
+	}
+
 	function previewElement(card) {
 		var id = card.dataset.element || "element";
 		var first = sampleProducts()[0] || {};
@@ -223,7 +228,7 @@
 			var tabs = productTabs(card);
 			return '<nav class="mobishop-app-section mobishop-app-product-tabs" style="display:flex;overflow-x:auto;height:' + number(card, "height", 64) + 'px;align-items:stretch;background:#fff;color:' + color(card, "inactive_color", "#6B6B6B") + '">' + tabs.map(function (tab, index) { return '<b style="flex:1 0 110px;display:grid;place-items:center;color:' + (index === 0 ? color(card, "active_color", "#1D1D1D") : "inherit") + ';border-bottom:' + (index === 0 ? "3px solid currentColor" : "0") + ';padding:8px">' + escapeHtml(tab.label) + '</b>'; }).join("") + '</nav>';
 		}
-		if (id === "related_products" || /_recommendations$/.test(id)) { return '<section class="mobishop-app-section mobishop-app-wishlist-recommendations" style="padding-inline:' + number(card, "section_padding", 16) + 'px"><h2 style="font-size:' + number(card, "title_size", 20) + 'px;font-weight:' + escapeHtml(value(card, "title_weight", "700")) + ';margin-bottom:' + number(card, "title_bottom_spacing", 18) + 'px">' + escapeHtml(value(card, "title", "You may also like")) + '</h2>' + productCards(card, number(card, "limit", 4)) + '</section>'; }
+		if (id === "related_products" || /_recommendations$/.test(id)) { return '<section class="mobishop-app-section mobishop-app-wishlist-recommendations" style="padding-inline:' + number(card, "section_padding", 16) + 'px"><h2 style="font-size:' + number(card, "title_size", 20) + 'px;font-weight:' + escapeHtml(value(card, "title_weight", "700")) + ';margin-bottom:' + number(card, "title_bottom_spacing", 18) + 'px">' + escapeHtml(value(card, "title", "You may also like")) + '</h2>' + productCards(card, value(card, "limit", "4").toLowerCase() === "all" ? "all" : number(card, "limit", 4)) + '</section>'; }
 		if (id === "size_chart_content") {
 			var sizes=["XS","S","M","L","XL"],style=value(card,"layout_style","list"),rowColor=color(card,"row_color","#F6F8F7"),accent=color(card,"accent_color","#2F806E");
 			return '<section class="mobishop-app-section mobishop-app-size-chart is-'+escapeHtml(style)+'" style="color:'+color(card,"text_color","#1F2933")+'"><h2 style="font-size:'+number(card,"title_size",24)+'px">'+escapeHtml(value(card,"title","Size chart"))+'</h2>'+(checked(card,"show_description",true)?'<p>'+escapeHtml(value(card,"description","Choose the size that fits you best."))+'</p>':'')+'<div class="mobishop-app-size-chart__rows">'+sizes.map(function(size,index){return '<div style="min-height:'+number(card,"row_height",52)+'px;background:'+rowColor+';border-color:'+(index===2?accent:"transparent")+'">'+size+'</div>';}).join("")+'</div></section>';
@@ -243,13 +248,15 @@
 			return '<section class="mobishop-app-gallery" style="aspect-ratio:' + number(card, "aspect_ratio", .75) + ';--gallery-fit:' + escapeHtml(value(card, "fit", "contain")) + ';background:' + color(card, "background_color", "#F4F2F3") + '">' + image + (checked(card, "show_counter", true) ? '<span class="mobishop-app-gallery__count" style="background:' + color(card, "counter_background", "#8A8585") + ';color:' + color(card, "counter_text_color", "#FFFFFF") + '">1 / 4</span>' : "") + (checked(card, "show_thumbnails", false) ? '<span class="mobishop-app-gallery__thumbnails">● ● ●</span>' : "") + (checked(card, "enable_zoom", false) ? icon("zoom") : "") + '</section>';
 		}
 		if (id === "product_summary") {
-			return '<section class="mobishop-app-summary">' + (checked(card, "show_badge", false) ? '<span class="mobishop-app-sale">خصم</span>' : "") + '<div style="display:flex;justify-content:space-between;align-items:center">' + (checked(card, "show_price", true) ? '<div class="mobishop-app-price"><b>' + money(first) + '</b>' + (checked(card, "show_regular_price", true) ? '<del>520 ج.م</del>' : "") + '</div>' : "") + (checked(card, "show_rating", true) ? '<div class="mobishop-app-stars">★★★★★ ' + (checked(card, "show_review_count", true) ? '<u>252</u>' : '') + '</div>' : "") + '</div>' + (checked(card, "show_name", true) ? '<h2>' + escapeHtml(first.name || "Toddler Girl Dress") + '</h2>' : "") + (checked(card, "show_sku", false) ? '<small>SKU: MOBISHOP-001</small>' : "") + (checked(card, "show_stock", false) ? '<small class="mobishop-app-stock">متوفر</small>' : "") + '</section>';
+			return '<section class="mobishop-app-summary">' + (checked(card, "show_badge", false) ? '<span class="mobishop-app-sale">خصم</span>' : "") + '<div style="display:flex;justify-content:space-between;align-items:center">' + (checked(card, "show_price", true) ? '<div class="mobishop-app-price"><b>' + money(first) + '</b>' + (checked(card, "show_regular_price", true) ? '<del>520 ج.م</del>' : "") + '</div>' : "") + (checked(card, "show_rating", true) ? '<div class="mobishop-app-stars">★★★★★ ' + (checked(card, "show_review_count", true) ? '<u>252</u>' : '') + '</div>' : "") + '</div>' + (checked(card, "show_name", true) ? '<h2>' + escapeHtml(first.name || "Toddler Girl Dress") + '</h2>' : "") + (checked(card, "show_sku", false) ? '<small>SKU: MOBISHOP-001</small>' : "") + (checked(card, "show_ean", false) ? '<small>EAN: <span dir="ltr">0400638133390</span></small>' : "") + (checked(card, "show_stock", false) ? '<small class="mobishop-app-stock">متوفر</small>' : "") + '</section>';
 		}
 		if (id === "variations") {
-			return '<section class="mobishop-app-variations"><h3>اللون <span>وردي</span></h3><div><button class="is-selected">وردي</button><button>أصفر</button></div><h3>المقاس</h3><div><button>2Y</button><button class="is-selected">3Y</button><button>4Y</button></div></section>';
+			return '<section class="mobishop-app-variations"><h3>اللون <span>وردي</span></h3><div><button class="is-selected">وردي</button><button>أصفر</button></div><h3>المقاس</h3><div><button>2Y</button><button class="is-selected">3Y</button><button>4Y</button></div></section>' + (checked(card, "show_quantity", false) ? previewQuantity() : "");
 		}
 		if (id === "purchase_bar") {
-			return checked(card, "show_quantity", true) ? '<section class="mobishop-app-purchase-inline"><strong>الكمية</strong><div class="mobishop-app-quantity"><button>−</button><b>1</b><button>＋</button></div></section>' : '';
+			var variationsCard = list.querySelector('[data-element="variations"]');
+			var quantityBelowOptions = variationsCard && checked(variationsCard, "enabled", true) && checked(variationsCard, "show_quantity", false);
+			return !quantityBelowOptions && checked(card, "show_quantity", false) ? previewQuantity() : "";
 		}
 		if (id === "description") {
 			return '<section class="mobishop-app-details"><h3>الوصف والتفاصيل</h3>' + (checked(card, "show_description", true) ? '<p>خامات مريحة وجودة مناسبة للأطفال.</p>' : "") + (checked(card, "show_attributes", true) ? '<div><span>الخامة</span><b>قطن</b></div><div><span>اللون</span><b>وردي</b></div>' : "") + (checked(card, "show_shipping", true) ? '<div><span>الشحن</span><b>2–5 أيام</b></div>' : "") + '</section>';

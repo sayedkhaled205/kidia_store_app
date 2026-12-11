@@ -183,6 +183,9 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
                 controller: _controller,
                 footer: layout.footer,
                 hasCartConnection: widget.onAddToCart != null,
+                quantityBelowOptions: _showsQuantityBelowOptions(
+                  layout.element('variations'),
+                ),
                 copy: copy,
                 onPressed: _handlePurchasePressed,
                 onShare: () => _showShareSheet(_controller.product!),
@@ -450,6 +453,15 @@ class _ProductContentState extends State<_ProductContent> {
     final CatalogMoney money = controller.displayedPrice ?? product.prices;
     final bool inStock = variation?.isInStock ?? product.isInStock;
     final CmsPageComponent tabsSettings = pageLayout.element('product_tabs');
+    final CmsPageComponent variationSettings = pageLayout.element('variations');
+    final List<ProductOptionGroup> optionGroups = controller.optionGroups;
+    final bool quantityBelowOptions = _showsQuantityBelowOptions(
+      variationSettings,
+    );
+    final bool showVariations =
+        !usesHostedOdooCart297 &&
+        variationSettings.enabled &&
+        (optionGroups.isNotEmpty || quantityBelowOptions);
     // A tab must point to a section that is actually present, including when
     // the merchant has given that tab a custom label.
     final List<_ProductTabConfig> tabs = _productTabConfigs(tabsSettings)
@@ -458,10 +470,7 @@ class _ProductContentState extends State<_ProductContent> {
             'reviews' => pageLayout.element('reviews').enabled,
             'recommend' => pageLayout.element('related_products').enabled,
             'description' => pageLayout.element('description').enabled,
-            'variations' =>
-              !usesHostedOdooCart297 &&
-                  pageLayout.element('variations').enabled &&
-                  controller.optionGroups.isNotEmpty,
+            'variations' => showVariations,
             _ => pageLayout.element('product_summary').enabled,
           },
         )
@@ -573,28 +582,31 @@ class _ProductContentState extends State<_ProductContent> {
                       copy: copy,
                     ),
                   ),
-                if (!usesHostedOdooCart297 &&
-                    pageLayout.element('variations').enabled &&
-                    controller.optionGroups.isNotEmpty) ...<Widget>[
+                if (showVariations) ...<Widget>[
                   const SizedBox(height: 24),
                   CmsElementFrame(
                     key: variationsKey,
-                    component: pageLayout.element('variations'),
+                    component: variationSettings,
                     child: Column(
                       children: <Widget>[
-                        for (final ProductOptionGroup group
-                            in controller.optionGroups)
+                        for (final ProductOptionGroup group in optionGroups)
                           _ProductOptionPicker(
                             group: group,
                             controller: controller,
                             copy: copy,
-                            settings: pageLayout.element('variations'),
+                            settings: variationSettings,
                           ),
+                        if (quantityBelowOptions) ...<Widget>[
+                          if (optionGroups.isNotEmpty)
+                            const SizedBox(height: 12),
+                          _QuantitySelector(controller: controller, copy: copy),
+                        ],
                       ],
                     ),
                   ),
                 ],
                 if (!usesHostedOdooCart297 &&
+                    !quantityBelowOptions &&
                     pageLayout.element('purchase_bar').enabled &&
                     pageLayout
                         .element('purchase_bar')
@@ -920,6 +932,11 @@ class _PatPatProductSummary extends StatelessWidget {
     final double priceSize = settings.number('price_size', 25).clamp(14, 36);
     final double nameSize = settings.number('name_size', 18).clamp(12, 28);
     final String price = money.displayAmount(money.priceMinor);
+    // A selected variant may have its own barcode. An absent variant barcode
+    // would not identify that specific item, so only show the parent's when
+    // no variant has been selected.
+    final selected = variation;
+    final String ean = selected == null ? product.ean : selected.ean ?? '';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
@@ -989,6 +1006,10 @@ class _PatPatProductSummary extends StatelessWidget {
             product.sku.isNotEmpty) ...<Widget>[
           const SizedBox(height: 8),
           Text('${copy.sku}: ${product.sku}'),
+        ],
+        if (settings.boolean('show_ean', false) && ean.isNotEmpty) ...<Widget>[
+          const SizedBox(height: 8),
+          Text('${copy.ean}: $ean', key: const Key('product-ean')),
         ],
         if (settings.boolean('show_stock', false)) ...<Widget>[
           const SizedBox(height: 8),
@@ -1867,6 +1888,11 @@ class _ProductOptionsSheet extends ConsumerWidget {
                     copy: copy,
                     settings: settings,
                   ),
+                if (_showsQuantityBelowOptions(settings)) ...<Widget>[
+                  const SizedBox(height: 12),
+                  _QuantitySelector(controller: controller, copy: copy),
+                  const SizedBox(height: 12),
+                ],
                 if (invalidSelection) ...<Widget>[
                   Text(
                     copy.unavailableCombination,
@@ -1893,6 +1919,13 @@ class _ProductOptionsSheet extends ConsumerWidget {
       },
     );
   }
+}
+
+bool _showsQuantityBelowOptions(CmsPageComponent? variations) {
+  return !usesHostedOdooCart297 &&
+      variations != null &&
+      variations.enabled &&
+      variations.boolean('show_quantity', false);
 }
 
 class _QuantitySelector extends StatelessWidget {
@@ -1928,7 +1961,7 @@ class _QuantitySelector extends StatelessWidget {
                 IconButton(
                   key: const Key('quantity-decrement'),
                   tooltip: copy.decreaseQuantity,
-                  onPressed: controller.quantity > 1
+                  onPressed: controller.canDecreaseQuantity
                       ? controller.decrementQuantity
                       : null,
                   iconSize: 20,
@@ -1951,7 +1984,7 @@ class _QuantitySelector extends StatelessWidget {
                 IconButton(
                   key: const Key('quantity-increment'),
                   tooltip: copy.increaseQuantity,
-                  onPressed: controller.quantity < 99
+                  onPressed: controller.canIncreaseQuantity
                       ? controller.incrementQuantity
                       : null,
                   iconSize: 20,
@@ -2099,6 +2132,7 @@ class _PurchaseBar extends StatelessWidget {
     required this.controller,
     required this.footer,
     required this.hasCartConnection,
+    required this.quantityBelowOptions,
     required this.copy,
     required this.onPressed,
     required this.onShare,
@@ -2109,6 +2143,7 @@ class _PurchaseBar extends StatelessWidget {
   final ProductDetailController controller;
   final CmsPageComponent footer;
   final bool hasCartConnection;
+  final bool quantityBelowOptions;
   final _ProductCopy copy;
   final VoidCallback onPressed;
   final VoidCallback? onShare;
@@ -2535,6 +2570,7 @@ class _PurchaseBar extends StatelessWidget {
                 ),
               ),
             if (!usesHostedOdooCart297 &&
+                !quantityBelowOptions &&
                 footer.boolean('show_quantity', false))
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
@@ -3107,6 +3143,7 @@ class _ProductCopy {
   String get share => arabic ? 'مشاركة' : 'Share';
   String get save => arabic ? 'حفظ' : 'Save';
   String get sku => arabic ? 'رمز المنتج' : 'SKU';
+  String get ean => arabic ? 'الباركود (EAN)' : 'EAN';
   String get sale => arabic ? 'خصم' : 'Sale';
   String get inStock => arabic ? 'متوفر' : 'In stock';
   String get outOfStock => arabic ? 'غير متوفر' : 'Out of stock';

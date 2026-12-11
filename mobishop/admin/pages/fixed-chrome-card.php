@@ -10,7 +10,7 @@ $chrome_prefix    = isset( $chrome_name_prefix ) ? (string) $chrome_name_prefix 
 $chrome_page_name = isset( $chrome_page ) ? (string) $chrome_page : ( isset( $page ) ? (string) $page : '' );
 $chrome_items     = array( 'logo' => 'Logo', 'title' => 'Title', 'search' => 'Search icon', 'search_bar' => 'Search bar', 'back' => 'Back', 'cart' => 'Cart', 'wishlist' => 'Wishlist', 'account' => 'Account', 'orders' => 'Orders', 'support' => 'Customer support', 'menu' => 'Menu' );
 if ( 'footer' === $chrome_part ) {
-	$chrome_items = array( 'home' => 'Home', 'categories' => 'Categories', 'search' => 'Search', 'cart' => 'Cart', 'wishlist' => 'Wishlist', 'account' => 'Account', 'orders' => 'Orders', 'share' => 'Share', 'like' => 'Like', 'add_to_cart' => 'Add to bag' );
+	$chrome_items = array( 'home' => 'Home', 'categories' => 'Categories', 'sale' => __( 'Discounts', 'mobishop' ), 'search' => 'Search', 'cart' => 'Cart', 'wishlist' => 'Wishlist', 'account' => 'Account', 'orders' => 'Orders', 'share' => 'Share', 'like' => 'Like', 'add_to_cart' => 'Add to bag' );
 }
 $collapsed_header_keys = array( 'collapse_on_scroll', 'collapse_transition', 'compact_search_width_percent', 'collapse_speed', 'compact_height', 'compact_style', 'compact_background_color', 'compact_horizontal_padding', 'compact_side_margin', 'compact_radius', 'compact_border_width', 'compact_border_color', 'compact_shadow' );
 $section_layout_groups = array(
@@ -28,7 +28,7 @@ $item_field = static function ( string $part, string $key ): string {
 		if ( 0 === strpos( $key, 'search_' ) || 'show_voice_search' === $key ) { return false !== strpos( $key, 'search_icon' ) ? 'search' : 'search_bar'; }
 		foreach ( array( 'back', 'cart', 'wishlist', 'account', 'orders', 'support', 'menu' ) as $item ) { if ( 0 === strpos( $key, $item . '_' ) ) { return $item; } }
 	} else {
-		foreach ( array( 'home', 'categories', 'search', 'cart', 'wishlist', 'account', 'orders', 'share', 'like' ) as $item ) { if ( 0 === strpos( $key, $item . '_' ) ) { return $item; } }
+		foreach ( array( 'home', 'categories', 'sale', 'search', 'cart', 'wishlist', 'account', 'orders', 'share', 'like' ) as $item ) { if ( 0 === strpos( $key, $item . '_' ) ) { return $item; } }
 		if ( 0 === strpos( $key, 'button_' ) || 0 === strpos( $key, 'add_to_cart_' ) || in_array( $key, array( 'show_price', 'show_quantity' ), true ) ) { return 'add_to_cart'; }
 	}
 	return 'general';
@@ -61,6 +61,7 @@ $footer_icon_symbols = array(
 	'back'       => array( 'arrow' => 'f572', 'chevron' => 'f63a', 'rounded' => 'f82f' ),
 	'home'       => array( 'home' => 'f107', 'rounded' => 'f244', 'filled' => 'f7f5' ),
 	'categories' => array( 'grid' => 'f0d7', 'category' => 'ef37', 'list' => 'f498' ),
+	'sale'       => array( 'percent' => 'f035e', 'tag' => 'f353', 'ticket' => 'ef75', 'flame' => 'f17a' ),
 	'search'     => array( 'rounded' => 'f013d', 'classic' => 'e567', 'minimal' => 'f1ad' ),
 	'cart'       => array( 'bag' => 'f37d', 'cart' => 'f37f', 'basket' => 'f37e' ),
 	'wishlist'   => array( 'heart' => 'f737', 'rounded' => 'f738', 'bookmark' => 'e0f4' ),

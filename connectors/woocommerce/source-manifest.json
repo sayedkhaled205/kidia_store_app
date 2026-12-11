@@ -2526,14 +2526,14 @@
     "api/class-product-brand-bridge.php": {
       "source": "connectors/woocommerce/source/api/class-product-brand-bridge.php",
       "newline": "lf",
-      "source_sha256": "279873818ab08b13b2c9d6abe59215a8fe29de8ab7ff3b804444bad071d14bb3",
-      "sha256": "279873818ab08b13b2c9d6abe59215a8fe29de8ab7ff3b804444bad071d14bb3"
+      "source_sha256": "7514df1a8a0597da1380d4fa80037d6883598f5ea980029d982039ae5d2b2b61",
+      "sha256": "7514df1a8a0597da1380d4fa80037d6883598f5ea980029d982039ae5d2b2b61"
     },
     "api/class-product-variation-endpoint.php": {
       "source": "connectors/woocommerce/source/api/class-product-variation-endpoint.php",
       "newline": "lf",
-      "source_sha256": "8be3e6dda4ff97810320282261ba13e49f26bcface4cafbf7e536119e252b1d3",
-      "sha256": "8be3e6dda4ff97810320282261ba13e49f26bcface4cafbf7e536119e252b1d3"
+      "source_sha256": "a38a82d3a10e48a75b4fbf5a4af7dfa9f676c8a89779257a1aca0012b60b8af9",
+      "sha256": "a38a82d3a10e48a75b4fbf5a4af7dfa9f676c8a89779257a1aca0012b60b8af9"
     },
     "api/class-splash-screen-endpoint.php": {
       "source": "connectors/woocommerce/source/api/class-splash-screen-endpoint.php",
@@ -2874,8 +2874,8 @@
     "includes/class-mobishop-page-layout-store.php": {
       "source": "connectors/woocommerce/source/includes/class-mobishop-page-layout-store.php",
       "newline": "lf",
-      "source_sha256": "6caf8748e6e332d54e421ea9679a309a1b1cd1bbc9004366e70c4380c5cbe129",
-      "sha256": "6caf8748e6e332d54e421ea9679a309a1b1cd1bbc9004366e70c4380c5cbe129"
+      "source_sha256": "8aa5d7b85134acf074505d1cec4709e90c7b88831343b8b50805d6e42a795f5a",
+      "sha256": "8aa5d7b85134acf074505d1cec4709e90c7b88831343b8b50805d6e42a795f5a"
     },
     "includes/class-mobishop-product-channel-visibility.php": {
       "source": "connectors/woocommerce/source/includes/class-mobishop-product-channel-visibility.php",
@@ -3132,8 +3132,8 @@
     "admin/partials/page-builder-fields.php": {
       "source": "mobishop/admin/partials/page-builder-fields.php",
       "newline": "lf",
-      "source_sha256": "6402b79ece1416ad48f61035d2ef06f018198790eabaaff369b6583c0bb96c00",
-      "sha256": "6402b79ece1416ad48f61035d2ef06f018198790eabaaff369b6583c0bb96c00"
+      "source_sha256": "3129f25d4f65069dc646884dd15446f02184f1ddc51eecc9e5cbf4326defa27d",
+      "sha256": "3129f25d4f65069dc646884dd15446f02184f1ddc51eecc9e5cbf4326defa27d"
     }
   },
   "baseline_release": {

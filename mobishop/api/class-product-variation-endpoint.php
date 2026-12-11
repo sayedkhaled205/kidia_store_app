@@ -92,6 +92,12 @@ final class MobiShop_Product_Variation_Endpoint {
 				'attributes'     => $attributes,
 				'is_purchasable' => $variation->is_purchasable(),
 				'is_in_stock'    => $variation->is_in_stock(),
+				'global_unique_id' => is_callable( array( $variation, 'get_global_unique_id' ) )
+					? (string) $variation->get_global_unique_id( 'edit' ) : '',
+				'sold_individually' => is_callable( array( $variation, 'is_sold_individually' ) )
+					&& $variation->is_sold_individually(),
+				'max_purchase_quantity' => is_callable( array( $variation, 'get_max_purchase_quantity' ) )
+					? (int) $variation->get_max_purchase_quantity() : -1,
 				'prices'         => $this->get_prices( $variation ),
 				'image'          => $this->get_image( $variation ),
 			);

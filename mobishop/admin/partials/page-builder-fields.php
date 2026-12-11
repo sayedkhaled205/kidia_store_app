@@ -51,6 +51,9 @@ function mobishop_render_page_fields( string $name_prefix, array $fields, array 
 				<select name="<?php echo esc_attr( $name ); ?>"><?php foreach ( $field['options'] as $option_value => $option_label ) : ?><option value="<?php echo esc_attr( $option_value ); ?>" <?php selected( (string) $value, (string) $option_value ); ?>><?php echo esc_html( $option_label ); ?></option><?php endforeach; ?></select>
 			<?php elseif ( 'color' === $field['type'] ) : ?>
 				<input type="color" name="<?php echo esc_attr( $name ); ?>" value="<?php echo esc_attr( sanitize_hex_color( (string) $value ) ?: (string) $field['default'] ); ?>">
+			<?php elseif ( 'recommendation_count' === $field['type'] ) : ?>
+				<input type="text" name="<?php echo esc_attr( $name ); ?>" value="<?php echo esc_attr( (string) $value ); ?>" pattern="0*[1-9][0-9]*|[aA][lL][lL]" placeholder="<?php esc_attr_e( 'Number or All', 'mobishop' ); ?>" aria-label="<?php echo esc_attr( $field['label'] ); ?>">
+				<small><?php esc_html_e( 'Enter a number or All to load more products as customers browse.', 'mobishop' ); ?></small>
 			<?php elseif ( 'number' === $field['type'] ) : ?>
 				<input type="number" <?php if ( 'arrow_gap' === $key ) : ?>placeholder="<?php echo esc_attr( __( 'Auto', 'mobishop' ) ); ?>"<?php endif; ?> name="<?php echo esc_attr( $name ); ?>" min="<?php echo esc_attr( (string) $field['min'] ); ?>" max="<?php echo esc_attr( (string) $field['max'] ); ?>" step="<?php echo esc_attr( (string) $field['step'] ); ?>" value="<?php echo esc_attr( (string) $value ); ?>">
 			<?php elseif ( 'image' === $field['type'] ) : ?>

@@ -139,6 +139,9 @@ class CmsPreviewCatalogRepository
     }
     final List<CatalogProduct> products = await _products();
     Iterable<CatalogProduct> filtered = products;
+    if (query.onSale case final onSale?) {
+      filtered = filtered.where((product) => product.isOnSale == onSale);
+    }
     if (query.includeIds.isNotEmpty) {
       filtered = filtered.where(
         (CatalogProduct product) => query.includeIds.contains(product.id),
@@ -245,6 +248,12 @@ class CmsPreviewCatalogRepository
               attributes: variation.attributes,
               isPurchasable: detail?.isPurchasable ?? false,
               isInStock: detail?.isInStock ?? false,
+              ean: detail?.ean ?? variation.ean,
+              soldIndividually:
+                  (detail?.soldIndividually ?? false) ||
+                  variation.soldIndividually,
+              maxPurchaseQuantity:
+                  detail?.maxPurchaseQuantity ?? variation.maxPurchaseQuantity,
               prices: detail?.prices,
               image: detail?.primaryImage,
             );
@@ -353,6 +362,9 @@ class CmsPreviewCatalogRepository
             summary: '${json['summary'] ?? ''}',
             description: '${json['description'] ?? ''}',
             sku: '${json['sku'] ?? ''}',
+            ean: json['global_unique_id'] is String
+                ? (json['global_unique_id'] as String).trim()
+                : '',
             isFeatured: !_usesLiveCatalog,
             isOnSale: json['is_on_sale'] == true,
             isPurchasable: _usesLiveCatalog ? json['in_stock'] == true : true,

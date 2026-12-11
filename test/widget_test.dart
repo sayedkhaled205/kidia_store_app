@@ -78,6 +78,76 @@ void main() {
     });
   }
 
+  for (final locale in [const Locale('en'), const Locale('ar')]) {
+    testWidgets('configured Discounts opens only sale products in ${locale.languageCode}', (
+      tester,
+    ) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(320, 640);
+      addTearDown(tester.view.reset);
+      final router = createAppRouter();
+      final catalog = _DiscountsCatalogRepository();
+      final label = locale.languageCode == 'ar' ? 'التخفيضات' : 'Discounts';
+      await _pumpStartedApp(
+        tester,
+        router: router,
+        locale: locale,
+        catalogRepository: catalog,
+        homeContent: HomeLayout(
+          version: 1,
+          page: 'home',
+          locale: locale.languageCode,
+          updatedAt: DateTime(2026),
+          blocks: const [],
+        ),
+        homeLayout: _navigationLayout(
+          'home',
+          height: 64,
+          iconSize: 24,
+          items: const ['home', 'categories', 'sale', 'wishlist', 'account'],
+          saleIconVariant: 'ticket',
+        ),
+        catalogLayout: CmsPageLayout.fallback('catalog'),
+      );
+
+      final sale = find.byKey(const Key('cms-bottom-nav-sale'));
+      final saleIcon = find.descendant(of: sale, matching: find.byType(Icon));
+      expect(find.descendant(of: sale, matching: find.text(label)), findsOne);
+      expect(tester.widget<Icon>(saleIcon).icon, Icons.confirmation_number_outlined);
+      expect(catalog.queries.where((query) => query.onSale == true), isEmpty);
+
+      await tester.tap(sale);
+      await tester.pumpAndSettle();
+
+      expect(router.routeInformationProvider.value.uri.path, '/discounts');
+      final screen = tester.widget<CatalogProductListScreen>(
+        find.byType(CatalogProductListScreen),
+      );
+      expect(screen.request.collection, 'on_sale');
+      expect(screen.request.title, label);
+      expect(catalog.queries.last.onSale, isTrue);
+      expect(
+        tester.widget<Icon>(saleIcon).icon,
+        Icons.confirmation_number_rounded,
+      );
+      expect(tester.getSize(sale).width, greaterThanOrEqualTo(48));
+
+      router.push('/product/42');
+      await tester.pumpAndSettle();
+      expect(find.byType(ProductDetailScreen), findsOne);
+      expect(await router.routerDelegate.popRoute(), isTrue);
+      await tester.pumpAndSettle();
+      expect(router.routeInformationProvider.value.uri.path, '/discounts');
+
+      expect(await router.routerDelegate.popRoute(), isTrue);
+      await tester.pumpAndSettle();
+      expect(router.routeInformationProvider.value.uri.path, '/');
+      expect(tester.widget<Icon>(saleIcon).icon, Icons.confirmation_number_outlined);
+      expect(tester.takeException(), isNull);
+      await _disposeApp(tester, router);
+    });
+  }
+
   for (final category in ['0', '-2', 'invalid']) {
     testWidgets('products route ignores invalid category $category', (tester) async {
       final router = createAppRouter(initialLocation: '/products?category=$category');
@@ -614,6 +684,7 @@ Future<void> _pumpStartedApp(
   CmsPageLayout? productLayout,
   CmsPageLayout? accountLayout,
   HomeLayout? homeContent,
+  Locale locale = const Locale('ar'),
   CatalogRepository catalogRepository = const _RouterCatalogRepository(),
   cart_selection.AddProductPurchaseSelection? addSelection,
 }) async {
@@ -624,10 +695,10 @@ Future<void> _pumpStartedApp(
         if (homeContent != null)
           homeLayoutProvider.overrideWith((ref, locale) async => homeContent),
         nativeAuthActionsProvider.overrideWithValue(IdleNativeAuthActions()),
-        appLocaleProvider.overrideWithValue(const Locale('ar')),
+        appLocaleProvider.overrideWithValue(locale),
         applicationIdentity58Provider.overrideWithValue({
-          'language': 'ar',
-          'direction': 'rtl',
+          'language': locale.languageCode,
+          'direction': locale.languageCode == 'ar' ? 'rtl' : 'ltr',
         }),
         catalogRepositoryProvider.overrideWithValue(catalogRepository),
         if (addSelection != null)
@@ -668,6 +739,7 @@ CmsPageLayout _navigationLayout(
   double iconLabelGap = 3,
   List<Map<String,dynamic>>? rows,
   String? style,
+  String? saleIconVariant,
   List<String> items = const <String>[
     'home',
     'categories',
@@ -712,6 +784,7 @@ CmsPageLayout _navigationLayout(
         'categories_label': 'Categories',
         'wishlist_label': 'Wishlist',
         'account_label': 'Account',
+        'sale_icon_variant': ?saleIconVariant,
       },
     ),
   );
@@ -740,6 +813,16 @@ class _RouterBrandsRepository implements BrandsRepository {
       totalItems: 1,
       totalPages: 1,
     );
+  }
+}
+
+class _DiscountsCatalogRepository extends _RouterCatalogRepository {
+  final queries = <CatalogProductQuery>[];
+
+  @override
+  Future<CatalogPage<CatalogProduct>> getProducts(CatalogProductQuery query) {
+    queries.add(query);
+    return super.getProducts(query);
   }
 }
 

@@ -33,6 +33,11 @@ abstract final class CatalogJson {
     return int.tryParse(string(value)) ?? fallback;
   }
 
+  static int? purchaseQuantityLimit(dynamic value) {
+    final int parsed = integer(value);
+    return parsed > 0 ? parsed : null;
+  }
+
   static double decimal(dynamic value, {double fallback = 0}) {
     if (value is num) {
       return value.toDouble();

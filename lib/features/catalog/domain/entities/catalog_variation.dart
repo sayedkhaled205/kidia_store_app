@@ -8,6 +8,9 @@ class CatalogVariation {
     required this.attributes,
     this.isPurchasable = true,
     this.isInStock = true,
+    this.ean,
+    this.soldIndividually = false,
+    this.maxPurchaseQuantity,
     this.prices,
     this.image,
   });
@@ -16,6 +19,9 @@ class CatalogVariation {
   final List<CatalogVariationAttribute> attributes;
   final bool isPurchasable;
   final bool isInStock;
+  final String? ean;
+  final bool soldIndividually;
+  final int? maxPurchaseQuantity;
   final CatalogMoney? prices;
   final CatalogImage? image;
 }

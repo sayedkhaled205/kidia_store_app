@@ -17,6 +17,9 @@ class CatalogProduct {
     this.variationLabel = '',
     this.permalink,
     this.sku = '',
+    this.ean = '',
+    this.soldIndividually = false,
+    this.maxPurchaseQuantity,
     this.summary = '',
     this.description = '',
     this.isFeatured = false,
@@ -41,6 +44,9 @@ class CatalogProduct {
   final String variationLabel;
   final Uri? permalink;
   final String sku;
+  final String ean;
+  final bool soldIndividually;
+  final int? maxPurchaseQuantity;
   final String summary;
   final String description;
   final bool isFeatured;

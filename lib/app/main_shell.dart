@@ -51,6 +51,12 @@ class MainShell extends ConsumerStatefulWidget {
       selectedIcon: Icons.person_rounded,
     ),
     _NavigationItem(
+      id: 'sale',
+      label: 'التخفيضات',
+      icon: Icons.percent_rounded,
+      selectedIcon: Icons.percent_rounded,
+    ),
+    _NavigationItem(
       id: 'search',
       label: 'البحث',
       icon: Icons.search_rounded,
@@ -78,6 +84,7 @@ class _MainShellState extends ConsumerState<MainShell>
     with WidgetsBindingObserver {
   bool _footerHidden = false;
   bool _wasBackgrounded = false;
+  String _discountsFooterPage = 'home';
   static const List<_NavigationItem> _items = MainShell._items;
 
   @override
@@ -569,6 +576,18 @@ class _MainShellState extends ConsumerState<MainShell>
             : selected
             ? Icons.person_rounded
             : Icons.person_outline_rounded,
+      'sale' => switch (variant) {
+        'tag' => selected ? Icons.sell_rounded : Icons.sell_outlined,
+        'ticket' =>
+          selected
+              ? Icons.confirmation_number_rounded
+              : Icons.confirmation_number_outlined,
+        'flame' =>
+          selected
+              ? Icons.local_fire_department_rounded
+              : Icons.local_fire_department_outlined,
+        _ => Icons.percent_rounded,
+      },
       'search' =>
         variant == 'classic'
             ? Icons.search
@@ -610,6 +629,7 @@ class _MainShellState extends ConsumerState<MainShell>
       'categories' => 'Categories',
       'wishlist' => 'Wishlist',
       'account' => 'Account',
+      'sale' => 'Discounts',
       'search' => 'Search',
       'cart' => 'Cart',
       'orders' => 'Orders',
@@ -624,6 +644,9 @@ class _MainShellState extends ConsumerState<MainShell>
 
   String _pageForPath(String path) {
     if (path == '/home' || path == '/') return 'home';
+    // The catalog screen owns the sale content. Retain the footer that
+    // provides the Discounts tab when visiting it.
+    if (path == '/discounts') return _discountsFooterPage;
     if (path == '/categories') return 'category';
     if (path.startsWith('/product/')) return 'product';
     if (path.startsWith('/wishlist')) return 'wishlist';
@@ -649,14 +672,18 @@ class _MainShellState extends ConsumerState<MainShell>
     if (index == 0 && widget.navigationShell.currentIndex == 0) {
       ref.read(homeScrollToTopProvider.notifier).request();
     }
-    if (index >= 4) {
-      final route = switch (_items[index].id) {
-        'search' => '/search',
-        'cart' => '/cart',
-        'orders' => '/orders',
-        _ => null,
-      };
-      if (route != null) context.push(route);
+    final itemId = _items[index].id;
+    if (itemId == 'sale') {
+      _discountsFooterPage = _pageForPath(GoRouterState.of(context).uri.path);
+    }
+    final route = switch (itemId) {
+      'search' => '/search',
+      'cart' => '/cart',
+      'orders' => '/orders',
+      _ => null,
+    };
+    if (route != null) {
+      context.push(route);
       return;
     }
     if (index == 0 && !AppConfig.isCmsPreview) {

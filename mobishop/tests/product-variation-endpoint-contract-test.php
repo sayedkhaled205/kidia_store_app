@@ -58,6 +58,19 @@ class WC_Product_Variation {
 		return $this->id;
 	}
 
+	public function get_global_unique_id( string $context ): string {
+		if ( 'edit' !== $context ) { throw new RuntimeException( 'Use the explicit variant barcode.' ); }
+		return 5801 === $this->id ? '0012345678905' : '';
+	}
+
+	public function is_sold_individually(): bool {
+		return 5802 === $this->id;
+	}
+
+	public function get_max_purchase_quantity(): int {
+		return 5801 === $this->id ? 2 : 1;
+	}
+
 	public function get_attributes(): array {
 		return $this->attributes;
 	}
@@ -167,5 +180,9 @@ $taxonomy = 'pa_%d8%a7%d9%84%d9%85%d9%82%d8%a7%d8%b3';
 mobishop_variation_assert( $taxonomy === $variations[0]['attributes'][0]['taxonomy'], 'Percent-encoded Arabic taxonomies must not be stripped.' );
 mobishop_variation_assert( $taxonomy === $variations[1]['attributes'][0]['taxonomy'], 'A uniquely resolvable pa_ key must use the parent taxonomy.' );
 mobishop_variation_assert( '27' === $variations[1]['attributes'][0]['value'], 'The repaired attribute value must be preserved.' );
+mobishop_variation_assert( '0012345678905' === $variations[0]['global_unique_id'], 'Keep leading zeros in the barcode.' );
+mobishop_variation_assert( '' === $variations[1]['global_unique_id'], 'Do not inherit the parent barcode.' );
+mobishop_variation_assert( 2 === $variations[0]['max_purchase_quantity'], 'Keep the stock-based purchase limit.' );
+mobishop_variation_assert( true === $variations[1]['sold_individually'], 'Expose variants sold individually.' );
 
 fwrite( STDOUT, "Product variation endpoint contract test passed.\n" );

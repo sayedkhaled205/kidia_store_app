@@ -47,6 +47,7 @@
         menu: "menu",
         home: "home",
         categories: "grid",
+        sale: "percent",
         share: "upload",
         like: "heart",
       }[item] || item
@@ -122,6 +123,18 @@
           : filled
             ? "f7c4"
             : "f0d7";
+    }
+    if (item === "sale") {
+      if (variant === "tag") {
+        return filled ? "f0145" : "f353";
+      }
+      if (variant === "ticket") {
+        return filled ? "f662" : "ef75";
+      }
+      if (variant === "flame") {
+        return filled ? "f86b" : "f17a";
+      }
+      return "f035e";
     }
     if (item === "share") {
       return variant === "send"
@@ -1230,6 +1243,7 @@
     var labels = {
       home: "الرئيسية",
       categories: "الأقسام",
+      sale: "التخفيضات",
       search: "بحث",
       cart: "السلة",
       wishlist: "المفضلة",
@@ -1326,12 +1340,14 @@
           home: "home",
           category: "categories",
           catalog: "categories",
+          discounts: "sale",
           wishlist: "wishlist",
           account: "account",
         }[page] || "",
       supported = [
         "home",
         "categories",
+        "sale",
         "search",
         "cart",
         "wishlist",

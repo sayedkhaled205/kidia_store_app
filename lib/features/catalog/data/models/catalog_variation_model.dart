@@ -11,6 +11,9 @@ class CatalogVariationModel extends CatalogVariation {
     required super.attributes,
     super.isPurchasable,
     super.isInStock,
+    super.ean,
+    super.soldIndividually,
+    super.maxPurchaseQuantity,
     super.prices,
     super.image,
   });
@@ -39,6 +42,14 @@ class CatalogVariationModel extends CatalogVariation {
         fallback: true,
       ),
       isInStock: CatalogJson.boolean(json['is_in_stock'], fallback: true),
+      ean: json.containsKey('global_unique_id')
+          ? CatalogJson.string(json['global_unique_id'])
+          : null,
+      soldIndividually: CatalogJson.boolean(json['sold_individually']),
+      maxPurchaseQuantity: CatalogJson.purchaseQuantityLimit(
+        json['max_purchase_quantity'] ??
+            CatalogJson.object(json['add_to_cart'])?['maximum'],
+      ),
       prices: CatalogJson.object(json['prices']) == null
           ? null
           : CatalogMoneyModel.fromJson(json['prices']),
@@ -52,6 +63,9 @@ class CatalogVariationModel extends CatalogVariation {
       attributes: attributes,
       isPurchasable: isPurchasable,
       isInStock: isInStock,
+      ean: ean,
+      soldIndividually: soldIndividually,
+      maxPurchaseQuantity: maxPurchaseQuantity,
       prices: prices,
       image: image,
     );

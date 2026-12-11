@@ -21,6 +21,9 @@ class CatalogProductModel extends CatalogProduct {
     super.variationLabel,
     super.permalink,
     super.sku,
+    super.ean,
+    super.soldIndividually,
+    super.maxPurchaseQuantity,
     super.summary,
     super.description,
     super.isFeatured,
@@ -61,6 +64,11 @@ class CatalogProductModel extends CatalogProduct {
       variationLabel: CatalogJson.string(json['variation']),
       permalink: CatalogJson.webUri(json['permalink']),
       sku: CatalogJson.string(json['sku']),
+      ean: _ean(json),
+      soldIndividually: CatalogJson.boolean(json['sold_individually']),
+      maxPurchaseQuantity: CatalogJson.purchaseQuantityLimit(
+        CatalogJson.object(json['add_to_cart'])?['maximum'],
+      ),
       summary: CatalogJson.string(json['summary'] ?? json['short_description']),
       description: CatalogJson.string(json['description']),
       isFeatured: CatalogJson.boolean(json['is_featured']),
@@ -81,6 +89,18 @@ class CatalogProductModel extends CatalogProduct {
       brands: _parseCategories(_brandPayload(json)),
       attributes: _parseAttributes(json['attributes']),
       variations: _parseVariations(json['variations']),
+    );
+  }
+
+  static String _ean(Map<String, dynamic> json) {
+    final Map<String, dynamic>? extensions = CatalogJson.object(
+      json['extensions'],
+    );
+    final Map<String, dynamic>? bridge = CatalogJson.object(
+      extensions?['mobishop_cms'],
+    );
+    return CatalogJson.string(
+      bridge?['global_unique_id'] ?? json['global_unique_id'],
     );
   }
 
@@ -108,6 +128,9 @@ class CatalogProductModel extends CatalogProduct {
       variationLabel: variationLabel,
       permalink: permalink,
       sku: sku,
+      ean: ean,
+      soldIndividually: soldIndividually,
+      maxPurchaseQuantity: maxPurchaseQuantity,
       summary: summary,
       description: description,
       isFeatured: isFeatured,

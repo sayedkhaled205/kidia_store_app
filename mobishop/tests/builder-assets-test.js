@@ -1716,7 +1716,7 @@ function runUniformChromeSettingsContractTest() {
 	assert.match(styles, /data-setting="logo_url"[^}]+\.mobishop-page-media-url\s*\{\s*display:none;/, "The internal Logo URL must not consume a visible settings column.");
 	assert.match(styles, /mobishop-chrome-item-setting--logo \.mobishop-page-field input,[\s\S]*?width:min\(100%,var\(--mobishop-settings-control-width\)\);[\s\S]*?max-width:var\(--mobishop-settings-control-width\)/, "Logo value controls must use the shared standard field width.");
 	assert.match(styles, /data-setting="search_placeholder"[^}]*\.mobishop-page-text-control,[\s\S]*?width:min\(100%,var\(--mobishop-settings-control-width\)\)/, "Search placeholder must use the shared standard field width.");
-	assert.match(chrome, /supported\s*=\s*\[\s*"home",\s*"categories",\s*"search",\s*"cart",\s*"wishlist",\s*"account",\s*"orders",\s*"share",\s*"like",\s*"add_to_cart",?\s*\]/, "The live preview must support the same footer functions on every page.");
+	assert.match(chrome, /supported\s*=\s*\[\s*"home",\s*"categories",\s*"sale",\s*"search",\s*"cart",\s*"wishlist",\s*"account",\s*"orders",\s*"share",\s*"like",\s*"add_to_cart",?\s*\]/, "The live preview must support the same footer functions on every page, including Discounts.");
 	console.log("Header/Footer settings and functions are uniform across all six page builders.");
 }
 
