@@ -1091,7 +1091,8 @@ function runPageBuilderTest() {
   assert.match(wishlistSource, /settings\.boolean\('quick_add_enabled', true\)/, "Wishlist must consume its own Quick Add setting.");
   assert.match(wishlistSource, /quick_add_icon_variant/, "Wishlist must consume Quick Add appearance settings.");
   const catalogWrapperSource = fs.readFileSync(path.join(pluginRoot, "..", "lib", "features", "catalog", "presentation", "widgets", "catalog_product_card.dart"), "utf8");
-  assert.match(catalogWrapperSource, /settings: shared \?\? settings/, "Catalog preserves local settings unless shared appearance is enabled.");
+  assert.match(catalogWrapperSource, /shared == null \|\| sharedStyleOverrides\.isEmpty\s*\?\s*shared \?\? settings/, "The Catalog card keeps its regular settings fallback without explicit section overrides.");
+  assert.match(catalogWrapperSource, /\.\.\.shared\.settings,\s*\.\.\.sharedStyleOverrides,/, "Explicit section settings only replace the matching shared card options.");
   const catalogCardSource = fs.readFileSync(path.join(pluginRoot, "..", "lib", "shared", "widgets", "product", "store_product_card.dart"), "utf8");
   assert.match(catalogCardSource, /settings\?\.boolean\('quick_add_enabled', true\)/, "Catalog Product Grid must consume its own Quick Add setting.");
   assert.match(catalogCardSource, /quick_add_background_color/, "Catalog Product Grid must consume Quick Add appearance settings.");

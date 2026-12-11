@@ -49,7 +49,11 @@ $is_redundant_ui_field = static function ( string $part, string $key ): bool {
 };
 $render_chrome_field = static function ( array $field, $value, string $name ): void {
 	?><div class="mobishop-page-field<?php echo 'image' === $field['type'] ? ' mobishop-page-field--image' : ''; ?>" data-setting="<?php echo esc_attr( $field['key'] ); ?>"><label><?php echo esc_html( $field['label'] ); ?></label><?php
-	if ( 'checkbox' === $field['type'] ) { ?><label class="mobishop-page-toggle"><input type="hidden" name="<?php echo esc_attr( $name ); ?>" value="0"><input type="checkbox" name="<?php echo esc_attr( $name ); ?>" value="1" <?php checked( ! empty( $value ) ); ?>><b><?php esc_html_e( 'Show', 'mobishop' ); ?></b></label><?php }
+	if ( 'sale_use_custom_icon_color' === $field['key'] ) { ?>
+		<label class="mobishop-builder-switch"><input type="hidden" name="<?php echo esc_attr( $name ); ?>" value="0"><input type="checkbox" name="<?php echo esc_attr( $name ); ?>" value="1" aria-label="<?php echo esc_attr( $field['label'] ); ?>" <?php checked( ! empty( $value ) ); ?>><span class="mobishop-builder-switch__track" aria-hidden="true"></span><span class="mobishop-builder-switch__state" aria-hidden="true"></span></label>
+		<?php
+	}
+	elseif ( 'checkbox' === $field['type'] ) { ?><label class="mobishop-page-toggle"><input type="hidden" name="<?php echo esc_attr( $name ); ?>" value="0"><input type="checkbox" name="<?php echo esc_attr( $name ); ?>" value="1" <?php checked( ! empty( $value ) ); ?>><b><?php esc_html_e( 'Show', 'mobishop' ); ?></b></label><?php }
 	elseif ( 'select' === $field['type'] ) { ?><select name="<?php echo esc_attr( $name ); ?>"><?php foreach ( $field['options'] as $option => $label ) { ?><option value="<?php echo esc_attr( $option ); ?>" <?php selected( (string) $value, (string) $option ); ?>><?php echo esc_html( $label ); ?></option><?php } ?></select><?php }
 	elseif ( 'color' === $field['type'] ) { ?><input type="color" name="<?php echo esc_attr( $name ); ?>" value="<?php echo esc_attr( sanitize_hex_color( (string) $value ) ?: (string) $field['default'] ); ?>"><?php }
 	elseif ( 'number' === $field['type'] ) { ?><input type="number" name="<?php echo esc_attr( $name ); ?>" min="<?php echo esc_attr( (string) $field['min'] ); ?>" max="<?php echo esc_attr( (string) $field['max'] ); ?>" step="<?php echo esc_attr( (string) $field['step'] ); ?>" value="<?php echo esc_attr( (string) $value ); ?>"><?php }
@@ -61,7 +65,6 @@ $footer_icon_symbols = array(
 	'back'       => array( 'arrow' => 'f572', 'chevron' => 'f63a', 'rounded' => 'f82f' ),
 	'home'       => array( 'home' => 'f107', 'rounded' => 'f244', 'filled' => 'f7f5' ),
 	'categories' => array( 'grid' => 'f0d7', 'category' => 'ef37', 'list' => 'f498' ),
-	'sale'       => array( 'percent' => 'f035e', 'tag' => 'f353', 'ticket' => 'ef75', 'flame' => 'f17a' ),
 	'search'     => array( 'rounded' => 'f013d', 'classic' => 'e567', 'minimal' => 'f1ad' ),
 	'cart'       => array( 'bag' => 'f37d', 'cart' => 'f37f', 'basket' => 'f37e' ),
 	'wishlist'   => array( 'heart' => 'f737', 'rounded' => 'f738', 'bookmark' => 'e0f4' ),
@@ -71,6 +74,12 @@ $footer_icon_symbols = array(
 	'like'       => array( 'heart' => 'f737', 'rounded' => 'f738', 'bookmark' => 'e0f4' ),
 	'support'    => array( 'headset' => 'f0ee', 'support' => 'f01f5', 'chat' => 'f62f' ),
 	'menu'       => array( 'menu' => 'f8b6', 'dots' => 'f8d9', 'grid' => 'f7c4' ),
+);
+$discount_icon_glyphs = array(
+	'percent' => '<path d="M19 5 5 19"/><circle cx="7" cy="7" r="2"/><circle cx="17" cy="17" r="2"/>',
+	'tag' => '<path d="M3 3h8l10 10-8 8L3 11V3Z"/><circle cx="8" cy="8" r="1"/>',
+	'ticket' => '<path d="M3 6h18v4a2 2 0 0 0 0 4v4H3v-4a2 2 0 0 0 0-4V6Zm12 2v1m0 2v2m0 2v1"/>',
+	'flame' => '<path d="M12 22a7 7 0 0 0 7-7c0-4-2.5-7-3.5-8 .5 3-1 4-2 4-1-1-2.5-4-2-9C8 6 5 11 5 15a7 7 0 0 0 7 7Zm0 0a3 3 0 0 0 3-3c0-1.5-1.1-2.7-3-4-1.9 1.3-3 2.5-3 4a3 3 0 0 0 3 3Z"/>',
 );
 ?>
 <section class="mobishop-fixed-chrome-card mobishop-page-card mobishop-page-card--locked" data-element="<?php echo esc_attr( $chrome_part ); ?>" data-chrome-part="<?php echo esc_attr( $chrome_part ); ?>" data-page="<?php echo esc_attr( $chrome_page_name ); ?>">
@@ -170,7 +179,23 @@ $footer_icon_symbols = array(
 				<?php /* translators: Placeholder values are supplied at runtime. */ ?>
 				<<?php echo 'footer' === $chrome_part && 'add_to_cart' !== $item ? 'h4' : 'h3'; ?>><?php echo esc_html( sprintf( __( '%s Settings', 'mobishop' ), $label ) ); ?></<?php echo 'footer' === $chrome_part && 'add_to_cart' !== $item ? 'h4' : 'h3'; ?>>
 				<?php if ( $variant_field ) : $selected_variant = (string) ( $chrome_settings[ $variant_key ] ?? $variant_field['default'] ); $symbols = $footer_icon_symbols[ $item ] ?? array(); ?>
-					<div class="mobishop-chrome-icon-choice"><strong><?php esc_html_e( 'Icon shape', 'mobishop' ); ?></strong><div class="mobishop-chrome-icon-options" role="radiogroup" aria-label="<?php echo esc_attr( $label ); ?>"><?php foreach ( $variant_field['options'] as $option => $option_label ) : $codepoint = preg_match( '/^[0-9a-f]+$/i', (string) ( $symbols[ $option ] ?? '' ) ) ? (string) $symbols[ $option ] : 'ef53'; ?><button type="button" class="mobishop-chrome-icon-option <?php echo $selected_variant === (string) $option ? 'is-selected' : ''; ?>" data-icon-value="<?php echo esc_attr( $option ); ?>" title="<?php echo esc_attr( $option_label ); ?>" aria-pressed="<?php echo $selected_variant === (string) $option ? 'true' : 'false'; ?>"><span class="mobishop-material-icon-choice" aria-hidden="true"><?php echo '&#x' . esc_html( $codepoint ) . ';'; ?></span></button><?php endforeach; ?></div><select class="mobishop-chrome-icon-select screen-reader-text" name="<?php echo esc_attr( $chrome_prefix . '[settings][' . $variant_key . ']' ); ?>"><?php foreach ( $variant_field['options'] as $option => $option_label ) : ?><option value="<?php echo esc_attr( $option ); ?>" <?php selected( $selected_variant, (string) $option ); ?>><?php echo esc_html( $option_label ); ?></option><?php endforeach; ?></select></div>
+					<div class="mobishop-chrome-icon-choice">
+						<strong><?php esc_html_e( 'Icon shape', 'mobishop' ); ?></strong>
+						<div class="mobishop-chrome-icon-options" role="radiogroup" aria-label="<?php echo esc_attr( $label ); ?>">
+							<?php foreach ( $variant_field['options'] as $option => $option_label ) : ?>
+								<button type="button" class="mobishop-chrome-icon-option <?php echo $selected_variant === (string) $option ? 'is-selected' : ''; ?>" data-icon-value="<?php echo esc_attr( $option ); ?>" title="<?php echo esc_attr( $option_label ); ?>" aria-label="<?php echo esc_attr( $option_label ); ?>" aria-pressed="<?php echo $selected_variant === (string) $option ? 'true' : 'false'; ?>">
+									<?php if ( 'sale' === $item ) : ?>
+										<svg data-discounts-icon viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><?php echo $discount_icon_glyphs[ $option ]; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Static SVG geometry. ?></svg>
+									<?php else : $codepoint = preg_match( '/^[0-9a-f]+$/i', (string) ( $symbols[ $option ] ?? '' ) ) ? (string) $symbols[ $option ] : 'ef53'; ?>
+										<span class="mobishop-material-icon-choice" aria-hidden="true"><?php echo '&#x' . esc_html( $codepoint ) . ';'; ?></span>
+									<?php endif; ?>
+								</button>
+							<?php endforeach; ?>
+						</div>
+						<select class="mobishop-chrome-icon-select screen-reader-text" name="<?php echo esc_attr( $chrome_prefix . '[settings][' . $variant_key . ']' ); ?>">
+							<?php foreach ( $variant_field['options'] as $option => $option_label ) : ?><option value="<?php echo esc_attr( $option ); ?>" <?php selected( $selected_variant, (string) $option ); ?>><?php echo esc_html( $option_label ); ?></option><?php endforeach; ?>
+						</select>
+					</div>
 				<?php endif; ?>
 				<div class="mobishop-page-fields"><?php foreach ( $item_fields as $field ) { $render_chrome_field( $field, $chrome_settings[ $field['key'] ] ?? $field['default'], $chrome_prefix . '[settings][' . $field['key'] . ']' ); if ( 'header' === $chrome_part && 'logo' === $item && 'logo_url' === $field['key'] ) : ?><div class="mobishop-page-field mobishop-page-field--logo-source" data-setting="logo_source"><label><?php esc_html_e( 'Logo source', 'mobishop' ); ?></label><div class="mobishop-page-text-control"><button type="button" class="button mobishop-page-media-clear"><?php esc_html_e( 'Use logo text', 'mobishop' ); ?></button></div></div><?php endif; } ?></div>
 			</<?php echo 'footer' === $chrome_part && 'add_to_cart' !== $item ? 'div' : 'section'; ?>>

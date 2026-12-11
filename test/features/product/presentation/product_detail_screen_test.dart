@@ -927,8 +927,8 @@ void main() {
       slug: 'baby',
       type: 'variable',
       prices: testMoney,
-      ean: '0000123456789',
-      sku: 'parent-sku',
+      ean: '22060',
+      sku: '22060',
       isPurchasable: true,
       isInStock: true,
       attributes: variableProduct.attributes,
@@ -994,7 +994,7 @@ void main() {
       tester.getTopLeft(quantity).dy,
       greaterThan(tester.getBottomLeft(sizeOption).dy),
     );
-    expect(find.text('EAN: 0000123456789'), findsOneWidget);
+    expect(find.text('Barcode: 22060'), findsOneWidget);
     expect(tester.widget<IconButton>(increment).onPressed, isNull);
 
     await tester.tap(find.byKey(const Key('product-option-pa_color-blue')));
@@ -1016,7 +1016,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('product-option-pa_size-s')));
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('product-ean')), findsNothing);
+    expect(find.text('Product barcode: 22060'), findsOneWidget);
     expect(tester.widget<Text>(quantity).data, '1');
     expect(tester.widget<IconButton>(increment).onPressed, isNull);
 
@@ -1136,7 +1136,14 @@ void main() {
     await tester.pump();
     await tester.tap(find.byKey(const Key('product-option-pa_size-m')));
     await tester.pump();
-    expect(find.text('Size   Medium'), findsOneWidget);
+    expect(find.text('Size'), findsOneWidget);
+    expect(find.text('Size   Medium'), findsNothing);
+    expect(
+      tester
+          .widget<ChoiceChip>(find.byKey(const Key('product-option-pa_size-m')))
+          .selected,
+      isTrue,
+    );
     expect(find.text('Color   Blue'), findsWidgets);
     expect(find.text('Color   blue'), findsNothing);
     await tester.tap(find.byKey(const Key('add-to-cart-button')));

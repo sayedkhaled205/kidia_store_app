@@ -338,6 +338,8 @@ final class MobiShop_Page_Layout_Store {
 			self::field( 'categories_label', __( 'Categories label', 'mobi2app-connector' ), 'text', __( 'Categories', 'mobi2app-connector' ) ),
 			self::field( 'sale_icon_variant', __( 'Discounts icon design', 'mobi2app-connector' ), 'select', 'percent', array( 'percent' => __( 'Percent', 'mobi2app-connector' ), 'tag' => __( 'Price tag', 'mobi2app-connector' ), 'ticket' => __( 'Coupon ticket', 'mobi2app-connector' ), 'flame' => __( 'Flame', 'mobi2app-connector' ) ) ),
 			self::field( 'sale_label', __( 'Discounts label', 'mobi2app-connector' ), 'text', __( 'Discounts', 'mobi2app-connector' ) ),
+			self::field( 'sale_use_custom_icon_color', __( 'Use custom Discounts icon color', 'mobi2app-connector' ), 'checkbox', false ),
+			self::field( 'sale_icon_color', __( 'Discounts icon color', 'mobi2app-connector' ), 'color', '#D97706' ),
 			self::field( 'cart_icon_variant', __( 'Cart icon design', 'mobi2app-connector' ), 'select', 'bag', array( 'bag' => __( 'Shopping bag', 'mobi2app-connector' ), 'cart' => __( 'Shopping cart', 'mobi2app-connector' ), 'basket' => __( 'Shopping basket', 'mobi2app-connector' ) ) ),
 			self::field( 'cart_label', __( 'Cart label', 'mobi2app-connector' ), 'text', __( 'Cart', 'mobi2app-connector' ) ),
 			self::field( 'search_icon_variant', __( 'Search icon design', 'mobi2app-connector' ), 'select', 'rounded', array( 'rounded' => __( 'Rounded', 'mobi2app-connector' ), 'classic' => __( 'Classic', 'mobi2app-connector' ), 'minimal' => __( 'Minimal', 'mobi2app-connector' ) ) ),

@@ -1,6 +1,16 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mobishop_store_app/features/cart/presentation/adapters/product_purchase_selection.dart';
+import 'package:mobishop_store_app/features/cart/presentation/providers/cart_state_providers.dart';
+import 'package:mobishop_store_app/features/catalog/domain/entities/catalog_product.dart';
+import 'package:mobishop_store_app/features/catalog/domain/entities/catalog_variation.dart';
+import 'package:mobishop_store_app/features/catalog/presentation/providers/catalog_providers.dart';
+import 'package:mobishop_store_app/features/page_builder/domain/cms_page_layout.dart';
+import 'package:mobishop_store_app/features/page_builder/presentation/providers/cms_page_layout_providers.dart';
 import 'package:mobishop_store_app/features/product/presentation/widgets/product_quick_add.dart';
+
+import '../support/product_test_data.dart';
 
 void main() {
   testWidgets('quick add is visible by default on a product card', (
@@ -10,9 +20,9 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byKey(const Key('quick-add-product-42')), findsOneWidget);
-	final Finder shell = find.byKey(const Key('quick-add-shell-42'));
-	expect(tester.getSize(shell), const Size.square(40));
-	expect(find.byIcon(Icons.add_rounded), findsOneWidget);
+    final Finder shell = find.byKey(const Key('quick-add-shell-42'));
+    expect(tester.getSize(shell), const Size.square(40));
+    expect(find.byIcon(Icons.add_rounded), findsOneWidget);
   });
 
   testWidgets('owning product element can disable quick add', (
@@ -35,13 +45,160 @@ void main() {
       const Size.square(12),
     );
   });
+  testWidgets('quick add sends the chosen simple product quantity', (
+    tester,
+  ) async {
+    ProductPurchaseSelection? submitted;
+    await tester.pumpWidget(
+      _configuredApp(
+        simpleProduct,
+        onAdd: (selection) => submitted = selection,
+      ),
+    );
+    await _openQuickAdd(tester, simpleProduct.id);
+
+    await tester.tap(find.byKey(const Key('quantity-increment')));
+    await tester.pump();
+    expect(find.text('2'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('product-quick-add-submit')));
+    await tester.pumpAndSettle();
+
+    expect(submitted?.productId, simpleProduct.id);
+    expect(submitted?.quantity, 2);
+    expect(find.byKey(const Key('product-quick-add-sheet')), findsNothing);
+  });
+
+  testWidgets(
+    'variant quantity follows options and respects variation limits',
+    (tester) async {
+      ProductPurchaseSelection? submitted;
+      await tester.pumpWidget(
+        _configuredApp(
+          variableProduct,
+          variations: [
+            for (final variation in testVariations)
+              CatalogVariation(
+                id: variation.id,
+                attributes: variation.attributes,
+                isInStock: variation.isInStock,
+                soldIndividually: variation.id == 101,
+                maxPurchaseQuantity: variation.id == 103 ? 2 : null,
+              ),
+          ],
+          onAdd: (selection) => submitted = selection,
+        ),
+      );
+      await _openQuickAdd(tester, variableProduct.id);
+
+      final increment = find.byKey(const Key('quantity-increment'));
+      final quantity = find.byKey(const Key('product-quantity'));
+      expect(
+        tester.getTopLeft(quantity).dy,
+        greaterThan(tester.getBottomLeft(find.text('Medium')).dy),
+      );
+      expect(tester.widget<IconButton>(increment).onPressed, isNull);
+
+      await tester.tap(find.text('Red'));
+      await tester.pump();
+      await tester.tap(find.text('Small'));
+      await tester.pump();
+      expect(tester.widget<IconButton>(increment).onPressed, isNull);
+      expect(tester.widget<Text>(quantity).data, '1');
+
+      await tester.tap(find.text('Blue'));
+      await tester.pump();
+      await tester.tap(find.text('Medium'));
+      await tester.pump();
+      await tester.tap(increment);
+      await tester.pump();
+
+      expect(tester.widget<Text>(quantity).data, '2');
+      expect(tester.widget<IconButton>(increment).onPressed, isNull);
+      await tester.tap(find.byKey(const Key('product-quick-add-submit')));
+      await tester.pumpAndSettle();
+
+      expect(submitted?.productId, 103);
+      expect(submitted?.catalogProductId, variableProduct.id);
+      expect(submitted?.quantity, 2);
+    },
+  );
+
+  for (final variationsEnabled in [true, false]) {
+    testWidgets(
+      'quick add hides quantity when disallowed ($variationsEnabled)',
+      (tester) async {
+        await tester.pumpWidget(
+          _configuredApp(
+            simpleProduct,
+            variationsEnabled: variationsEnabled,
+            showQuantity: !variationsEnabled,
+          ),
+        );
+        await _openQuickAdd(tester, simpleProduct.id);
+
+        expect(find.byKey(const Key('product-quantity')), findsNothing);
+        expect(
+          find.byKey(const Key('product-quick-add-submit')),
+          findsOneWidget,
+        );
+      },
+    );
+  }
 }
 
-Widget _app({bool enabled = true, double backgroundSize = 40}) {
+Future<void> _openQuickAdd(WidgetTester tester, int productId) async {
+  await tester.tap(find.byKey(Key('quick-add-product-$productId')));
+  await tester.pumpAndSettle();
+}
+
+Widget _configuredApp(
+  CatalogProduct product, {
+  List<CatalogVariation> variations = const [],
+  bool showQuantity = true,
+  bool variationsEnabled = true,
+  ValueChanged<ProductPurchaseSelection>? onAdd,
+}) {
+  final layout = CmsPageLayout.fallback('product');
+  return ProviderScope(
+    overrides: [
+      catalogRepositoryProvider.overrideWithValue(
+        ProductFakeCatalogRepository(product: product, variations: variations),
+      ),
+      cmsPageLayoutProvider('product').overrideWithValue(
+        AsyncData(
+          CmsPageLayout(
+            page: layout.page,
+            header: layout.header,
+            footer: layout.footer,
+            elements: [
+              CmsPageComponent(
+                id: 'variations',
+                type: 'variations',
+                enabled: variationsEnabled,
+                settings: {'show_quantity': showQuantity},
+              ),
+            ],
+          ),
+        ),
+      ),
+      addProductPurchaseSelectionProvider.overrideWithValue((selection) async {
+        onAdd?.call(selection);
+        return const CartActionResult.success();
+      }),
+    ],
+    child: _app(productId: product.id),
+  );
+}
+
+Widget _app({
+  bool enabled = true,
+  double backgroundSize = 40,
+  int productId = 42,
+}) {
   return MaterialApp(
     home: Scaffold(
       body: ProductQuickAddButton(
-        productId: 42,
+        productId: productId,
         enabled: enabled,
         backgroundSize: backgroundSize,
       ),

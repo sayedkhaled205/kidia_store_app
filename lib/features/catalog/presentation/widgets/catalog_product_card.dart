@@ -11,6 +11,7 @@ class CatalogProductCard extends ConsumerWidget {
     required this.product,
     required this.onTap,
     this.settings,
+    this.sharedStyleOverrides = const <String, dynamic>{},
     this.fitImageRatio = false,
     this.wishlistAction,
     super.key,
@@ -18,16 +19,28 @@ class CatalogProductCard extends ConsumerWidget {
   final CatalogProduct product;
   final VoidCallback? onTap;
   final CmsPageComponent? settings;
+  final Map<String, dynamic> sharedStyleOverrides;
   final bool fitImageRatio;
   final Widget? wishlistAction;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final shared = ref.watch(sharedProductCardProvider);
+    final effectiveSettings = shared == null || sharedStyleOverrides.isEmpty
+        ? shared ?? settings
+        : CmsPageComponent(
+            id: shared.id,
+            type: shared.type,
+            enabled: shared.enabled,
+            settings: <String, dynamic>{
+              ...shared.settings,
+              ...sharedStyleOverrides,
+            },
+          );
     return StoreProductCard(
       product: StoreProductCardData.catalog(product, shared: shared != null),
       onTap: onTap,
-      settings: shared ?? settings,
+      settings: effectiveSettings,
       fitImageRatio: fitImageRatio,
       wishlistAction: wishlistAction,
     );

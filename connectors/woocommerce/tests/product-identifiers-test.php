@@ -14,13 +14,20 @@ namespace {
 
 	class WC_Product {}
 	final class ProductWithBarcode extends WC_Product {
-		public function __construct( private string $barcode ) {}
+		public function __construct( private string $barcode, private mixed $legacy = '' ) {}
 
 		public function get_global_unique_id( string $context ): string {
 			if ( 'edit' !== $context ) {
 				throw new \RuntimeException( 'Use the exact item barcode.' );
 			}
 			return $this->barcode;
+		}
+
+		public function get_meta( string $key, bool $single, string $context ): mixed {
+			if ( '_alg_ean' !== $key || ! $single || 'edit' !== $context ) {
+				throw new \RuntimeException( 'Only read the legacy EAN assigned to this item.' );
+			}
+			return $this->legacy;
 		}
 	}
 
@@ -51,16 +58,24 @@ namespace {
 	);
 	$callback = $registration['data_callback'];
 	check_product_identifier(
-		array( 'brands' => array(), 'global_unique_id' => '0012345678905' ) === $callback( new ProductWithBarcode( '0012345678905' ) ),
+		array( 'brands' => array(), 'global_unique_id' => '0012345678905' ) === $callback( new ProductWithBarcode( '0012345678905', '0012345678999' ) ),
 		'Provide the exact barcode, including leading zeros, without requiring a brand.'
 	);
 	check_product_identifier(
 		array( 'brands' => array(), 'global_unique_id' => '' ) === $callback( new ProductWithBarcode( '' ) ),
-		'An empty barcode remains authoritative.'
+		'A product with no barcode remains empty.'
+	);
+	check_product_identifier(
+		array( 'brands' => array(), 'global_unique_id' => '0012345678999' ) === $callback( new ProductWithBarcode( '', '0012345678999' ) ),
+		'Expose the original legacy EAN including leading zeros when core is blank.'
+	);
+	check_product_identifier(
+		array( 'brands' => array(), 'global_unique_id' => '' ) === $callback( new ProductWithBarcode( '', array( 'value' => '0012345678999' ) ) ),
+		'Reject structured meta rather than converting it into a barcode.'
 	);
 	check_product_identifier(
 		array( 'brands' => array() ) === $callback( new \WC_Product() ),
 		'Keep older WooCommerce installs working.'
 	);
-	echo "PASS: 5 Store API product identifier assertions.\n";
+	echo "PASS: 7 Store API product identifier assertions.\n";
 }

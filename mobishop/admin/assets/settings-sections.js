@@ -398,10 +398,86 @@
 		containers.forEach(function (container) {
 			/* Header/footer settings have their own item-based organization. */
 			if (!container.closest(".mobishop-chrome-settings")) { addHeadings(container); }
+			organizeRelatedProductFields(container);
 		});
 		enhanceProductPositions(root);
 		enhanceBooleanToggles(root);
 		updateRanges(root);
+	}
+
+	function organizeRelatedProductFields(container) {
+		if (!container.closest('.mobishop-page-card[data-element="related_products"]') ||
+			container.dataset.mobishopRelatedProducts === "1") return;
+		var fields = Array.prototype.filter.call(container.children, function (node) {
+			return node.classList.contains("mobishop-page-field") &&
+				!node.classList.contains("mobishop-section-layout-field");
+		});
+		if (!fields.length) return;
+		container.dataset.mobishopRelatedProducts = "1";
+		var document = container.ownerDocument;
+		var groups = {visibility: [], text: [], card_layout: [], quick_add: [], carousel_wishlist: []};
+		var quickAdd = [];
+		fields.forEach(function (field) {
+			var key = productSettingKey(field);
+			if (key === "quick_add_enabled" || key === "show_quick_add") {
+				var input = field.querySelector('input[type="checkbox"]');
+				if (input) quickAdd.push({field: field, input: input});
+			}
+			var section = /^quick_add_|^show_quick_add$/.test(key) ? "quick_add"
+				: /^(show_wishlist|product_wishlist_)/.test(key) ? "carousel_wishlist"
+				: /^show_|^enable_image_swipe$/.test(key) ? "visibility"
+				: key === "title" ? "text" : "card_layout";
+			groups[section].push(field);
+		});
+		if (quickAdd.length === 2) {
+			// Both saved flags are still understood by installed builds. Present their
+			// effective value in one switch and update both named fields together.
+			var field = document.createElement("div");
+			field.className = "mobishop-page-field";
+			var title = document.createElement("label");
+			title.textContent = "Show quick add";
+			var label = document.createElement("label");
+			label.className = "mobishop-page-toggle";
+			var toggle = document.createElement("input");
+			toggle.type = "checkbox";
+			toggle.setAttribute("aria-label", title.textContent);
+			label.appendChild(toggle);
+			field.append(title, label);
+			var refresh = function () { toggle.checked = quickAdd.every(function (pair) { return pair.input.checked; }); };
+			quickAdd.forEach(function (pair) {
+				pair.field.hidden = true;
+				pair.input.addEventListener("input", refresh);
+				pair.input.addEventListener("change", refresh);
+			});
+			toggle.addEventListener("change", function () {
+				var checked = toggle.checked;
+				var changed = quickAdd.filter(function (pair) { return pair.input.checked !== checked; });
+				quickAdd.forEach(function (pair) { pair.input.checked = checked; });
+				changed.forEach(function (pair) {
+					pair.input.dispatchEvent(new Event("input", {bubbles: true}));
+					pair.input.dispatchEvent(new Event("change", {bubbles: true}));
+				});
+			});
+			refresh();
+			groups.quick_add.unshift(field);
+		}
+		Array.prototype.slice.call(container.children).forEach(function (node) {
+			if (node.classList.contains("mobishop-settings-section-title") &&
+				!node.classList.contains("mobishop-settings-section-title--section_layout")) node.remove();
+		});
+		var sectionLayout = container.querySelector(":scope > .mobishop-settings-section-title--section_layout");
+		Object.keys(groups).forEach(function (section) {
+			var controls = groups[section];
+			if (!controls.length) return;
+			var heading = document.createElement("div");
+			heading.className = "mobishop-settings-section-title mobishop-settings-section-title--" + section;
+			heading.textContent = labels[section];
+			container.insertBefore(heading, sectionLayout);
+			controls.sort(function (left, right) {
+				return Number(!left.querySelector('input[type="checkbox"]')) -
+					Number(!right.querySelector('input[type="checkbox"]'));
+			}).forEach(function (field) { container.insertBefore(field, sectionLayout); });
+		});
 	}
 
 	function enhanceBooleanToggles(root) {
@@ -412,6 +488,15 @@
 		inputs.forEach(function (input) {
 			if (input.closest(".mobishop-page-master-toggle,.mobishop-builder-switch") || input.dataset.mobishopBooleanEnhanced === "1") { return; }
 			var label = input.closest("label");
+			if (!label && input.closest('.mobishop-page-card[data-element="related_products"]')) {
+				var field = input.closest(".mobishop-page-field");
+				if (!field) return;
+				var title = field.querySelector("label");
+				if (title && !input.hasAttribute("aria-label")) input.setAttribute("aria-label", title.textContent.trim());
+				label = input.ownerDocument.createElement("label");
+				label.className = "mobishop-page-toggle";
+				input.before(label);
+			}
 			if (!label) { return; }
 			input.dataset.mobishopBooleanEnhanced = "1";
 			label.classList.add("mobishop-unified-boolean");

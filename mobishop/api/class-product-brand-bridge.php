@@ -7,6 +7,8 @@
 
 defined( 'ABSPATH' ) || exit;
 
+require_once __DIR__ . '/product-identifier.php';
+
 final class MobiShop_Product_Brand_Bridge {
 
 	/** Register the Store API schema extension after WooCommerce Blocks loads. */
@@ -191,10 +193,9 @@ final class MobiShop_Product_Brand_Bridge {
 		}
 
 		$data = array( 'brands' => array() );
-		if ( is_callable( array( $product, 'get_global_unique_id' ) ) ) {
-			// The edit context returns this item's identifier, without a
-			// variation inheriting the parent's barcode or using its SKU.
-			$data['global_unique_id'] = (string) $product->get_global_unique_id( 'edit' );
+		$identifier = mobishop_product_global_unique_id( $product );
+		if ( null !== $identifier ) {
+			$data['global_unique_id'] = $identifier;
 		}
 
 		$taxonomy = $this->get_brand_taxonomy();

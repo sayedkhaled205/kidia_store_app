@@ -238,6 +238,18 @@ body.mobishop-unsaved-modal-open { overflow:hidden; }
 .mobishop-product-position input:checked + span { outline:3px solid #2f806e; background:#fff; }
 .mobishop-product-position input:checked + span::after { background:#2f806e; }
 
+.mobishop-page-card[data-element="related_products"] .mobishop-product-position {
+	width:100px; height:92px; aspect-ratio:auto; margin-inline:0; box-shadow:inset 0 -20px 0 #fff;
+}
+.mobishop-page-card[data-element="related_products"] .mobishop-product-position__image { inset:7px 7px 24px; }
+.mobishop-page-card[data-element="related_products"] .mobishop-product-position label:is(.is-top_start,.is-top_end) { inset-block-start:10px; }
+.mobishop-page-card[data-element="related_products"] .mobishop-product-position label:is(.is-bottom_start,.is-bottom_end) { inset-block-end:26px; }
+.mobishop-page-card[data-element="related_products"] .mobishop-product-position label:is(.is-top_start,.is-bottom_start) { inset-inline-start:11px; }
+.mobishop-page-card[data-element="related_products"] .mobishop-product-position label:is(.is-top_end,.is-bottom_end) { inset-inline-end:11px; }
+.mobishop-page-card[data-element="related_products"] .mobishop-product-position label,
+.mobishop-page-card[data-element="related_products"] .mobishop-product-position label span { width:24px; height:24px; }
+.mobishop-page-card[data-element="related_products"] .mobishop-page-field[hidden] { display:none !important; }
+
 /* Flutter-parity live preview. Dimensions are scaled from the same CMS values used by the app. */
 #mobishop-page-live-preview { display:flex; min-height:calc(100% - 27px); flex-direction:column; direction:rtl; background:#f7f8f8; color:#1f2933; font-family:Arial,Tahoma,sans-serif; overflow:hidden; }
 .mobishop-app-page { flex:1; overflow:hidden; background:#f8f9f9; text-align:right; }

@@ -19,6 +19,7 @@ import 'package:mobishop_store_app/features/catalog/domain/entities/catalog_mone
 import 'package:mobishop_store_app/features/catalog/domain/entities/catalog_product.dart';
 import 'package:mobishop_store_app/features/catalog/domain/entities/catalog_variation.dart';
 import 'widgets/product_option_tiles.dart';
+import 'widgets/product_quantity_selector.dart';
 import 'package:mobishop_store_app/features/catalog/domain/repositories/catalog_repository.dart';
 import 'package:mobishop_store_app/features/catalog/domain/queries/catalog_product_query.dart';
 import 'package:mobishop_store_app/features/catalog/presentation/widgets/catalog_product_card.dart';
@@ -183,7 +184,7 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
                 controller: _controller,
                 footer: layout.footer,
                 hasCartConnection: widget.onAddToCart != null,
-                quantityBelowOptions: _showsQuantityBelowOptions(
+                quantityBelowOptions: showsQuantityBelowOptions(
                   layout.element('variations'),
                 ),
                 copy: copy,
@@ -455,7 +456,7 @@ class _ProductContentState extends State<_ProductContent> {
     final CmsPageComponent tabsSettings = pageLayout.element('product_tabs');
     final CmsPageComponent variationSettings = pageLayout.element('variations');
     final List<ProductOptionGroup> optionGroups = controller.optionGroups;
-    final bool quantityBelowOptions = _showsQuantityBelowOptions(
+    final bool quantityBelowOptions = showsQuantityBelowOptions(
       variationSettings,
     );
     final bool showVariations =
@@ -599,7 +600,7 @@ class _ProductContentState extends State<_ProductContent> {
                         if (quantityBelowOptions) ...<Widget>[
                           if (optionGroups.isNotEmpty)
                             const SizedBox(height: 12),
-                          _QuantitySelector(controller: controller, copy: copy),
+                          ProductQuantitySelector(controller: controller),
                         ],
                       ],
                     ),
@@ -614,10 +615,7 @@ class _ProductContentState extends State<_ProductContent> {
                   const SizedBox(height: 18),
                   CmsElementFrame(
                     component: pageLayout.element('purchase_bar'),
-                    child: _QuantitySelector(
-                      controller: controller,
-                      copy: copy,
-                    ),
+                    child: ProductQuantitySelector(controller: controller),
                   ),
                 ],
                 if (product.hasVariations &&
@@ -932,11 +930,14 @@ class _PatPatProductSummary extends StatelessWidget {
     final double priceSize = settings.number('price_size', 25).clamp(14, 36);
     final double nameSize = settings.number('name_size', 18).clamp(12, 28);
     final String price = money.displayAmount(money.priceMinor);
-    // A selected variant may have its own barcode. An absent variant barcode
-    // would not identify that specific item, so only show the parent's when
-    // no variant has been selected.
-    final selected = variation;
-    final String ean = selected == null ? product.ean : selected.ean ?? '';
+    final String variationEan = variation?.ean?.trim() ?? '';
+    final String ean = variationEan.isNotEmpty
+        ? variationEan
+        : product.ean.trim();
+    final String barcodeLabel = copy.barcodeLabel(
+      ean,
+      parentFallback: variation != null && variationEan.isEmpty,
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
@@ -1009,7 +1010,7 @@ class _PatPatProductSummary extends StatelessWidget {
         ],
         if (settings.boolean('show_ean', false) && ean.isNotEmpty) ...<Widget>[
           const SizedBox(height: 8),
-          Text('${copy.ean}: $ean', key: const Key('product-ean')),
+          Text('$barcodeLabel: $ean', key: const Key('product-ean')),
         ],
         if (settings.boolean('show_stock', false)) ...<Widget>[
           const SizedBox(height: 8),
@@ -1278,6 +1279,28 @@ class _RelatedProductsSectionState extends State<_RelatedProductsSection> {
                         .toDouble();
                     final width =
                         (constraints.maxWidth - gap * (columns - 1)) / columns;
+                    final saved = widget.settings.settings;
+                    final cardOverrides = <String, dynamic>{
+                      ...saved,
+                      if (saved.containsKey('show_quick_add') ||
+                          saved.containsKey('quick_add_enabled'))
+                        'quick_add_enabled':
+                            widget.settings.boolean('show_quick_add', true) &&
+                            widget.settings.boolean('quick_add_enabled', true),
+                    };
+                    final cardSettings = CmsPageComponent(
+                      id: widget.settings.id,
+                      type: widget.settings.type,
+                      enabled: widget.settings.enabled,
+                      settings: <String, dynamic>{
+                        'card_style': 'minimal',
+                        'card_radius': 0,
+                        'show_name': false,
+                        'show_rating': false,
+                        'show_badge': true,
+                        ...cardOverrides,
+                      },
+                    );
                     return Wrap(
                       spacing: gap,
                       runSpacing: gap,
@@ -1288,28 +1311,8 @@ class _RelatedProductsSectionState extends State<_RelatedProductsSection> {
                               child: CatalogProductCard(
                                 product: product,
                                 fitImageRatio: true,
-                                settings: CmsPageComponent(
-                                  id: widget.settings.id,
-                                  type: widget.settings.type,
-                                  enabled: true,
-                                  settings: <String, dynamic>{
-                                    'card_style': 'minimal',
-                                    'card_radius': 0,
-                                    'show_name': false,
-                                    'show_rating': false,
-                                    'show_badge': true,
-                                    ...widget.settings.settings,
-                                    'quick_add_enabled':
-                                        widget.settings.boolean(
-                                          'show_quick_add',
-                                          true,
-                                        ) &&
-                                        widget.settings.boolean(
-                                          'quick_add_enabled',
-                                          true,
-                                        ),
-                                  },
-                                ),
+                                settings: cardSettings,
+                                sharedStyleOverrides: cardOverrides,
                                 onTap: () =>
                                     context.push('/product/${product.id}'),
                               ),
@@ -1712,7 +1715,7 @@ class _ProductOptionPicker extends ConsumerWidget {
             children: <Widget>[
               Expanded(
                 child: Text(
-                  selected == null
+                  selected == null || group.isSize
                       ? group.label
                       : '${group.label}   ${controller.selectedAttributeLabels[group.key] ?? selected}',
                   style: Theme.of(context).textTheme.titleMedium?.copyWith(
@@ -1888,9 +1891,9 @@ class _ProductOptionsSheet extends ConsumerWidget {
                     copy: copy,
                     settings: settings,
                   ),
-                if (_showsQuantityBelowOptions(settings)) ...<Widget>[
+                if (showsQuantityBelowOptions(settings)) ...<Widget>[
                   const SizedBox(height: 12),
-                  _QuantitySelector(controller: controller, copy: copy),
+                  ProductQuantitySelector(controller: controller),
                   const SizedBox(height: 12),
                 ],
                 if (invalidSelection) ...<Widget>[
@@ -1917,89 +1920,6 @@ class _ProductOptionsSheet extends ConsumerWidget {
           ),
         );
       },
-    );
-  }
-}
-
-bool _showsQuantityBelowOptions(CmsPageComponent? variations) {
-  return !usesHostedOdooCart297 &&
-      variations != null &&
-      variations.enabled &&
-      variations.boolean('show_quantity', false);
-}
-
-class _QuantitySelector extends StatelessWidget {
-  const _QuantitySelector({required this.controller, required this.copy});
-
-  final ProductDetailController controller;
-  final _ProductCopy copy;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: <Widget>[
-        Expanded(
-          child: Text(
-            copy.quantity,
-            style: Theme.of(
-              context,
-            ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800),
-          ),
-        ),
-        DecoratedBox(
-          decoration: BoxDecoration(
-            border: Border.all(
-              color: Theme.of(context).colorScheme.outlineVariant,
-            ),
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: SizedBox(
-            height: 42,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: <Widget>[
-                IconButton(
-                  key: const Key('quantity-decrement'),
-                  tooltip: copy.decreaseQuantity,
-                  onPressed: controller.canDecreaseQuantity
-                      ? controller.decrementQuantity
-                      : null,
-                  iconSize: 20,
-                  padding: const EdgeInsets.all(8),
-                  constraints: const BoxConstraints.tightFor(
-                    width: 40,
-                    height: 40,
-                  ),
-                  icon: const Icon(Icons.remove_rounded),
-                ),
-                SizedBox(
-                  width: 30,
-                  child: Text(
-                    '${controller.quantity}',
-                    key: const Key('product-quantity'),
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(fontWeight: FontWeight.w900),
-                  ),
-                ),
-                IconButton(
-                  key: const Key('quantity-increment'),
-                  tooltip: copy.increaseQuantity,
-                  onPressed: controller.canIncreaseQuantity
-                      ? controller.incrementQuantity
-                      : null,
-                  iconSize: 20,
-                  padding: const EdgeInsets.all(8),
-                  constraints: const BoxConstraints.tightFor(
-                    width: 40,
-                    height: 40,
-                  ),
-                  icon: const Icon(Icons.add_rounded),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ],
     );
   }
 }
@@ -2574,7 +2494,7 @@ class _PurchaseBar extends StatelessWidget {
                 footer.boolean('show_quantity', false))
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                child: _QuantitySelector(controller: controller, copy: copy),
+                child: ProductQuantitySelector(controller: controller),
               ),
             SizedBox(
               key: const Key('product-footer-size'),
@@ -3143,14 +3063,23 @@ class _ProductCopy {
   String get share => arabic ? 'مشاركة' : 'Share';
   String get save => arabic ? 'حفظ' : 'Save';
   String get sku => arabic ? 'رمز المنتج' : 'SKU';
-  String get ean => arabic ? 'الباركود (EAN)' : 'EAN';
+
+  String barcodeLabel(String code, {required bool parentFallback}) {
+    final isGtin = RegExp(r'^(?:[0-9]{8}|[0-9]{12,14})$').hasMatch(code);
+    if (parentFallback) {
+      return isGtin
+          ? (arabic ? 'باركود المنتج (EAN)' : 'Product EAN')
+          : (arabic ? 'باركود المنتج' : 'Product barcode');
+    }
+    return isGtin
+        ? (arabic ? 'الباركود (EAN)' : 'EAN')
+        : (arabic ? 'الباركود' : 'Barcode');
+  }
+
   String get sale => arabic ? 'خصم' : 'Sale';
   String get inStock => arabic ? 'متوفر' : 'In stock';
   String get outOfStock => arabic ? 'غير متوفر' : 'Out of stock';
   String get choose => arabic ? 'اختر' : 'Choose';
-  String get quantity => arabic ? 'الكمية' : 'Quantity';
-  String get decreaseQuantity => arabic ? 'تقليل الكمية' : 'Decrease quantity';
-  String get increaseQuantity => arabic ? 'زيادة الكمية' : 'Increase quantity';
   String get description => arabic ? 'تفاصيل المنتج' : 'Product details';
   String get brand => arabic ? 'العلامة التجارية' : 'Brand';
   String get relatedProducts => arabic ? 'منتجات مشابهة' : 'Related products';

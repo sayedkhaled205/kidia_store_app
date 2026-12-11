@@ -7,6 +7,8 @@
 
 defined( 'ABSPATH' ) || exit;
 
+require_once __DIR__ . '/product-identifier.php';
+
 final class MobiShop_Product_Variation_Endpoint {
 
 	/** Register the public read-only route. */
@@ -121,8 +123,7 @@ final class MobiShop_Product_Variation_Endpoint {
 				'attributes'     => $attributes,
 				'is_purchasable' => $variation->is_purchasable(),
 				'is_in_stock'    => $variation->is_in_stock(),
-				'global_unique_id' => is_callable( array( $variation, 'get_global_unique_id' ) )
-					? (string) $variation->get_global_unique_id( 'edit' ) : '',
+				'global_unique_id' => mobishop_product_global_unique_id( $variation ) ?? '',
 				'sold_individually' => is_callable( array( $variation, 'is_sold_individually' ) )
 					&& $variation->is_sold_individually(),
 				'max_purchase_quantity' => is_callable( array( $variation, 'get_max_purchase_quantity' ) )
