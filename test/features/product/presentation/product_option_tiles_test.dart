@@ -6,7 +6,9 @@ import 'package:mobishop_store_app/features/catalog/domain/entities/catalog_prod
 import 'package:mobishop_store_app/features/catalog/domain/entities/catalog_variation.dart';
 import 'package:mobishop_store_app/features/product/application/product_detail_controller.dart';
 import 'package:mobishop_store_app/features/product/presentation/widgets/product_option_tiles.dart';
+import 'package:mobishop_store_app/features/product/presentation/widgets/unavailable_product_option.dart';
 import 'package:mobishop_store_app/shared/widgets/common/app_network_image.dart';
+
 import '../support/product_test_data.dart';
 
 void main() {
@@ -89,6 +91,20 @@ void main() {
             Key('product-option-pa_size-${sizes.first}'),
           );
           final last = find.byKey(Key('product-option-pa_size-${sizes.last}'));
+          expect(
+            find.descendant(
+              of: last,
+              matching: find.byType(UnavailableProductOption),
+            ),
+            findsOneWidget,
+          );
+          expect(
+            find.descendant(
+              of: first,
+              matching: find.byType(UnavailableProductOption),
+            ),
+            findsNothing,
+          );
           expect(tester.getSize(first).width, greaterThanOrEqualTo(44));
           expect(
             tester.getSize(first).height,
@@ -106,7 +122,13 @@ void main() {
             final text = tester.widget<Text>(find.text(name).first);
             expect(text.maxLines, 1);
             expect(text.softWrap, false);
-            expect(find.ancestor(of: find.text(name).first, matching: find.byType(FittedBox)), findsOneWidget);
+            expect(
+              find.ancestor(
+                of: find.text(name).first,
+                matching: find.byType(FittedBox),
+              ),
+              findsOneWidget,
+            );
           }
           await tester.tap(last);
           expect(controller.selectedAttributes, isEmpty);
@@ -123,6 +145,63 @@ void main() {
       }
     }
   }
+
+  testWidgets(
+    'a sold-out color keeps its photo but has a grayscale diagonal treatment',
+    (tester) async {
+      final blue = testVariations.last;
+      final controller = ProductDetailController(
+        productId: 42,
+        repository: ProductFakeCatalogRepository(
+          product: variableProduct,
+          variations: [
+            ...testVariations.take(2),
+            CatalogVariation(
+              id: blue.id,
+              attributes: blue.attributes,
+              isInStock: false,
+              image: CatalogImage(
+                source: Uri.parse('https://example.com/blue.jpg'),
+              ),
+            ),
+          ],
+        ),
+      );
+      addTearDown(controller.dispose);
+      await controller.load();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: ProductOptionTiles(
+              controller: controller,
+              group: controller.optionGroups.firstWhere(
+                (group) => group.key == 'pa_color',
+              ),
+            ),
+          ),
+        ),
+      );
+
+      final soldOut = find.byKey(const Key('product-option-pa_color-blue'));
+      expect(
+        find.descendant(
+          of: soldOut,
+          matching: find.byType(UnavailableProductOption),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: soldOut, matching: find.byType(ColorFiltered)),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: soldOut, matching: find.byType(AppNetworkImage)),
+        findsOneWidget,
+      );
+      await tester.tap(soldOut);
+      expect(controller.selectedAttributes, isEmpty);
+    },
+  );
 
   testWidgets(
     'color photos match the selected combination; missing photos keep labels',
@@ -198,4 +277,3 @@ void main() {
     },
   );
 }
-

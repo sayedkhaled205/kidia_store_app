@@ -1,6 +1,8 @@
 import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:mobishop_store_app/features/product/application/product_detail_controller.dart';
+import 'package:mobishop_store_app/features/product/presentation/widgets/unavailable_product_option.dart';
 import 'package:mobishop_store_app/shared/widgets/common/app_network_image.dart';
 
 /// Compact, source-backed color thumbnails and a responsive six-column size row.
@@ -98,6 +100,35 @@ class ProductOptionTiles extends StatelessWidget {
                       child: FittedBox(fit: BoxFit.scaleDown, child: text),
                     ),
                   );
+                  final content = image == null
+                      ? (colorGroup
+                            ? Icon(
+                                Icons.image_outlined,
+                                size: 20,
+                                color: available ? null : labelStyle.color,
+                              )
+                            : label)
+                      : Opacity(
+                          opacity: available ? 1 : .35,
+                          child: Padding(
+                            padding: const EdgeInsets.all(3),
+                            child: AppNetworkImage(
+                              decodeAtDisplaySize: true,
+                              imageUrl: (image.thumbnail ?? image.source)
+                                  .toString(),
+                              fit: BoxFit.cover,
+                              borderRadius: BorderRadius.circular(
+                                math.max(0, radius - 3),
+                              ),
+                              errorWidget: const Icon(
+                                Icons.image_outlined,
+                                size: 20,
+                              ),
+                              placeholder: const SizedBox.shrink(),
+                            ),
+                          ),
+                        );
+                  final highlight = active && available;
                   return Semantics(
                     button: true,
                     selected: active,
@@ -120,16 +151,16 @@ class ProductOptionTiles extends StatelessWidget {
                               height: tileHeight,
                               width: width,
                               child: Material(
-                                color: active
+                                color: highlight
                                     ? colors.primary.withValues(alpha: .10)
                                     : colors.surface,
                                 shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(radius),
                                   side: BorderSide(
-                                    color: active
+                                    color: highlight
                                         ? colors.primary
                                         : colors.outlineVariant,
-                                    width: active ? 1.5 : .8,
+                                    width: highlight ? 1.5 : .8,
                                   ),
                                 ),
                                 clipBehavior: Clip.antiAlias,
@@ -141,36 +172,14 @@ class ProductOptionTiles extends StatelessWidget {
                                         )
                                       : null,
                                   child: ExcludeSemantics(
-                                    child: image == null
-                                        ? (colorGroup
-                                              ? const Icon(
-                                                  Icons.image_outlined,
-                                                  size: 20,
-                                                )
-                                              : label)
-                                        : Opacity(
-                                            opacity: available ? 1 : .35,
-                                            child: Padding(
-                                              padding: const EdgeInsets.all(3),
-                                              child: AppNetworkImage(
-                                                decodeAtDisplaySize: true,
-                                                imageUrl:
-                                                    (image.thumbnail ??
-                                                            image.source)
-                                                        .toString(),
-                                                fit: BoxFit.cover,
-                                                borderRadius:
-                                                    BorderRadius.circular(
-                                                      math.max(0, radius - 3),
-                                                    ),
-                                                errorWidget: const Icon(
-                                                  Icons.image_outlined,
-                                                  size: 20,
-                                                ),
-                                                placeholder:
-                                                    const SizedBox.shrink(),
-                                              ),
+                                    child: available
+                                        ? content
+                                        : UnavailableProductOption(
+                                            borderRadius: BorderRadius.circular(
+                                              radius,
                                             ),
+                                            desaturate: image != null,
+                                            child: content,
                                           ),
                                   ),
                                 ),
@@ -189,4 +198,3 @@ class ProductOptionTiles extends StatelessWidget {
     );
   }
 }
-

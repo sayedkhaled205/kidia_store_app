@@ -2,6 +2,7 @@ import 'package:mobishop_store_app/features/page_builder/presentation/widgets/pr
 import 'package:flutter/material.dart';
 import 'product_option_tiles.dart';
 import 'product_quantity_selector.dart';
+import 'unavailable_product_option.dart';
 import 'package:mobishop_store_app/core/app_design/app_ui_controls.dart';
 import 'package:mobishop_store_app/features/page_builder/domain/cms_page_layout.dart';
 import 'package:mobishop_store_app/features/page_builder/presentation/providers/cms_page_layout_providers.dart';
@@ -294,34 +295,50 @@ class _ProductQuickAddSheetState extends ConsumerState<_ProductQuickAddSheet> {
                       ProductOptionTiles(
                         controller: _controller,
                         group: group,
-                        height: variations!.number('chip_height', 52).clamp(44, 56),
-                        radius: variations.number('chip_radius', 8).clamp(0, 32),
+                        height: variations!
+                            .number('chip_height', 52)
+                            .clamp(44, 56),
+                        radius: variations
+                            .number('chip_radius', 8)
+                            .clamp(0, 32),
                       )
-                    else Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: group.values
-                          .map((ProductOptionValue option) {
-                            final bool selected =
-                                _controller.selectedAttributes[group.key] ==
-                                option.value;
-                            final bool available = _controller
-                                .isOptionAvailable(group.key, option.value);
-                            return ChoiceChip(
-                              selected: selected,
-                              label: Text(option.label),
-                              onSelected: available
-                                  ? (_) => _controller.selectOption(
-                                      group.key,
-                                      option.value,
-                                    )
-                                  : null,
-                            );
-                          })
-                          .toList(growable: false),
-                    ),
+                    else
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: group.values
+                            .map((ProductOptionValue option) {
+                              final bool selected =
+                                  _controller.selectedAttributes[group.key] ==
+                                  option.value;
+                              final bool available = _controller
+                                  .isOptionAvailable(group.key, option.value);
+                              final chip = ChoiceChip(
+                                selected: available && selected,
+                                label: Text(option.label),
+                                onSelected: available
+                                    ? (_) => _controller.selectOption(
+                                        group.key,
+                                        option.value,
+                                      )
+                                    : null,
+                              );
+                              return available
+                                  ? chip
+                                  : UnavailableProductOption(
+                                      borderRadius: const BorderRadius.all(
+                                        Radius.circular(8),
+                                      ),
+                                      verticalInset: 10,
+                                      child: chip,
+                                    );
+                            })
+                            .toList(growable: false),
+                      ),
                     const SizedBox(height: 18),
                   ],
+                  if (!usesHostedOdooCart297 && product.hasVariations)
+                    ProductAvailabilityNotice(controller: _controller),
                   if (showsQuantityBelowOptions(variations))
                     Padding(
                       padding: const EdgeInsets.only(bottom: 12),

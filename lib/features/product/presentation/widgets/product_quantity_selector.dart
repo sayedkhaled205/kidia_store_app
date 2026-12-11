@@ -10,6 +10,51 @@ bool showsQuantityBelowOptions(CmsPageComponent? variations) {
       variations.boolean('show_quantity', false);
 }
 
+/// The store's known purchase limit for the selected options.
+class ProductAvailabilityNotice extends StatelessWidget {
+  const ProductAvailabilityNotice({required this.controller, super.key});
+
+  final ProductDetailController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final int? available = controller.selectedVariationAvailableQuantity;
+    if (available == null) return const SizedBox.shrink();
+
+    final bool arabic = Localizations.localeOf(context).languageCode == 'ar';
+    final ThemeData theme = Theme.of(context);
+    final Color color = theme.colorScheme.error;
+    return Align(
+      alignment: AlignmentDirectional.centerEnd,
+      child: Padding(
+        padding: const EdgeInsets.only(bottom: 4),
+        child: Semantics(
+          liveRegion: true,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.schedule_rounded, size: 16, color: color),
+              const SizedBox(width: 6),
+              Flexible(
+                child: Text(
+                  arabic
+                      ? 'المتاح للطلب: $available'
+                      : 'Available to order: $available',
+                  key: const Key('selected-variation-available-quantity'),
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: color,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class ProductQuantitySelector extends StatelessWidget {
   const ProductQuantitySelector({required this.controller, super.key});
 
@@ -19,37 +64,15 @@ class ProductQuantitySelector extends StatelessWidget {
   Widget build(BuildContext context) {
     final arabic =
         Localizations.localeOf(context).languageCode.toLowerCase() == 'ar';
-    final int? available = controller.selectedVariationAvailableQuantity;
     final ThemeData theme = Theme.of(context);
     return Row(
       children: <Widget>[
         Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              Text(
-                arabic ? 'الكمية' : 'Quantity',
-                style: theme.textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-              if (available != null) ...<Widget>[
-                const SizedBox(height: 4),
-                Semantics(
-                  liveRegion: true,
-                  child: Text(
-                    arabic
-                        ? 'المتاح للطلب: $available'
-                        : 'Available to order: $available',
-                    key: const Key('selected-variation-available-quantity'),
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                ),
-              ],
-            ],
+          child: Text(
+            arabic ? 'الكمية' : 'Quantity',
+            style: theme.textTheme.titleMedium?.copyWith(
+              fontWeight: FontWeight.w800,
+            ),
           ),
         ),
         const SizedBox(width: 8),

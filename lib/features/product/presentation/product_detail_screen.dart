@@ -20,6 +20,7 @@ import 'package:mobishop_store_app/features/catalog/domain/entities/catalog_prod
 import 'package:mobishop_store_app/features/catalog/domain/entities/catalog_variation.dart';
 import 'widgets/product_option_tiles.dart';
 import 'widgets/product_quantity_selector.dart';
+import 'widgets/unavailable_product_option.dart';
 import 'package:mobishop_store_app/features/catalog/domain/repositories/catalog_repository.dart';
 import 'package:mobishop_store_app/features/catalog/domain/queries/catalog_product_query.dart';
 import 'package:mobishop_store_app/features/catalog/presentation/widgets/catalog_product_card.dart';
@@ -597,6 +598,8 @@ class _ProductContentState extends State<_ProductContent> {
                             copy: copy,
                             settings: variationSettings,
                           ),
+                        if (!usesHostedOdooCart297 && product.hasVariations)
+                          ProductAvailabilityNotice(controller: controller),
                         if (quantityBelowOptions) ...<Widget>[
                           if (optionGroups.isNotEmpty)
                             const SizedBox(height: 12),
@@ -1706,6 +1709,12 @@ class _ProductOptionPicker extends ConsumerWidget {
     final String? selected = controller.selectedAttributes[group.key];
     final double chipHeight =
         settings?.number('chip_height', 38).clamp(30, 56).toDouble() ?? 38;
+    final BorderRadius chipRadius = BorderRadius.circular(
+      settings?.number('chip_radius', 22).clamp(0, 32) ?? 22,
+    );
+    final Color disabledLabel = Theme.of(
+      context,
+    ).colorScheme.onSurface.withValues(alpha: .38);
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: Column(
@@ -1762,19 +1771,27 @@ class _ProductOptionPicker extends ConsumerWidget {
           const SizedBox(height: 7),
           if (settings?.string('style', 'chips') == 'dropdown')
             DropdownButtonFormField<String>(
+              key: Key('product-option-dropdown-${group.key}'),
               initialValue: selected,
               decoration: InputDecoration(labelText: group.label),
               items: group.values
-                  .where(
-                    (ProductOptionValue option) =>
-                        controller.isOptionAvailable(group.key, option.value),
-                  )
-                  .map(
-                    (ProductOptionValue option) => DropdownMenuItem<String>(
+                  .map((ProductOptionValue option) {
+                    final bool available = controller.isOptionAvailable(
+                      group.key,
+                      option.value,
+                    );
+                    final label = Text(
+                      option.label,
+                      style: available ? null : TextStyle(color: disabledLabel),
+                    );
+                    return DropdownMenuItem<String>(
                       value: option.value,
-                      child: Text(option.label),
-                    ),
-                  )
+                      enabled: available,
+                      child: available
+                          ? label
+                          : UnavailableProductOption(child: label),
+                    );
+                  })
                   .toList(growable: false),
               onChanged: (String? value) {
                 if (value != null) controller.selectOption(group.key, value);
@@ -1797,30 +1814,33 @@ class _ProductOptionPicker extends ConsumerWidget {
                       group.key,
                       option.value,
                     );
+                    final chip = ChoiceChip(
+                      key: Key('product-option-${group.key}-${option.value}'),
+                      label: Text(option.label),
+                      labelStyle: available
+                          ? null
+                          : TextStyle(color: disabledLabel),
+                      labelPadding: const EdgeInsets.symmetric(horizontal: 5),
+                      visualDensity: const VisualDensity(
+                        horizontal: -2,
+                        vertical: -2,
+                      ),
+                      shape: RoundedRectangleBorder(borderRadius: chipRadius),
+                      selected: available && selected == option.value,
+                      onSelected: available
+                          ? (_) =>
+                                controller.selectOption(group.key, option.value)
+                          : null,
+                    );
                     return SizedBox(
                       height: chipHeight,
-                      child: ChoiceChip(
-                        key: Key('product-option-${group.key}-${option.value}'),
-                        label: Text(option.label),
-                        labelPadding: const EdgeInsets.symmetric(horizontal: 5),
-                        visualDensity: const VisualDensity(
-                          horizontal: -2,
-                          vertical: -2,
-                        ),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(
-                            settings?.number('chip_radius', 22).clamp(0, 32) ??
-                                22,
-                          ),
-                        ),
-                        selected: selected == option.value,
-                        onSelected: available
-                            ? (_) => controller.selectOption(
-                                group.key,
-                                option.value,
-                              )
-                            : null,
-                      ),
+                      child: available
+                          ? chip
+                          : UnavailableProductOption(
+                              borderRadius: chipRadius,
+                              verticalInset: 6,
+                              child: chip,
+                            ),
                     );
                   })
                   .toList(growable: false),
@@ -1891,6 +1911,8 @@ class _ProductOptionsSheet extends ConsumerWidget {
                     copy: copy,
                     settings: settings,
                   ),
+                if (!usesHostedOdooCart297)
+                  ProductAvailabilityNotice(controller: controller),
                 if (showsQuantityBelowOptions(settings)) ...<Widget>[
                   const SizedBox(height: 12),
                   ProductQuantitySelector(controller: controller),

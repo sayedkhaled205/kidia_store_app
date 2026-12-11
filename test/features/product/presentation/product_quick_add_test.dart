@@ -9,6 +9,7 @@ import 'package:mobishop_store_app/features/catalog/presentation/providers/catal
 import 'package:mobishop_store_app/features/page_builder/domain/cms_page_layout.dart';
 import 'package:mobishop_store_app/features/page_builder/presentation/providers/cms_page_layout_providers.dart';
 import 'package:mobishop_store_app/features/product/presentation/widgets/product_quick_add.dart';
+import 'package:mobishop_store_app/features/product/presentation/widgets/unavailable_product_option.dart';
 
 import '../support/product_test_data.dart';
 
@@ -104,6 +105,42 @@ void main() {
 
       await tester.tap(find.text('Red'));
       await tester.pump();
+      final small = find.widgetWithText(ChoiceChip, 'Small');
+      final medium = find.widgetWithText(ChoiceChip, 'Medium');
+      final unavailableStyle = find.byType(UnavailableProductOption);
+      final disabledMedium = find.ancestor(
+        of: medium,
+        matching: unavailableStyle,
+      );
+      final slash = find.descendant(
+        of: disabledMedium,
+        matching: find.byWidgetPredicate(
+          (widget) => widget is CustomPaint && widget.child is ChoiceChip,
+        ),
+      );
+      final slashBounds = tester.getRect(slash);
+      final chipBounds = tester.getRect(
+        find.descendant(of: medium, matching: find.byType(Material)),
+      );
+      final canvas = TestRecordingCanvas();
+      tester
+          .widget<CustomPaint>(slash)
+          .foregroundPainter!
+          .paint(canvas, slashBounds.size);
+      final line = canvas.invocations.singleWhere(
+        (record) => record.invocation.memberName == #drawLine,
+      );
+      for (final point in line.invocation.positionalArguments.take(2)) {
+        expect(
+          chipBounds.contains(slashBounds.topLeft + (point as Offset)),
+          true,
+        );
+      }
+      expect(tester.widget<ChoiceChip>(medium).onSelected, isNull);
+      expect(
+        find.ancestor(of: small, matching: unavailableStyle),
+        findsNothing,
+      );
       await tester.tap(find.text('Small'));
       await tester.pump();
       expect(tester.widget<IconButton>(increment).onPressed, isNull);
@@ -113,9 +150,21 @@ void main() {
       await tester.tap(find.text('Blue'));
       await tester.pump();
       expect(availability, findsNothing);
+      expect(
+        find.ancestor(of: medium, matching: unavailableStyle),
+        findsNothing,
+      );
       await tester.tap(find.text('Medium'));
       await tester.pump();
       expect(tester.widget<Text>(availability).data, 'Available to order: 2');
+      expect(
+        tester.getTopLeft(availability).dy,
+        greaterThanOrEqualTo(tester.getBottomLeft(medium).dy),
+      );
+      expect(
+        tester.getBottomLeft(availability).dy,
+        lessThanOrEqualTo(tester.getTopLeft(quantity).dy),
+      );
       await tester.tap(increment);
       await tester.pump();
 
@@ -129,6 +178,40 @@ void main() {
       expect(submitted?.quantity, 2);
     },
   );
+
+  testWidgets('quick add marks sold-out colors with the stepper hidden', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _configuredApp(
+        variableProduct,
+        showQuantity: false,
+        variations: [
+          for (final variation in testVariations)
+            CatalogVariation(
+              id: variation.id,
+              attributes: variation.attributes,
+              isInStock: variation.id == 103,
+              maxPurchaseQuantity: variation.id == 103 ? 2 : null,
+            ),
+        ],
+      ),
+    );
+    await _openQuickAdd(tester, variableProduct.id);
+    final red = find.widgetWithText(ChoiceChip, 'Red');
+    final blue = find.widgetWithText(ChoiceChip, 'Blue');
+    final unavailableStyle = find.byType(UnavailableProductOption);
+    expect(tester.widget<ChoiceChip>(red).onSelected, isNull);
+    expect(find.ancestor(of: red, matching: unavailableStyle), findsOneWidget);
+    expect(find.ancestor(of: blue, matching: unavailableStyle), findsNothing);
+
+    await tester.tap(blue);
+    await tester.pump();
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Medium'));
+    await tester.pump();
+    expect(find.text('Available to order: 2'), findsOneWidget);
+    expect(find.byKey(const Key('product-quantity')), findsNothing);
+  });
 
   for (final variationsEnabled in [true, false]) {
     testWidgets(
