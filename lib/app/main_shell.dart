@@ -665,6 +665,7 @@ class _MainShellState extends ConsumerState<MainShell>
     if (path.startsWith('/categories/') ||
         path.startsWith('/collection/') ||
         path.startsWith('/brand/') ||
+        path.startsWith('/tag/') ||
         path.startsWith('/products')) {
       return 'catalog';
     }
@@ -728,11 +729,26 @@ class _NavigationIcon extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Material glyphs occupy different fractions of the same nominal size.
+    // Balance the default tab glyphs inside the existing shared icon box.
+    final double scale = switch (icon) {
+      Icons.home_outlined => 0.94,
+      Icons.grid_view_rounded || Icons.grid_view_outlined => 0.97,
+      Icons.percent_rounded ||
+      Icons.person_rounded ||
+      Icons.person_outline_rounded => 1.10,
+      Icons.favorite_rounded || Icons.favorite_border_rounded => 0.91,
+      _ => 1,
+    };
     return SizedBox.square(
       key: boxKey,
       dimension: boxSize,
       child: Center(
-        child: Icon(icon, color: color, size: size),
+        child: Icon(
+          icon,
+          color: color,
+          size: (size * scale).clamp(0, boxSize).toDouble(),
+        ),
       ),
     );
   }

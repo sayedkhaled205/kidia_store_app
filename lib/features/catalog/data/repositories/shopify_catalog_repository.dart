@@ -174,6 +174,7 @@ class ShopifyCatalogRepository
         images: product.images,
         categories: product.categories,
         brands: product.brands,
+        tags: product.tags,
         attributes: product.attributes,
         variations: variations,
       );

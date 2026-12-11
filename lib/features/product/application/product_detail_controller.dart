@@ -117,18 +117,36 @@ class ProductDetailController extends ChangeNotifier {
   bool get canIncreaseQuantity => canAddToCart && _quantity < _quantityLimit;
   bool get canDecreaseQuantity => !_isAdding && _quantity > 1;
 
+  /// A known orderable quantity for the selected combination.
+  int? get selectedVariationAvailableQuantity {
+    final CatalogProduct? current = _product;
+    final CatalogVariation? variation = selectedVariation;
+    if (current == null ||
+        variation == null ||
+        !variation.isInStock ||
+        !variation.isPurchasable) {
+      return null;
+    }
+    return _knownQuantityLimit(current, variation);
+  }
+
   int get _quantityLimit {
     final CatalogProduct? current = _product;
     if (current == null) return 99;
-    if (current.soldIndividually) return 1;
+    return _knownQuantityLimit(current, selectedVariation) ?? 99;
+  }
 
-    final CatalogVariation? variation = selectedVariation;
-    if (variation?.soldIndividually ?? false) return 1;
-
-    final int? maximum = current.hasVariations
+  int? _knownQuantityLimit(
+    CatalogProduct product,
+    CatalogVariation? variation,
+  ) {
+    if (product.soldIndividually || (variation?.soldIndividually ?? false)) {
+      return 1;
+    }
+    final int? maximum = product.hasVariations
         ? variation?.maxPurchaseQuantity
-        : current.maxPurchaseQuantity;
-    return maximum?.clamp(1, 99) ?? 99;
+        : product.maxPurchaseQuantity;
+    return maximum?.clamp(1, 99);
   }
 
   String? get loadError => _loadError;

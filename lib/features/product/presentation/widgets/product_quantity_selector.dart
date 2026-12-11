@@ -19,21 +19,43 @@ class ProductQuantitySelector extends StatelessWidget {
   Widget build(BuildContext context) {
     final arabic =
         Localizations.localeOf(context).languageCode.toLowerCase() == 'ar';
+    final int? available = controller.selectedVariationAvailableQuantity;
+    final ThemeData theme = Theme.of(context);
     return Row(
       children: <Widget>[
         Expanded(
-          child: Text(
-            arabic ? 'الكمية' : 'Quantity',
-            style: Theme.of(
-              context,
-            ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Text(
+                arabic ? 'الكمية' : 'Quantity',
+                style: theme.textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              if (available != null) ...<Widget>[
+                const SizedBox(height: 4),
+                Semantics(
+                  liveRegion: true,
+                  child: Text(
+                    arabic
+                        ? 'المتاح للطلب: $available'
+                        : 'Available to order: $available',
+                    key: const Key('selected-variation-available-quantity'),
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+              ],
+            ],
           ),
         ),
+        const SizedBox(width: 8),
         DecoratedBox(
           decoration: BoxDecoration(
-            border: Border.all(
-              color: Theme.of(context).colorScheme.outlineVariant,
-            ),
+            border: Border.all(color: theme.colorScheme.outlineVariant),
             borderRadius: BorderRadius.circular(12),
           ),
           child: SizedBox(

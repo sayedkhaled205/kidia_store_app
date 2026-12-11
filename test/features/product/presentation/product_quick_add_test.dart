@@ -92,11 +92,15 @@ void main() {
 
       final increment = find.byKey(const Key('quantity-increment'));
       final quantity = find.byKey(const Key('product-quantity'));
+      final availability = find.byKey(
+        const Key('selected-variation-available-quantity'),
+      );
       expect(
         tester.getTopLeft(quantity).dy,
         greaterThan(tester.getBottomLeft(find.text('Medium')).dy),
       );
       expect(tester.widget<IconButton>(increment).onPressed, isNull);
+      expect(availability, findsNothing);
 
       await tester.tap(find.text('Red'));
       await tester.pump();
@@ -104,11 +108,14 @@ void main() {
       await tester.pump();
       expect(tester.widget<IconButton>(increment).onPressed, isNull);
       expect(tester.widget<Text>(quantity).data, '1');
+      expect(tester.widget<Text>(availability).data, 'Available to order: 1');
 
       await tester.tap(find.text('Blue'));
       await tester.pump();
+      expect(availability, findsNothing);
       await tester.tap(find.text('Medium'));
       await tester.pump();
+      expect(tester.widget<Text>(availability).data, 'Available to order: 2');
       await tester.tap(increment);
       await tester.pump();
 

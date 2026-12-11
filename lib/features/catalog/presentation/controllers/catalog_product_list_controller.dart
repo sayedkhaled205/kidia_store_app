@@ -18,6 +18,7 @@ class CatalogProductListRequest {
     this.search = '',
     this.categoryId,
     this.brandId,
+    this.tagId,
     this.collection = '',
     this.searchOnly = false,
     this.pageSize = 20,
@@ -29,6 +30,7 @@ class CatalogProductListRequest {
   final String search;
   final int? categoryId;
   final int? brandId;
+  final int? tagId;
   final String collection;
 
   /// When true, an empty search is a deliberate idle state and no broad
@@ -45,6 +47,7 @@ class CatalogProductListRequest {
         other.search == search &&
         other.categoryId == categoryId &&
         other.brandId == brandId &&
+        other.tagId == tagId &&
         other.collection == collection &&
         other.searchOnly == searchOnly &&
         other.pageSize == pageSize &&
@@ -58,6 +61,7 @@ class CatalogProductListRequest {
     search,
     categoryId,
     brandId,
+    tagId,
     collection,
     searchOnly,
     pageSize,
@@ -136,10 +140,11 @@ final class CatalogPageState {
           : [];
       final tags = f['tags'];
       return CatalogProductListRequest(
-        title: text(d['t']),
+        title: fallback.tagId == null ? text(d['t']) : fallback.title,
         search: text(d['q']),
         categoryId: id(d['c']),
         brandId: id(d['b']),
+        tagId: fallback.tagId,
         collection: text(d['l']),
         pageSize: fallback.pageSize,
         searchOnly: fallback.searchOnly,
@@ -154,7 +159,7 @@ final class CatalogPageState {
           brandLabel: text(f['label']),
           sizes: options(f['sizes']),
           colors: options(f['colors']),
-          tags: tags is List && tags.length <= 20
+          tags: fallback.tagId == null && tags is List && tags.length <= 20
               ? [
                   for (final row in tags)
                     if (row is List && row.length == 2 && id(row[0]) != null)
@@ -264,13 +269,14 @@ class CatalogProductFilters {
   CatalogProductFilters withOptions({
     List<CatalogSizeOption>? sizes,
     List<CatalogSizeOption>? colors,
+    List<CatalogTagOption>? tags,
   }) => CatalogProductFilters(
     onSaleOnly: onSaleOnly,
     minimumPriceMinor: minimumPriceMinor,
     maximumPriceMinor: maximumPriceMinor,
     brandId: brandId,
     brandLabel: brandLabel,
-    tags: tags,
+    tags: List.unmodifiable(tags ?? this.tags),
     sizes: List.unmodifiable(sizes ?? this.sizes),
     colors: List.unmodifiable(colors ?? this.colors),
   );
@@ -411,7 +417,7 @@ class CatalogProductListController extends ChangeNotifier {
   CatalogProductListController(this._repository, {required this.request})
     : _state = CatalogProductListState(
         search: request.search.trim(),
-        filters: request.initialFilters,
+        filters: _filtersForRequest(request, request.initialFilters),
         sort: request.initialSort,
       ) {
     if (_repository is CatalogChangeSource) {
@@ -801,6 +807,7 @@ class CatalogProductListController extends ChangeNotifier {
   }
 
   Future<void> applyFilters(CatalogProductFilters filters) async {
+    filters = _filtersForRequest(request, filters);
     if (_state.filters == filters) {
       return;
     }
@@ -824,6 +831,13 @@ class CatalogProductListController extends ChangeNotifier {
     );
     await loadInitial();
   }
+
+  static CatalogProductFilters _filtersForRequest(
+    CatalogProductListRequest request,
+    CatalogProductFilters filters,
+  ) => request.tagId != null && filters.tags.isNotEmpty
+      ? filters.withOptions(tags: const [])
+      : filters;
 
   Future<void> applySize(CatalogSizeOption? size) => applySizes([?size]);
   Future<void> applyColor(CatalogSizeOption? color) => applyColors([?color]);
@@ -898,7 +912,10 @@ class CatalogProductListController extends ChangeNotifier {
           : filters.hasBrand
           ? <int>[filters.brandId!]
           : const <int>[],
-      tagIds: filters.tags.map((tag) => tag.id),
+      // A tag destination stays scoped to one tag even with no filters.
+      tagIds: request.tagId == null
+          ? filters.tags.map((tag) => tag.id)
+          : <int>[request.tagId!],
       minimumPriceMinor: filters.minimumPriceMinor,
       maximumPriceMinor: filters.maximumPriceMinor,
       // Keep all other constraints when asking for the available sizes;
