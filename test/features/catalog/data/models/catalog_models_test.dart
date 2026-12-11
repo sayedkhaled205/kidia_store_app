@@ -29,38 +29,44 @@ void main() {
       expect(sizes.single.label, 'Small');
     },
   );
-  test('category name highlight defaults off and survives saved presentation', () {
-    final original = CatalogCategoryModel.fromJson({'id': 9, 'name': 'Child'});
-    expect(original.nameHighlightEnabled, isFalse);
-    expect(original.nameVerticalPadding, 7);
-    for (final value in [true, 1, '1', 'true']) {
-      final settings = CatalogCategoryModel.fromJson({
-        'id': 1,
-        'presentation': {
-          'name_highlight_enabled': value,
-          'name_highlight_color': '#E0F2ED',
-          'name_vertical_padding': '4',
-        },
-      }).toEntity();
-      final child = original.withPresentation(settings);
-      expect(child.nameHighlightEnabled, isTrue);
-      expect(child.nameHighlightColor, '#E0F2ED');
-      expect(child.nameVerticalPadding, 4);
-      expect(child.id, 9);
-      expect(child.name, 'Child');
-    }
-    for (final value in [false, 0, '0', 'false', null]) {
-      final settings = CatalogCategoryModel.fromJson({
-        'id': 1,
-        'presentation': {
-          'name_highlight_enabled': value,
-          'name_highlight_color': 'invalid',
-        },
+  test(
+    'category name highlight defaults off and survives saved presentation',
+    () {
+      final original = CatalogCategoryModel.fromJson({
+        'id': 9,
+        'name': 'Child',
       });
-      expect(settings.nameHighlightEnabled, isFalse);
-      expect(settings.nameHighlightColor, '#EFF8F5');
-    }
-  });
+      expect(original.nameHighlightEnabled, isFalse);
+      expect(original.nameVerticalPadding, 7);
+      for (final value in [true, 1, '1', 'true']) {
+        final settings = CatalogCategoryModel.fromJson({
+          'id': 1,
+          'presentation': {
+            'name_highlight_enabled': value,
+            'name_highlight_color': '#E0F2ED',
+            'name_vertical_padding': '4',
+          },
+        }).toEntity();
+        final child = original.withPresentation(settings);
+        expect(child.nameHighlightEnabled, isTrue);
+        expect(child.nameHighlightColor, '#E0F2ED');
+        expect(child.nameVerticalPadding, 4);
+        expect(child.id, 9);
+        expect(child.name, 'Child');
+      }
+      for (final value in [false, 0, '0', 'false', null]) {
+        final settings = CatalogCategoryModel.fromJson({
+          'id': 1,
+          'presentation': {
+            'name_highlight_enabled': value,
+            'name_highlight_color': 'invalid',
+          },
+        });
+        expect(settings.nameHighlightEnabled, isFalse);
+        expect(settings.nameHighlightColor, '#EFF8F5');
+      }
+    },
+  );
   test('curated category layouts survive connector presentation parsing', () {
     for (final layout in [
       'top_tabs',
@@ -81,6 +87,55 @@ void main() {
     }
   });
   group('CatalogProductModel', () {
+    test(
+      'keeps exact barcodes and purchase limits on products and variants',
+      () {
+        final product = CatalogProductModel.fromJson({
+          'id': 42,
+          'sku': 'this-is-not-a-barcode',
+          'global_unique_id': '1234567890123',
+          'add_to_cart': {'maximum': '6'},
+          'sold_individually': true,
+          'extensions': {
+            'mobishop_cms': {'global_unique_id': '0000123456789'},
+          },
+          'variations': [
+            {
+              'id': 1,
+              'global_unique_id': '0012345678905',
+              'max_purchase_quantity': 3,
+            },
+            {'id': 2, 'global_unique_id': '', 'sold_individually': 'yes'},
+            {'id': 3, 'max_purchase_quantity': -1},
+          ],
+        }).toEntity();
+
+        expect(product.ean, '0000123456789');
+        expect(product.soldIndividually, isTrue);
+        expect(product.maxPurchaseQuantity, 6);
+        expect(product.variations[0].ean, '0012345678905');
+        expect(product.variations[0].maxPurchaseQuantity, 3);
+        expect(product.variations[1].ean, isEmpty);
+        expect(product.variations[1].soldIndividually, isTrue);
+        expect(product.variations[2].ean, isNull);
+        expect(product.variations[2].maxPurchaseQuantity, isNull);
+
+        final noBarcode = CatalogProductModel.fromJson({
+          'id': 43,
+          'sku': '01234',
+          'global_unique_id': '1234567890123',
+          'extensions': {
+            'mobishop_cms': {'global_unique_id': ''},
+          },
+        });
+        expect(noBarcode.ean, isEmpty);
+        expect(
+          CatalogProductModel.fromJson({'id': 44, 'sku': '01234'}).ean,
+          isEmpty,
+        );
+      },
+    );
+
     test(
       'parses a Store API product and tolerates malformed optional records',
       () {

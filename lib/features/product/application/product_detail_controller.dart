@@ -113,6 +113,24 @@ class ProductDetailController extends ChangeNotifier {
   }
 
   int get quantity => _quantity;
+
+  bool get canIncreaseQuantity => canAddToCart && _quantity < _quantityLimit;
+  bool get canDecreaseQuantity => !_isAdding && _quantity > 1;
+
+  int get _quantityLimit {
+    final CatalogProduct? current = _product;
+    if (current == null) return 99;
+    if (current.soldIndividually) return 1;
+
+    final CatalogVariation? variation = selectedVariation;
+    if (variation?.soldIndividually ?? false) return 1;
+
+    final int? maximum = current.hasVariations
+        ? variation?.maxPurchaseQuantity
+        : current.maxPurchaseQuantity;
+    return maximum?.clamp(1, 99) ?? 99;
+  }
+
   String? get loadError => _loadError;
   String? get addError => _addError;
   bool get isAdding => _isAdding;
@@ -250,7 +268,9 @@ class ProductDetailController extends ChangeNotifier {
                   entry.key: entry.value,
             })
           : const <String, String>{};
-      _quantity = preserveSelection ? quantityToKeep : 1;
+      _quantity = preserveSelection
+          ? quantityToKeep.clamp(1, _quantityLimit)
+          : 1;
       _status = ProductDetailStatus.success;
       _notify();
 
@@ -282,6 +302,7 @@ class ProductDetailController extends ChangeNotifier {
       _variations = List<CatalogVariation>.unmodifiable(
         _mergeDetailedVariations(detailedVariations),
       );
+      _quantity = _quantity.clamp(1, _quantityLimit);
       _notify();
     } catch (_) {
       // The product response remains usable when optional variation
@@ -314,6 +335,7 @@ class ProductDetailController extends ChangeNotifier {
       return;
     }
     _selectedAttributes = Map<String, String>.unmodifiable(next);
+    _quantity = _quantity.clamp(1, _quantityLimit);
     _addError = null;
     _notify();
   }
@@ -349,7 +371,8 @@ class ProductDetailController extends ChangeNotifier {
   void decrementQuantity() => setQuantity(_quantity - 1);
 
   void setQuantity(int value) {
-    final int next = value < 1 ? 1 : (value > 99 ? 99 : value);
+    if (_isAdding) return;
+    final int next = value.clamp(1, _quantityLimit);
     if (_quantity == next) {
       return;
     }
@@ -519,6 +542,11 @@ class ProductDetailController extends ChangeNotifier {
         attributes: List<CatalogVariationAttribute>.unmodifiable(attributes),
         isPurchasable: detailed.isPurchasable,
         isInStock: detailed.isInStock,
+        ean: detailed.ean ?? embedded?.ean,
+        soldIndividually:
+            detailed.soldIndividually || (embedded?.soldIndividually ?? false),
+        maxPurchaseQuantity:
+            detailed.maxPurchaseQuantity ?? embedded?.maxPurchaseQuantity,
         prices: detailed.prices ?? embedded?.prices,
         image: detailed.image ?? embedded?.image,
       );

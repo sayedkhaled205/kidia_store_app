@@ -162,6 +162,11 @@ class StoreApiCatalogRemoteDataSource
           attributes: variation.attributes,
           isPurchasable: detail?.isPurchasable ?? variation.isPurchasable,
           isInStock: detail?.isInStock ?? variation.isInStock,
+          ean: detail?.ean ?? variation.ean,
+          soldIndividually:
+              (detail?.soldIndividually ?? false) || variation.soldIndividually,
+          maxPurchaseQuantity:
+              detail?.maxPurchaseQuantity ?? variation.maxPurchaseQuantity,
           prices: detail?.prices ?? variation.prices,
           image: detail?.primaryImage ?? variation.image,
         );

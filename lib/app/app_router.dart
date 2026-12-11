@@ -457,6 +457,24 @@ GoRouter createAppRouter({
               ),
             ],
           ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/discounts',
+                builder: (context, state) => _PageAvailabilityGate(
+                  page: 'catalog',
+                  child: CatalogProductListScreen(
+                    request: CatalogProductListRequest(
+                      title: Localizations.localeOf(context).languageCode == 'ar'
+                          ? 'التخفيضات'
+                          : 'Discounts',
+                      collection: 'on_sale',
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
         ],
       ),
       GoRoute(

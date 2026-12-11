@@ -917,6 +917,125 @@ void main() {
     expect(find.text('تمت الإضافة إلى السلة'), findsNothing);
   });
 
+  testWidgets('quantity below options and variant EAN use the selected item', (
+    tester,
+  ) async {
+    _useTallSurface(tester);
+    final product = CatalogProduct(
+      id: 88,
+      name: 'Baby set',
+      slug: 'baby',
+      type: 'variable',
+      prices: testMoney,
+      ean: '0000123456789',
+      sku: 'parent-sku',
+      isPurchasable: true,
+      isInStock: true,
+      attributes: variableProduct.attributes,
+      variations: testVariations,
+    );
+    final base = _productLayoutWithQuantity();
+    final layout = CmsPageLayout(
+      page: base.page,
+      header: base.header,
+      footer: CmsPageComponent(
+        id: base.footer.id,
+        type: base.footer.type,
+        enabled: true,
+        settings: {...base.footer.settings, 'show_quantity': true},
+      ),
+      elements: [
+        for (final element in base.elements)
+          CmsPageComponent(
+            id: element.id,
+            type: element.type,
+            enabled: element.enabled,
+            settings: {
+              ...element.settings,
+              if (element.type == 'variations') 'show_quantity': true,
+              if (element.type == 'product_summary') 'show_ean': true,
+            },
+          ),
+      ],
+    );
+    ProductPurchaseSelection? captured;
+    await tester.pumpWidget(
+      _testApp(
+        ProductDetailScreen(
+          productId: product.id,
+          repository: ProductFakeCatalogRepository(
+            product: product,
+            variations: [
+              for (final variant in testVariations)
+                CatalogVariation(
+                  id: variant.id,
+                  attributes: variant.attributes,
+                  isInStock: variant.isInStock,
+                  ean: variant.id == 103 ? '0012345678905' : '',
+                  soldIndividually: variant.id == 101,
+                  maxPurchaseQuantity: variant.id == 103 ? 2 : null,
+                ),
+            ],
+          ),
+          onAddToCart: (selection) async {
+            captured = selection;
+          },
+        ),
+        productLayout: layout,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final increment = find.byKey(const Key('quantity-increment'));
+    final quantity = find.byKey(const Key('product-quantity'));
+    final sizeOption = find.byKey(const Key('product-option-pa_size-m'));
+    expect(quantity, findsOneWidget);
+    expect(
+      tester.getTopLeft(quantity).dy,
+      greaterThan(tester.getBottomLeft(sizeOption).dy),
+    );
+    expect(find.text('EAN: 0000123456789'), findsOneWidget);
+    expect(tester.widget<IconButton>(increment).onPressed, isNull);
+
+    await tester.tap(find.byKey(const Key('product-option-pa_color-blue')));
+    await tester.pumpAndSettle();
+    await tester.tap(sizeOption);
+    await tester.pumpAndSettle();
+    expect(find.text('EAN: 0012345678905'), findsOneWidget);
+
+    await tester.tap(increment);
+    await tester.pumpAndSettle();
+    expect(tester.widget<Text>(quantity).data, '2');
+    expect(tester.widget<IconButton>(increment).onPressed, isNull);
+    await tester.tap(find.byKey(const Key('add-to-cart-button')));
+    await tester.pumpAndSettle();
+    expect(captured?.variationId, 103);
+    expect(captured?.quantity, 2);
+
+    await tester.tap(find.byKey(const Key('product-option-pa_color-red')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('product-option-pa_size-s')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('product-ean')), findsNothing);
+    expect(tester.widget<Text>(quantity).data, '1');
+    expect(tester.widget<IconButton>(increment).onPressed, isNull);
+
+    await tester.tap(find.byKey(const Key('product-option-pa_color-blue')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('add-to-cart-button')));
+    await tester.pumpAndSettle();
+    final sheet = find.byKey(const Key('product-options-sheet'));
+    await tester.tap(find.descendant(of: sheet, matching: sizeOption));
+    await tester.pumpAndSettle();
+    await tester.tap(find.descendant(of: sheet, matching: increment));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('product-options-sheet-add')));
+    await tester.pumpAndSettle();
+    expect(sheet, findsNothing);
+    expect(captured?.variationId, 103);
+    expect(captured?.quantity, 2);
+  });
+
   testWidgets('requires a valid variation then exposes its price to the UI', (
     WidgetTester tester,
   ) async {

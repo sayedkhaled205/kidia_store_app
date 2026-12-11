@@ -332,4 +332,37 @@ mobishop_page_assert( 'wishlist_button' === $store->get_layout( 'product' )['foo
 $quick_add['footer']['settings']['quick_add_layout'] = 'invalid';
 $store->save_layout( 'product', $quick_add );
 mobishop_page_assert( 'button' === $store->get_layout( 'product' )['footer']['settings']['quick_add_layout'], 'Invalid quick-add footer choice must use the existing default.' );
+
+foreach ( array( array( '72', 72 ), array( '1', 1 ), array( 'All', 'all' ), array( '0', 4 ), array( '1.5', 4 ) ) as list( $input_count, $saved_count ) ) {
+	$layout = $store->get_layout( 'wishlist' );
+	foreach ( $layout['elements'] as &$element ) {
+		if ( str_ends_with( $element['type'], '_recommendations' ) ) {
+			$element['settings']['limit'] = $input_count;
+		}
+	}
+	unset( $element );
+	$store->save_layout( 'wishlist', $layout );
+	foreach ( $store->get_layout( 'wishlist' )['elements'] as $element ) {
+		if ( str_ends_with( $element['type'], '_recommendations' ) ) {
+			mobishop_page_assert( $saved_count === $element['settings']['limit'], 'Recommendation count must survive save and reload without a 12-item cap.' );
+		}
+	}
+}
+
+$product_layout = $store->get_layout( 'product' );
+$product_elements = array_column( $product_layout['elements'], 'settings', 'type' );
+mobishop_page_assert( false === $product_elements['product_summary']['show_ean'], 'EAN is opt-in on an existing product layout.' );
+mobishop_page_assert( false === $product_elements['variations']['show_quantity'], 'Quantity below variations is opt-in on an existing product layout.' );
+foreach ( $product_layout['elements'] as &$element ) {
+	if ( 'product_summary' === $element['type'] ) {
+		$element['settings']['show_ean'] = '1';
+	} elseif ( 'variations' === $element['type'] ) {
+		$element['settings']['show_quantity'] = '1';
+	}
+}
+unset( $element );
+$store->save_layout( 'product', $product_layout );
+$product_elements = array_column( $store->get_layout( 'product' )['elements'], 'settings', 'type' );
+mobishop_page_assert( true === $product_elements['product_summary']['show_ean'], 'EAN must save and reload.' );
+mobishop_page_assert( true === $product_elements['variations']['show_quantity'], 'Quantity below variations must save and reload.' );
 fwrite( STDOUT, "Page-layout contract test passed for all application pages.\n" );

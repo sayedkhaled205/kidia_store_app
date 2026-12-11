@@ -33,6 +33,12 @@ class WC_Product_Variation {
 	public function variation_is_visible() { return $this->visible; }
 	public function is_in_stock() { return $this->stock; }
 	public function is_purchasable() { return $this->stock; }
+	public function get_global_unique_id( $context = 'view' ) {
+		if ( 'edit' !== $context ) { throw new RuntimeException( 'Do not inherit a parent identifier.' ); }
+		return 5801 === $this->id ? '0012345678905' : '';
+	}
+	public function is_sold_individually() { return 5802 === $this->id; }
+	public function get_max_purchase_quantity() { return 5801 === $this->id ? 2 : 1; }
 	public function get_attributes() { ++$this->reads; return $this->attributes; }
 	public function get_price() { ++$this->reads; return '100'; }
 	public function get_regular_price() { return '100'; }
@@ -87,6 +93,10 @@ $one->image = 901;
 $image_rows = $endpoint->get_variations( $request );
 check( 'https://example.com/901-full.jpg' === $image_rows[0]['image']['src'], 'Preserve explicitly assigned variation image.' );
 check( null === $image_rows[1]['image'], 'Do not label an inherited parent image as this color image.' );
+check( '0012345678905' === $image_rows[0]['global_unique_id'], 'Keep exact variant barcode and its leading zeros.' );
+check( '' === $image_rows[1]['global_unique_id'], 'An absent variant barcode stays empty.' );
+check( 2 === $image_rows[0]['max_purchase_quantity'], 'Publish the variant purchase limit.' );
+check( false === $image_rows[0]['sold_individually'] && true === $image_rows[1]['sold_individually'], 'Publish each variant’s own quantity restriction.' );
 $deny = static function ( $label ) use ( $endpoint, $permission, $request, $parent ) {
 	$before = $parent->reads;
 	foreach ( array( $permission( $request ), $endpoint->get_variations( $request ) ) as $response ) {

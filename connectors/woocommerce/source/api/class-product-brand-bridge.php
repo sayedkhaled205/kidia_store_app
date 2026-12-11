@@ -1,6 +1,6 @@
 <?php
 /**
- * Makes third-party WooCommerce product brands available through Store API.
+ * Makes WooCommerce product brands and identifiers available through Store API.
  *
  * @package MobiShop
  */
@@ -184,24 +184,30 @@ final class MobiShop_Product_Brand_Bridge {
 		);
 	}
 
-	/** Return normalized brands for a Store API product response. */
+	/** Return public catalog metadata for a Store API product response. */
 	public function get_product_brand_data( $product ): array {
 		if ( ! $product instanceof WC_Product ) {
 			return array( 'brands' => array() );
 		}
 
+		$data = array( 'brands' => array() );
+		if ( is_callable( array( $product, 'get_global_unique_id' ) ) ) {
+			// The edit context returns this item's identifier, without a
+			// variation inheriting the parent's barcode or using its SKU.
+			$data['global_unique_id'] = (string) $product->get_global_unique_id( 'edit' );
+		}
+
 		$taxonomy = $this->get_brand_taxonomy();
 		if ( '' === $taxonomy ) {
-			return array( 'brands' => array() );
+			return $data;
 		}
 
 		$terms = get_the_terms( $product->get_id(), $taxonomy );
 		if ( is_wp_error( $terms ) || empty( $terms ) ) {
-			return array( 'brands' => array() );
+			return $data;
 		}
 
-		return array(
-			'brands' => array_values( array_map(
+		$data['brands'] = array_values( array_map(
 				function ( WP_Term $term ) use ( $taxonomy ): array {
 					$link = get_term_link( $term, $taxonomy );
 					return array(
@@ -212,14 +218,19 @@ final class MobiShop_Product_Brand_Bridge {
 						'image_url' => $this->get_brand_image_url( $term->term_id ),
 					);
 				},
-				$terms )
-			)
-		);
+				$terms
+		) );
+		return $data;
 	}
 
-	/** Describe the namespaced brand payload for Store API validation. */
+	/** Describe the namespaced product payload for Store API validation. */
 	public function get_product_brand_schema(): array {
 		return array(
+			'global_unique_id' => array(
+				'description' => __( 'Product GTIN, UPC, EAN or ISBN.', 'mobi2app-connector' ),
+				'type'        => 'string',
+				'readonly'    => true,
+			),
 			'brands' => array(
 				'description' => __( 'Normalized product brands.', 'mobi2app-connector' ),
 				'type'        => 'array',

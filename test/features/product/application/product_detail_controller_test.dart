@@ -80,6 +80,42 @@ void main() {
     });
 
     test(
+      'uses stock and sold-individually limits for simple products',
+      () async {
+        for (final soldIndividually in [false, true]) {
+          final product = CatalogProduct(
+            id: 52,
+            name: 'Baby set',
+            slug: 'baby',
+            type: 'simple',
+            prices: testMoney,
+            isPurchasable: true,
+            isInStock: true,
+            soldIndividually: soldIndividually,
+            maxPurchaseQuantity: 3,
+          );
+          final controller = ProductDetailController(
+            repository: ProductFakeCatalogRepository(product: product),
+            productId: product.id,
+          );
+          addTearDown(controller.dispose);
+          await controller.load();
+
+          expect(controller.canIncreaseQuantity, !soldIndividually);
+          controller.setQuantity(100);
+          expect(controller.quantity, soldIndividually ? 1 : 3);
+          expect(controller.canIncreaseQuantity, isFalse);
+          expect(
+            await controller.addToCart((selection) async {
+              expect(selection.quantity, soldIndividually ? 1 : 3);
+            }),
+            isTrue,
+          );
+        }
+      },
+    );
+
+    test(
       'matches attribute names to slugs and selects an in-stock variation',
       () async {
         final ProductFakeCatalogRepository repository =

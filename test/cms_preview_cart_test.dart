@@ -1,8 +1,26 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mobishop_store_app/features/catalog/data/repositories/cms_preview_catalog_repository.dart';
+import 'package:mobishop_store_app/features/catalog/domain/queries/catalog_product_query.dart';
 import 'package:mobishop_store_app/features/cart/data/repositories/cms_preview_cart_repository.dart';
 
 void main() {
+  test('preview Discounts renders sale products only', () async {
+    final catalog = CmsPreviewCatalogRepository(
+      live: false,
+      catalog: () async => {
+        'categories': [],
+        'products': [
+          {'id': 42, 'name': 'Discounted', 'is_on_sale': true},
+          {'id': 43, 'name': 'Regular price', 'is_on_sale': false},
+        ],
+      },
+    );
+    final sale = await catalog.getProducts(CatalogProductQuery(onSale: true));
+    expect(sale.items.single.id, 42);
+    final all = await catalog.getProducts(CatalogProductQuery());
+    expect(all.items.map((product) => product.id), [42, 43]);
+  });
+
   test(
     'preview basket keeps real catalog identity, quantities and totals across reads',
     () async {
@@ -70,6 +88,10 @@ void main() {
         'type': 'variation',
         'is_in_stock': true,
         'is_purchasable': true,
+        'extensions': {
+          'mobishop_cms': {'global_unique_id': '0012345678905'},
+        },
+        'add_to_cart': {'maximum': 3},
         'prices': {
           'price': '1200',
           'currency_code': 'EGP',
@@ -93,7 +115,10 @@ void main() {
               : [],
         },
       );
-      expect((await catalog.getVariations(10)).single.id, 11);
+      final selected = (await catalog.getVariations(10)).single;
+      expect(selected.id, 11);
+      expect(selected.ean, '0012345678905');
+      expect(selected.maxPurchaseQuantity, 3);
       final basket = CmsPreviewCartRepository(catalog);
       final added = await basket.addItem(productId: 11);
       expect(added.items.single.productId, 11);
