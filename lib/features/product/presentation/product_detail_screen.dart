@@ -1275,14 +1275,27 @@ class _RelatedProductsSectionState extends State<_RelatedProductsSection> {
                   builder: (context, constraints) {
                     final columns = widget.settings
                         .number('columns', 2)
-                        .clamp(1, 3)
+                        .clamp(1, 4)
                         .round();
                     final gap = widget.settings
                         .number('gap', 2)
-                        .clamp(0, 24)
+                        .clamp(0, 32)
+                        .toDouble();
+                    // Older designs without these saved controls retain their
+                    // original spacing inside the page's content padding.
+                    final sidePadding = widget.settings
+                        .number('outer_horizontal_padding', 0)
+                        .clamp(0, 40)
+                        .toDouble();
+                    final topSpacing = widget.settings
+                        .number('top_spacing', 0)
+                        .clamp(0, 48)
                         .toDouble();
                     final width =
-                        (constraints.maxWidth - gap * (columns - 1)) / columns;
+                        (constraints.maxWidth -
+                            sidePadding * 2 -
+                            gap * (columns - 1)) /
+                        columns;
                     final saved = widget.settings.settings;
                     final cardOverrides = <String, dynamic>{
                       ...saved,
@@ -1305,24 +1318,32 @@ class _RelatedProductsSectionState extends State<_RelatedProductsSection> {
                         ...cardOverrides,
                       },
                     );
-                    return Wrap(
-                      spacing: gap,
-                      runSpacing: gap,
-                      children: products
-                          .map(
-                            (product) => SizedBox(
-                              width: width,
-                              child: CatalogProductCard(
-                                product: product,
-                                fitImageRatio: true,
-                                settings: cardSettings,
-                                sharedStyleOverrides: cardOverrides,
-                                onTap: () =>
-                                    context.push('/product/${product.id}'),
+                    return Padding(
+                      padding: EdgeInsets.fromLTRB(
+                        sidePadding,
+                        topSpacing,
+                        sidePadding,
+                        0,
+                      ),
+                      child: Wrap(
+                        spacing: gap,
+                        runSpacing: gap,
+                        children: products
+                            .map(
+                              (product) => SizedBox(
+                                width: width,
+                                child: CatalogProductCard(
+                                  product: product,
+                                  fitImageRatio: true,
+                                  settings: cardSettings,
+                                  sharedStyleOverrides: cardOverrides,
+                                  onTap: () =>
+                                      context.push('/product/${product.id}'),
+                                ),
                               ),
-                            ),
-                          )
-                          .toList(growable: false),
+                            )
+                            .toList(growable: false),
+                      ),
                     );
                   },
                 ),
@@ -1734,7 +1755,7 @@ class _ProductOptionPicker extends ConsumerWidget {
                 ),
               ),
               if (settings?.boolean('show_size_chart', true) == true &&
-                  group.label.toLowerCase().contains('size'))
+                  group.isSize)
                 TextButton(
                   key: const Key('product-size-chart'),
                   onPressed: () => showModalBottomSheet<void>(
