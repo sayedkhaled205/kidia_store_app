@@ -1,4 +1,26 @@
 workflows:
+  kidia-testflight-existing-ipa-378:
+    name: Kidia 378 verified existing IPA upload
+    instance_type: mac_mini_m2
+    max_build_duration: 45
+    integrations:
+      app_store_connect: Kidia TestFlight Build
+    environment:
+      xcode: 26.5
+    scripts:
+      - name: Verify existing application before upload
+        script: |
+          set -euo pipefail
+          python3 tool/test_verify_ios_signing.py
+          python3 tool/test_prepare_app_store_upload.py
+          python3 tool/prepare_app_store_upload.py
+          python3 tool/test_distribute_testflight378.py
+          python3 tool/test_run_testflight378.py
+          python3 tool/distribute_testflight378.py --verify-only
+          python3 tool/run_testflight378.py
+    artifacts:
+      - build/verified-testflight/app.ipa
+      - build/verified-testflight/distribution-*.json
   kidia-testflight-existing-ipa:
     name: Kidia verified existing IPA upload
     instance_type: mac_mini_m2
