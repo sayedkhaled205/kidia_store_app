@@ -11,7 +11,10 @@ import 'package:mobishop_store_app/features/catalog/domain/entities/catalog_vari
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:mobishop_store_app/core/network/store_api_exception.dart';
+import 'package:mobishop_store_app/features/catalog/domain/entities/catalog_category.dart';
+import 'package:mobishop_store_app/features/catalog/domain/entities/catalog_filter_options.dart';
 import 'package:mobishop_store_app/features/catalog/domain/entities/catalog_product.dart';
 import 'package:mobishop_store_app/features/catalog/presentation/widgets/catalog_product_card.dart';
 import 'package:mobishop_store_app/features/catalog/domain/repositories/catalog_repository.dart';
@@ -24,6 +27,64 @@ import 'package:mobishop_store_app/features/page_builder/presentation/widgets/cm
 import '../support/product_test_data.dart';
 
 void main() {
+  testWidgets('opens the exact product tag from beside the brand', (
+    tester,
+  ) async {
+    _useTallSurface(tester);
+    const tag = CatalogTagOption(id: 243, label: 'ملابس شتوي & نوم');
+    final repository = ProductFakeCatalogRepository(
+      product: const CatalogProduct(
+        id: 41,
+        name: 'Everyday Dress',
+        slug: 'everyday-dress',
+        type: 'simple',
+        prices: testMoney,
+        brands: [CatalogCategory(id: 7, name: 'Kidia', slug: 'kidia')],
+        tags: [tag],
+      ),
+    );
+    final router = GoRouter(
+      routes: [
+        GoRoute(
+          path: '/',
+          builder: (context, state) =>
+              ProductDetailScreen(productId: 41, repository: repository),
+        ),
+        GoRoute(
+          path: '/tag/:tagId',
+          builder: (context, state) => Scaffold(
+            body: Text(
+              '${state.pathParameters['tagId']} ${state.uri.queryParameters['name']}',
+            ),
+          ),
+        ),
+      ],
+    );
+    addTearDown(router.dispose);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          cmsPageLayoutProvider(
+            'product',
+          ).overrideWithValue(AsyncData(CmsPageLayout.fallback('product'))),
+        ],
+        child: MaterialApp.router(routerConfig: router),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final brand = find.byKey(const Key('product-brand-section'));
+    final chip = find.descendant(
+      of: brand,
+      matching: find.widgetWithText(ActionChip, tag.label),
+    );
+    expect(chip, findsOneWidget);
+    await tester.ensureVisible(chip);
+    await tester.tap(chip);
+    await tester.pumpAndSettle();
+    expect(find.text('243 ${tag.label}'), findsOneWidget);
+  });
+
   for (final addImage in [false, true]) {
     testWidgets(
       'fresh gallery resets changed images with same first ($addImage)',
@@ -931,6 +992,7 @@ void main() {
       sku: '22060',
       isPurchasable: true,
       isInStock: true,
+      maxPurchaseQuantity: 13,
       attributes: variableProduct.attributes,
       variations: testVariations,
     );
@@ -970,7 +1032,8 @@ void main() {
                 CatalogVariation(
                   id: variant.id,
                   attributes: variant.attributes,
-                  isInStock: variant.isInStock,
+                  // Red/medium has stock, but its available count is unknown.
+                  isInStock: variant.id == 102 || variant.isInStock,
                   ean: variant.id == 103 ? '0012345678905' : '',
                   soldIndividually: variant.id == 101,
                   maxPurchaseQuantity: variant.id == 103 ? 2 : null,
@@ -988,6 +1051,9 @@ void main() {
 
     final increment = find.byKey(const Key('quantity-increment'));
     final quantity = find.byKey(const Key('product-quantity'));
+    final availability = find.byKey(
+      const Key('selected-variation-available-quantity'),
+    );
     final sizeOption = find.byKey(const Key('product-option-pa_size-m'));
     expect(quantity, findsOneWidget);
     expect(
@@ -995,6 +1061,7 @@ void main() {
       greaterThan(tester.getBottomLeft(sizeOption).dy),
     );
     expect(find.text('Barcode: 22060'), findsOneWidget);
+    expect(availability, findsNothing);
     expect(tester.widget<IconButton>(increment).onPressed, isNull);
 
     await tester.tap(find.byKey(const Key('product-option-pa_color-blue')));
@@ -1002,6 +1069,7 @@ void main() {
     await tester.tap(sizeOption);
     await tester.pumpAndSettle();
     expect(find.text('EAN: 0012345678905'), findsOneWidget);
+    expect(tester.widget<Text>(availability).data, 'Available to order: 2');
 
     await tester.tap(increment);
     await tester.pumpAndSettle();
@@ -1014,9 +1082,16 @@ void main() {
 
     await tester.tap(find.byKey(const Key('product-option-pa_color-red')));
     await tester.pumpAndSettle();
+    expect(availability, findsNothing);
+    await tester.tap(sizeOption);
+    await tester.pumpAndSettle();
+    expect(availability, findsNothing);
+    expect(tester.widget<IconButton>(increment).onPressed, isNotNull);
+
     await tester.tap(find.byKey(const Key('product-option-pa_size-s')));
     await tester.pumpAndSettle();
     expect(find.text('Product barcode: 22060'), findsOneWidget);
+    expect(tester.widget<Text>(availability).data, 'Available to order: 1');
     expect(tester.widget<Text>(quantity).data, '1');
     expect(tester.widget<IconButton>(increment).onPressed, isNull);
 
@@ -1027,6 +1102,12 @@ void main() {
     final sheet = find.byKey(const Key('product-options-sheet'));
     await tester.tap(find.descendant(of: sheet, matching: sizeOption));
     await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<Text>(find.descendant(of: sheet, matching: availability))
+          .data,
+      'Available to order: 2',
+    );
     await tester.tap(find.descendant(of: sheet, matching: increment));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('product-options-sheet-add')));

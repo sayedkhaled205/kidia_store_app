@@ -87,6 +87,30 @@ void main() {
     }
   });
   group('CatalogProductModel', () {
+    test('keeps public WooCommerce tag IDs and display labels', () {
+      final product = CatalogProductModel.fromJson({
+        'id': 42,
+        'tags': [
+          {'id': 243, 'name': 'بيجامة شتوي'},
+          {'id': '244', 'name': 'Baby &amp; Kids'},
+          {'id': 243, 'name': 'Duplicate'},
+          {'id': 245, 'name': '&lt;i class=&quot;imported&quot;&gt;&lt;/i&gt;'},
+          {'id': 246, 'name': ' '},
+          {'id': 0, 'name': 'No term'},
+          {'id': 6.5, 'name': 'Invalid term'},
+          {'id': 247, 'name': true},
+          'not an object',
+        ],
+      }).toEntity();
+
+      expect(product.tags.map((tag) => tag.id), [243, 244]);
+      expect(product.tags.map((tag) => tag.label), [
+        'بيجامة شتوي',
+        'Baby & Kids',
+      ]);
+      expect(CatalogProductModel.fromJson({'id': 42}).toEntity().tags, isEmpty);
+    });
+
     test(
       'keeps exact barcodes and purchase limits on products and variants',
       () {

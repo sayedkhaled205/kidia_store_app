@@ -16,6 +16,7 @@ class CatalogProductFilterSheet extends StatefulWidget {
     required this.showBrand,
     this.showSizes = true,
     this.showColors = true,
+    this.showTags = true,
     this.availableSizes = const [],
     this.availableColors = const [],
     this.loadOptions,
@@ -31,6 +32,7 @@ class CatalogProductFilterSheet extends StatefulWidget {
   final bool showSale;
   final bool showBrand;
   final bool showSizes, showColors;
+  final bool showTags;
   final List<CatalogSizeOption> availableSizes, availableColors;
   final Future<CatalogFilterOptions> Function()? loadOptions;
 
@@ -47,6 +49,7 @@ class CatalogProductFilterSheet extends StatefulWidget {
     bool sidePanel = false,
     bool showSizes = true,
     bool showColors = true,
+    bool showTags = true,
     List<CatalogSizeOption> availableSizes = const [],
     List<CatalogSizeOption> availableColors = const [],
     Future<CatalogFilterOptions> Function()? loadOptions,
@@ -104,6 +107,7 @@ class CatalogProductFilterSheet extends StatefulWidget {
                         showBrand: showBrand,
                         showSizes: showSizes,
                         showColors: showColors,
+                        showTags: showTags,
                         availableSizes: availableSizes,
                         availableColors: availableColors,
                         loadOptions: loadOptions,
@@ -148,6 +152,7 @@ class CatalogProductFilterSheet extends StatefulWidget {
         showBrand: showBrand,
         showSizes: showSizes,
         showColors: showColors,
+        showTags: showTags,
         availableSizes: availableSizes,
         availableColors: availableColors,
         loadOptions: loadOptions,
@@ -336,13 +341,14 @@ class _CatalogProductFilterSheetState extends State<CatalogProductFilterSheet> {
                   (v) => v.label,
                   (v) => setState(() => _colors = v),
                 ),
-              _choices<CatalogTagOption>(
-                copy.productTags,
-                [..._options.tags, ..._tags],
-                _tags,
-                (v) => v.label,
-                (v) => setState(() => _tags = v),
-              ),
+              if (widget.showTags)
+                _choices<CatalogTagOption>(
+                  copy.productTags,
+                  [..._options.tags, ..._tags],
+                  _tags,
+                  (v) => v.label,
+                  (v) => setState(() => _tags = v),
+                ),
               if (widget.showPrice) const Divider(height: 20),
               if (widget.showPrice) ...[
                 TextFormField(

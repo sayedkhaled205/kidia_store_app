@@ -325,6 +325,36 @@ GoRouter createAppRouter({
                       );
                     },
                   ),
+                  if (AppConfig.commercePlatform ==
+                      CommercePlatform.wooCommerce)
+                    GoRoute(
+                      path: 'tag/:tagId',
+                      builder: (context, state) {
+                        final int? tagId = _positiveId(
+                          state.pathParameters['tagId'] ?? '',
+                        );
+                        if (tagId == null) {
+                          return const CommerceRouteDestination(
+                            icon: Icons.sell_outlined,
+                            title: 'منتجات الوسم',
+                            description: 'لم يتم تحديد وسم صالح.',
+                          );
+                        }
+
+                        final String name = catalogFilterLabel(
+                          state.uri.queryParameters['name'],
+                        );
+                        return _PageAvailabilityGate(
+                          page: 'catalog',
+                          child: CatalogProductListScreen(
+                            request: CatalogProductListRequest(
+                              tagId: tagId,
+                              title: name.length <= 200 ? name : '',
+                            ),
+                          ),
+                        );
+                      },
+                    ),
                   // Backwards-compatible destination for previously saved
                   // CMS actions that used /products query parameters.
                   GoRoute(

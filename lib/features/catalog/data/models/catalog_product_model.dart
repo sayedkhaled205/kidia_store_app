@@ -6,6 +6,7 @@ import 'package:mobishop_store_app/features/catalog/data/models/catalog_money_mo
 import 'package:mobishop_store_app/features/catalog/data/models/catalog_variation_model.dart';
 import 'package:mobishop_store_app/features/catalog/domain/entities/catalog_attribute.dart';
 import 'package:mobishop_store_app/features/catalog/domain/entities/catalog_category.dart';
+import 'package:mobishop_store_app/features/catalog/domain/entities/catalog_filter_options.dart';
 import 'package:mobishop_store_app/features/catalog/domain/entities/catalog_image.dart';
 import 'package:mobishop_store_app/features/catalog/domain/entities/catalog_product.dart';
 import 'package:mobishop_store_app/features/catalog/domain/entities/catalog_variation.dart';
@@ -36,6 +37,7 @@ class CatalogProductModel extends CatalogProduct {
     super.images,
     super.categories,
     super.brands,
+    super.tags,
     super.attributes,
     super.variations,
   });
@@ -87,6 +89,7 @@ class CatalogProductModel extends CatalogProduct {
       images: _parseImages(json['images']),
       categories: _parseCategories(json['categories']),
       brands: _parseCategories(_brandPayload(json)),
+      tags: _parseTags(json['tags']),
       attributes: _parseAttributes(json['attributes']),
       variations: _parseVariations(json['variations']),
     );
@@ -144,6 +147,7 @@ class CatalogProductModel extends CatalogProduct {
       images: images,
       categories: categories,
       brands: brands,
+      tags: tags,
       attributes: attributes,
       variations: variations,
     );
@@ -174,6 +178,21 @@ class CatalogProductModel extends CatalogProduct {
       }
     }
     return List<CatalogCategory>.unmodifiable(result);
+  }
+
+  static List<CatalogTagOption> _parseTags(dynamic value) {
+    final tags = <CatalogTagOption>[];
+    final seenIds = <int>{};
+    for (final dynamic rawTag in CatalogJson.list(value)) {
+      final tag = CatalogJson.object(rawTag);
+      if (tag == null || tag['name'] is! String) continue;
+      final id = int.tryParse(CatalogJson.string(tag['id'])) ?? 0;
+      final label = catalogFilterLabel(tag['name']);
+      if (id > 0 && label.isNotEmpty && seenIds.add(id)) {
+        tags.add(CatalogTagOption(id: id, label: label));
+      }
+    }
+    return List<CatalogTagOption>.unmodifiable(tags);
   }
 
   static List<CatalogProductAttribute> _parseAttributes(dynamic value) {

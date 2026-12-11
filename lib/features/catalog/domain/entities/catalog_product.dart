@@ -1,5 +1,6 @@
 import 'package:mobishop_store_app/features/catalog/domain/entities/catalog_attribute.dart';
 import 'package:mobishop_store_app/features/catalog/domain/entities/catalog_category.dart';
+import 'package:mobishop_store_app/features/catalog/domain/entities/catalog_filter_options.dart';
 import 'package:mobishop_store_app/features/catalog/domain/entities/catalog_image.dart';
 import 'package:mobishop_store_app/features/catalog/domain/entities/catalog_money.dart';
 import 'package:mobishop_store_app/features/catalog/domain/entities/catalog_variation.dart';
@@ -32,6 +33,7 @@ class CatalogProduct {
     this.images = const <CatalogImage>[],
     this.categories = const <CatalogCategory>[],
     this.brands = const <CatalogCategory>[],
+    this.tags = const <CatalogTagOption>[],
     this.attributes = const <CatalogProductAttribute>[],
     this.variations = const <CatalogVariation>[],
   });
@@ -62,6 +64,9 @@ class CatalogProduct {
 
   /// Empty on older stores that do not expose WooCommerce product brands.
   final List<CatalogCategory> brands;
+
+  /// WooCommerce product tags with term IDs usable by the catalog filter.
+  final List<CatalogTagOption> tags;
   final List<CatalogProductAttribute> attributes;
   final List<CatalogVariation> variations;
 

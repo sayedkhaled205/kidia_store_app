@@ -518,6 +518,67 @@ void main() {
       // Optional metadata is not fabricated or sent to unsupported transports.
       expect((await controller.loadFilterOptions()).tags, isEmpty);
     });
+
+    test('a tag route keeps the same tag through paging and filters', () async {
+      final filterQueries = <CatalogProductQuery>[];
+      final repository = _FakeCatalogRepository(
+        products: (query) async =>
+            _page(query, items: [_product(query.page)], totalPages: 2),
+        filters: (query) async {
+          filterQueries.add(query);
+          return const CatalogFilterData();
+        },
+      );
+      final controller = CatalogProductListController(
+        repository,
+        request: const CatalogProductListRequest(tagId: 124, title: 'Trousers'),
+      );
+      addTearDown(controller.dispose);
+
+      await controller.loadInitial();
+      await controller.loadMore();
+      expect(repository.productQueries.last.page, 2);
+      await controller.applyFilters(
+        const CatalogProductFilters(
+          minimumPriceMinor: '1000',
+          tags: [CatalogTagOption(id: 220, label: 'Different tag')],
+        ),
+      );
+      expect(controller.state.filters.tags, isEmpty);
+      expect(repository.productQueries.last.minimumPriceMinor, '1000');
+      await controller.applyFilters(const CatalogProductFilters());
+      await controller.changeSort(CatalogSort.priceLowToHigh);
+      await controller.submitSearch('blue');
+      expect(repository.productQueries.last.search, 'blue');
+      expect(repository.productQueries.last.sort, CatalogSort.priceLowToHigh);
+      expect(
+        repository.productQueries.map((query) => query.tagIds),
+        everyElement([124]),
+      );
+      expect(filterQueries, isNotEmpty);
+      expect(filterQueries.map((query) => query.tagIds), everyElement([124]));
+    });
+
+    test('restored filters cannot replace the route tag or its title', () {
+      final controller = CatalogProductListController(
+        _FakeCatalogRepository(),
+        request: const CatalogProductListRequest(
+          title: 'Other collection',
+          initialFilters: CatalogProductFilters(
+            tags: [CatalogTagOption(id: 220, label: 'Different tag')],
+          ),
+        ),
+      );
+      addTearDown(controller.dispose);
+
+      final restored = CatalogPageState.restore(
+        CatalogPageState.encode(controller),
+        const CatalogProductListRequest(tagId: 124, title: 'Trousers'),
+      );
+      expect(restored.tagId, 124);
+      expect(restored.title, 'Trousers');
+      expect(restored.initialFilters.tags, isEmpty);
+    });
     test(
       'notification offers destination requests only sale products',
       () async {

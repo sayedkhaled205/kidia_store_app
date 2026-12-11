@@ -164,6 +164,7 @@ class OdooCatalogGateway {
     _nonNegative(json['review_count']);
     _list(json['attributes']);
     final Map<String, dynamic> normalized = Map<String, dynamic>.from(json)
+      ..remove('tags')
       ..['permalink'] = _url(json['permalink'], ownOrigin: true)
       ..['images'] = _list(json['images']).map(_image).toList(growable: false)
       ..['categories'] = _list(json['categories'])

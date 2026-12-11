@@ -448,6 +448,26 @@ void main() {
     await _disposeApp(tester, router);
   });
 
+  testWidgets('WooCommerce tag route loads only the named tag', (tester) async {
+    final catalog = _DiscountsCatalogRepository();
+    final router = createAppRouter(
+      initialLocation: Uri(
+        path: '/tag/124',
+        queryParameters: {'name': 'New & Special'},
+      ).toString(),
+    );
+    await _pumpStartedApp(tester, router: router, catalogRepository: catalog);
+
+    final screen = tester.widget<CatalogProductListScreen>(
+      find.byType(CatalogProductListScreen),
+    );
+    expect(screen.request.tagId, 124);
+    expect(find.text('New & Special'), findsOneWidget);
+    expect(catalog.queries.last.tagIds, [124]);
+
+    await _disposeApp(tester, router);
+  });
+
   testWidgets('search action passes its query to the search field', (
     tester,
   ) async {
@@ -527,6 +547,62 @@ void main() {
 
     await _disposeApp(tester, router);
   });
+
+  testWidgets(
+    'footer balances five default glyphs without moving their tab centers',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(360, 800);
+      addTearDown(tester.view.reset);
+      final router = createAppRouter();
+      const tabs = {
+        'home': (Icons.home_rounded, 24.0),
+        'categories': (Icons.grid_view_outlined, 23.28),
+        'sale': (Icons.percent_rounded, 26.4),
+        'wishlist': (Icons.favorite_border_rounded, 21.84),
+        'account': (Icons.person_outline_rounded, 26.4),
+      };
+
+      await _pumpStartedApp(
+        tester,
+        router: router,
+        locale: const Locale('en'),
+        homeLayout: _navigationLayout(
+          'home',
+          height: 64,
+          iconSize: 24,
+          items: tabs.keys.toList(),
+        ),
+      );
+
+      final footer = tester.getRect(
+        find.byKey(const Key('cms-bottom-navigation-size')),
+      );
+      final tabWidth = footer.width / tabs.length;
+      final firstBox = find.byKey(const Key('cms-bottom-nav-icon-box-home'));
+      final iconCenterY = tester.getCenter(firstBox).dy;
+      for (final (index, entry) in tabs.entries.indexed) {
+        final box = find.byKey(Key('cms-bottom-nav-icon-box-${entry.key}'));
+        final tab = find.byKey(Key('cms-bottom-nav-${entry.key}'));
+        final glyph = find.descendant(of: box, matching: find.byType(Icon));
+        final icon = tester.widget<Icon>(glyph);
+
+        expect(icon.icon, entry.value.$1);
+        expect(icon.size, closeTo(entry.value.$2, 0.001));
+        expect(tester.getSize(box), const Size.square(28));
+        expect(tester.getSize(tab).width, closeTo(tabWidth, 0.001));
+        final center = tester.getCenter(box);
+        expect(
+          center.dx,
+          closeTo(footer.left + (index + 0.5) * tabWidth, 0.001),
+        );
+        expect(center.dy, closeTo(iconCenterY, 0.001));
+        expect(tester.getCenter(glyph), center);
+      }
+
+      await _disposeApp(tester, router);
+    },
+  );
 
   testWidgets(
     'each page uses its own footer sizing while keeping Arabic page labels',

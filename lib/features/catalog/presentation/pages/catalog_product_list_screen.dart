@@ -44,8 +44,12 @@ class CatalogProductListScreen extends StatelessWidget {
       this.request,
     );
     final CatalogCopy copy = CatalogCopy.of(context);
+    final bool isTagPage = request.tagId != null;
+    final String fallbackTitle = isTagPage
+        ? (copy.isArabic ? 'الوسوم' : 'Tags')
+        : copy.products;
     final String title = request.title.trim().isEmpty
-        ? copy.products
+        ? fallbackTitle
         : request.title;
     return CmsPageLayoutLoader(
       page: 'catalog',
@@ -56,6 +60,7 @@ class CatalogProductListScreen extends StatelessWidget {
               search: request.search,
               categoryId: request.categoryId,
               brandId: request.brandId,
+              tagId: request.tagId,
               collection: request.collection,
               searchOnly: request.searchOnly,
               initialFilters: request.initialFilters,
@@ -66,7 +71,7 @@ class CatalogProductListScreen extends StatelessWidget {
                   .round(),
             );
         return CmsPageScaffold(
-          layout: layout,
+          layout: isTagPage ? _withTagTitle(layout, title) : layout,
           defaultTitle: title,
           actions: <CmsPageHeaderAction>[
             CmsPageHeaderAction(
@@ -90,6 +95,23 @@ class CatalogProductListScreen extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+
+  static CmsPageLayout _withTagTitle(CmsPageLayout layout, String title) {
+    final CmsPageComponent header = layout.header;
+    return CmsPageLayout(
+      page: layout.page,
+      enabled: layout.enabled,
+      settings: layout.settings,
+      elements: layout.elements,
+      footer: layout.footer,
+      header: CmsPageComponent(
+        id: header.id,
+        type: header.type,
+        enabled: header.enabled,
+        settings: {...header.settings, 'title': title},
+      ),
     );
   }
 }
@@ -537,6 +559,7 @@ class _CatalogToolbar extends ConsumerWidget {
             showPrice: settings.boolean('filter_price', true),
             showSale: settings.boolean('filter_sale', true),
             showBrand: settings.boolean('filter_brand', true),
+            showTags: controller.request.tagId == null,
             sidePanel: settings.string('button_style', 'outlined') == 'flat',
           );
       if (filters != null) await controller.applyFilters(filters);

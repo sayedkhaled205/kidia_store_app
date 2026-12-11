@@ -640,8 +640,8 @@ class _ProductContentState extends State<_ProductContent> {
                       ? 12
                       : 28,
                 ),
-                if (product.brands.isNotEmpty) ...<Widget>[
-                  _BrandSection(product: product, copy: copy),
+                if (product.brands.isNotEmpty || product.tags.isNotEmpty) ...[
+                  _ProductTaxonomy(product: product, copy: copy),
                   const SizedBox(height: 12),
                 ],
                 if (pageLayout.element('description').enabled)
@@ -2004,8 +2004,8 @@ class _DetailsSection extends StatelessWidget {
   }
 }
 
-class _BrandSection extends StatelessWidget {
-  const _BrandSection({required this.product, required this.copy});
+class _ProductTaxonomy extends StatelessWidget {
+  const _ProductTaxonomy({required this.product, required this.copy});
 
   final CatalogProduct product;
   final _ProductCopy copy;
@@ -2013,8 +2013,11 @@ class _BrandSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ColorScheme colors = Theme.of(context).colorScheme;
+    const labelStyle = TextStyle(fontWeight: FontWeight.w800);
     return DecoratedBox(
-      key: const Key('product-brand-section'),
+      key: product.brands.isNotEmpty
+          ? const Key('product-brand-section')
+          : null,
       decoration: BoxDecoration(
         color: colors.surfaceContainerLow,
         borderRadius: BorderRadius.circular(14),
@@ -2022,24 +2025,51 @@ class _BrandSection extends StatelessWidget {
       ),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-        child: Row(
+        child: Wrap(
+          spacing: 16,
+          runSpacing: 6,
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: <Widget>[
-            Text(
-              '${copy.brand}:',
-              style: const TextStyle(fontWeight: FontWeight.w800),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                product.brands.map((brand) => brand.name).join('، '),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: colors.primary,
-                  fontWeight: FontWeight.w800,
-                ),
+            if (product.brands.isNotEmpty)
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text('${copy.brand}:', style: labelStyle),
+                  const SizedBox(width: 10),
+                  Flexible(
+                    child: Text(
+                      product.brands.map((brand) => brand.name).join('، '),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: labelStyle.copyWith(color: colors.primary),
+                    ),
+                  ),
+                ],
               ),
-            ),
+            if (product.tags.isNotEmpty)
+              Wrap(
+                key: const Key('product-tags-section'),
+                spacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Text('${copy.tags}:', style: labelStyle),
+                  for (final tag in product.tags)
+                    ActionChip(
+                      key: ValueKey('product-tag-${tag.id}'),
+                      label: Text(
+                        tag.label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      onPressed: () => context.push(
+                        Uri(
+                          path: '/tag/${tag.id}',
+                          queryParameters: {'name': tag.label},
+                        ).toString(),
+                      ),
+                    ),
+                ],
+              ),
           ],
         ),
       ),
@@ -3082,6 +3112,7 @@ class _ProductCopy {
   String get choose => arabic ? 'اختر' : 'Choose';
   String get description => arabic ? 'تفاصيل المنتج' : 'Product details';
   String get brand => arabic ? 'العلامة التجارية' : 'Brand';
+  String get tags => arabic ? 'الوسوم' : 'Tags';
   String get relatedProducts => arabic ? 'منتجات مشابهة' : 'Related products';
   String get addToCart => arabic ? 'أضف إلى السلة' : 'Add to cart';
   String get adding => arabic ? 'جارٍ الإضافة…' : 'Adding…';
