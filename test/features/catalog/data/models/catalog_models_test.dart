@@ -87,6 +87,31 @@ void main() {
     }
   });
   group('CatalogProductModel', () {
+    test('distinguishes the Woo Store API placeholder from known limits', () {
+      final product = CatalogProductModel.fromJson({
+        'id': 42,
+        'add_to_cart': {'maximum': '9999'},
+        'variations': [
+          {
+            'id': 1,
+            'add_to_cart': {'maximum': 9999},
+          },
+          {
+            'id': 2,
+            'add_to_cart': {'maximum': 4},
+          },
+          {'id': 3, 'max_purchase_quantity': 9999},
+        ],
+      }).toEntity();
+
+      expect(product.maxPurchaseQuantity, isNull);
+      expect(product.variations.map((item) => item.maxPurchaseQuantity), [
+        null,
+        4,
+        9999,
+      ]);
+    });
+
     test('keeps public WooCommerce tag IDs and display labels', () {
       final product = CatalogProductModel.fromJson({
         'id': 42,

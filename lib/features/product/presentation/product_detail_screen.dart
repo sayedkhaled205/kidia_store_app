@@ -174,7 +174,7 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
           child: _buildBody(copy, layout),
         ),
         bottomNavigationBar:
-            layout.element('purchase_bar').enabled &&
+            layout.footer.enabled &&
                 layout.footer.string('style', 'product_action') ==
                     'product_action' &&
                 !(_footerHidden &&
@@ -598,7 +598,8 @@ class _ProductContentState extends State<_ProductContent> {
                             copy: copy,
                             settings: variationSettings,
                           ),
-                        if (!usesHostedOdooCart297 && product.hasVariations)
+                        if (product.hasVariations &&
+                            showsAvailableQuantity(variationSettings))
                           ProductAvailabilityNotice(controller: controller),
                         if (quantityBelowOptions) ...<Widget>[
                           if (optionGroups.isNotEmpty)
@@ -1911,7 +1912,7 @@ class _ProductOptionsSheet extends ConsumerWidget {
                     copy: copy,
                     settings: settings,
                   ),
-                if (!usesHostedOdooCart297)
+                if (showsAvailableQuantity(settings))
                   ProductAvailabilityNotice(controller: controller),
                 if (showsQuantityBelowOptions(settings)) ...<Widget>[
                   const SizedBox(height: 12),

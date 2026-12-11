@@ -10,6 +10,10 @@ bool showsQuantityBelowOptions(CmsPageComponent? variations) {
       variations.boolean('show_quantity', false);
 }
 
+bool showsAvailableQuantity(CmsPageComponent? variations) =>
+    !usesHostedOdooCart297 &&
+    (variations?.boolean('show_available_quantity', true) ?? true);
+
 /// The store's known purchase limit for the selected options.
 class ProductAvailabilityNotice extends StatelessWidget {
   const ProductAvailabilityNotice({required this.controller, super.key});

@@ -46,10 +46,11 @@ class CatalogVariationModel extends CatalogVariation {
           ? CatalogJson.string(json['global_unique_id'])
           : null,
       soldIndividually: CatalogJson.boolean(json['sold_individually']),
-      maxPurchaseQuantity: CatalogJson.purchaseQuantityLimit(
-        json['max_purchase_quantity'] ??
-            CatalogJson.object(json['add_to_cart'])?['maximum'],
-      ),
+      maxPurchaseQuantity: json['max_purchase_quantity'] != null
+          ? CatalogJson.purchaseQuantityLimit(json['max_purchase_quantity'])
+          : CatalogJson.storeApiPurchaseQuantityLimit(
+              CatalogJson.object(json['add_to_cart'])?['maximum'],
+            ),
       prices: CatalogJson.object(json['prices']) == null
           ? null
           : CatalogMoneyModel.fromJson(json['prices']),

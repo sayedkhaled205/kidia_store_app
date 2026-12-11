@@ -38,6 +38,12 @@ abstract final class CatalogJson {
     return parsed > 0 ? parsed : null;
   }
 
+  static int? storeApiPurchaseQuantityLimit(dynamic value) {
+    final int? limit = purchaseQuantityLimit(value);
+    // WooCommerce Store API uses 9999 when no purchase limit is known.
+    return limit == 9999 ? null : limit;
+  }
+
   static double decimal(dynamic value, {double fallback = 0}) {
     if (value is num) {
       return value.toDouble();

@@ -1023,6 +1023,135 @@ void main() {
     expect(find.text('تمت الإضافة إلى السلة'), findsNothing);
   });
 
+  testWidgets('turning off inline quantity leaves the purchase footer active', (
+    tester,
+  ) async {
+    ProductPurchaseSelection? purchased;
+    await tester.pumpWidget(
+      _testApp(
+        ProductDetailScreen(
+          productId: simpleProduct.id,
+          repository: ProductFakeCatalogRepository(),
+          onAddToCart: (selection) async {
+            purchased = selection;
+          },
+        ),
+        productLayout: _productLayoutWithQuantity(quantityEnabled: false),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('product-quantity')), findsNothing);
+    await tester.tap(find.byKey(const Key('add-to-cart-button')));
+    await tester.pumpAndSettle();
+    expect(purchased?.productId, simpleProduct.id);
+    expect(purchased?.quantity, 1);
+  });
+
+  testWidgets('disabling the footer leaves enabled inline quantity visible', (
+    tester,
+  ) async {
+    _useTallSurface(tester);
+    await tester.pumpWidget(
+      _testApp(
+        ProductDetailScreen(
+          productId: simpleProduct.id,
+          repository: ProductFakeCatalogRepository(),
+          onAddToCart: (_) async {},
+        ),
+        productLayout: _productLayoutWithQuantity(footerEnabled: false),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('product-quantity')), findsOneWidget);
+    expect(find.byKey(const Key('add-to-cart-button')), findsNothing);
+  });
+
+  for (final showAvailability in [false, true]) {
+    testWidgets(
+      'variant availability is independent from stepper (shown: $showAvailability)',
+      (tester) async {
+        _useTallSurface(tester);
+        await tester.pumpWidget(
+          _testApp(
+            ProductDetailScreen(
+              productId: variableProduct.id,
+              repository: ProductFakeCatalogRepository(
+                product: variableProduct,
+                variations: [
+                  for (final variation in testVariations)
+                    CatalogVariation(
+                      id: variation.id,
+                      attributes: variation.attributes,
+                      isInStock: variation.isInStock,
+                      maxPurchaseQuantity: variation.id == 101 ? 8 : 2,
+                    ),
+                ],
+              ),
+              onAddToCart: (_) async {},
+            ),
+            productLayout: _productLayoutWithQuantity(
+              quantityEnabled: false,
+              variationSettings: {
+                'show_quantity': !showAvailability,
+                'show_available_quantity': showAvailability,
+              },
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final availability = find.byKey(
+          const Key('selected-variation-available-quantity'),
+        );
+        final quantity = find.byKey(const Key('product-quantity'));
+        final color = find.byKey(const Key('product-option-pa_color-blue'));
+        final size = find.byKey(const Key('product-option-pa_size-m'));
+        expect(availability, findsNothing);
+
+        await tester.tap(find.byKey(const Key('add-to-cart-button')));
+        await tester.pumpAndSettle();
+        final sheet = find.byKey(const Key('product-options-sheet'));
+        await tester.tap(find.descendant(of: sheet, matching: color));
+        await tester.pumpAndSettle();
+        expect(find.descendant(of: sheet, matching: availability), findsNothing);
+        await tester.tap(find.descendant(of: sheet, matching: size));
+        await tester.pumpAndSettle();
+
+        final expectedNotice = showAvailability ? findsOneWidget : findsNothing;
+        final expectedStepper = showAvailability ? findsNothing : findsOneWidget;
+        expect(
+          find.descendant(of: sheet, matching: availability),
+          expectedNotice,
+        );
+        expect(find.descendant(of: sheet, matching: quantity), expectedStepper);
+        await tester.tap(find.byKey(const Key('product-options-sheet-close')));
+        await tester.pumpAndSettle();
+
+        expect(availability, expectedNotice);
+        expect(quantity, expectedStepper);
+        if (showAvailability) {
+          expect(
+            tester.widget<Text>(availability).data,
+            'Available to order: 2',
+          );
+        }
+        await tester.tap(find.byKey(const Key('product-option-pa_color-red')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('product-option-pa_size-s')));
+        await tester.pumpAndSettle();
+        expect(availability, expectedNotice);
+        if (showAvailability) {
+          expect(
+            tester.widget<Text>(availability).data,
+            'Available to order: 8',
+          );
+        }
+      },
+    );
+  }
+
   testWidgets('quantity below options and variant EAN use the selected item', (
     tester,
   ) async {
@@ -1866,27 +1995,40 @@ CmsPageLayout _liveStyleProductLayout({
   );
 }
 
-CmsPageLayout _productLayoutWithQuantity() {
+CmsPageLayout _productLayoutWithQuantity({
+  bool quantityEnabled = true,
+  bool footerEnabled = true,
+  Map<String, dynamic> variationSettings = const {},
+}) {
   final CmsPageLayout fallback = CmsPageLayout.fallback('product');
   return CmsPageLayout(
     page: fallback.page,
     header: fallback.header,
     elements: fallback.elements
         .map(
-          (CmsPageComponent element) => element.id == 'purchase_bar'
-              ? CmsPageComponent(
-                  id: element.id,
-                  type: element.type,
-                  enabled: true,
-                  settings: <String, dynamic>{
-                    ...element.settings,
-                    'show_quantity': true,
-                  },
-                )
-              : element,
+          (CmsPageComponent element) => switch (element.id) {
+            'purchase_bar' => CmsPageComponent(
+              id: element.id,
+              type: element.type,
+              enabled: quantityEnabled,
+              settings: {...element.settings, 'show_quantity': true},
+            ),
+            'variations' => CmsPageComponent(
+              id: element.id,
+              type: element.type,
+              enabled: element.enabled,
+              settings: {...element.settings, ...variationSettings},
+            ),
+            _ => element,
+          },
         )
         .toList(growable: false),
-    footer: fallback.footer,
+    footer: CmsPageComponent(
+      id: fallback.footer.id,
+      type: fallback.footer.type,
+      enabled: footerEnabled,
+      settings: fallback.footer.settings,
+    ),
   );
 }
 
