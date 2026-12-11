@@ -1,6 +1,7 @@
 import 'package:mobishop_store_app/features/page_builder/presentation/widgets/preview_edit_region.dart';
 import 'package:flutter/material.dart';
 import 'product_option_tiles.dart';
+import 'product_quantity_selector.dart';
 import 'package:mobishop_store_app/core/app_design/app_ui_controls.dart';
 import 'package:mobishop_store_app/features/page_builder/domain/cms_page_layout.dart';
 import 'package:mobishop_store_app/features/page_builder/presentation/providers/cms_page_layout_providers.dart';
@@ -206,8 +207,9 @@ class _ProductQuickAddSheetState extends ConsumerState<_ProductQuickAddSheet> {
 
   Widget _content(BuildContext context, CatalogProduct product) {
     final ColorScheme colors = Theme.of(context).colorScheme;
-    final footer = ref.watch(cmsPageLayoutProvider('product')).value?.footer;
-    final variations = ref.watch(cmsPageLayoutProvider('product')).value?.element('variations');
+    final layout = ref.watch(cmsPageLayoutProvider('product')).value;
+    final footer = layout?.footer;
+    final variations = layout?.element('variations');
     final wishlistFooter =
         footer?.string('quick_add_layout', 'button') == 'wishlist_button';
     final displayedPrice = _controller.displayedPrice;
@@ -320,6 +322,11 @@ class _ProductQuickAddSheetState extends ConsumerState<_ProductQuickAddSheet> {
                     ),
                     const SizedBox(height: 18),
                   ],
+                  if (showsQuantityBelowOptions(variations))
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: ProductQuantitySelector(controller: _controller),
+                    ),
                   if (_controller.addError != null)
                     Padding(
                       padding: const EdgeInsets.only(bottom: 10),

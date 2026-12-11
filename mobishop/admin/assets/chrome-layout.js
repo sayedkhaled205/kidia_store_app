@@ -145,7 +145,34 @@
     }
     return "ef53";
   }
+  function discountsIconMarkup(card, variant, filled) {
+    var option = /^(percent|tag|ticket|flame)$/.test(variant) ? variant : "percent",
+      choice = card.querySelector(
+        '[data-item-section="sale"] [data-icon-value="' + option + '"] [data-discounts-icon]',
+      ),
+      color = value(card, "sale_icon_color", ""),
+      custom = checked(card, "sale_use_custom_icon_color", false) &&
+        /^#[0-9a-f]{6}$/i.test(color);
+    if (!choice && !custom) return "";
+    var glyph;
+    if (choice) {
+      var svg = choice.cloneNode(true);
+      svg.setAttribute("width", "100%");
+      svg.setAttribute("height", "100%");
+      if (filled) svg.setAttribute("stroke-width", "2.5");
+      glyph = svg.outerHTML;
+    } else {
+      glyph = "&#x" + materialIconCode("sale", option, !!filled) + ";";
+    }
+    return '<span class="mobishop-app-icon mobishop-app-icon--material mobishop-app-icon--sale"' +
+      (custom ? ' style="color:' + color + '"' : "") +
+      ' aria-hidden="true">' + glyph + "</span>";
+  }
   function icon(card, item, filled) {
+    if (item === "sale") {
+      var markup = discountsIconMarkup(card, value(card, "sale_icon_variant", "percent"), filled);
+      if (markup) return markup;
+    }
     var variant = value(card, item + "_icon_variant", iconDefault(item)),
       visual =
         { wishlist: "heart", account: "person", like: "heart", cart: "bag" }[
@@ -1783,6 +1810,8 @@
             background_color: "#FFFFFF",
             active_color: "#1F6F61",
             inactive_color: "#6B7280",
+            sale_use_custom_icon_color: false,
+            sale_icon_color: "#D97706",
             button_color: "#2F806E",
             button_text_color: "#FFFFFF",
             button_width_percent: 58,

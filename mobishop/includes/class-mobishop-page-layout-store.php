@@ -332,6 +332,8 @@ final class MobiShop_Page_Layout_Store {
 			self::field( 'categories_label', __( 'Categories label', 'mobishop' ), 'text', __( 'Categories', 'mobishop' ) ),
 			self::field( 'sale_icon_variant', __( 'Discounts icon design', 'mobishop' ), 'select', 'percent', array( 'percent' => __( 'Percent', 'mobishop' ), 'tag' => __( 'Price tag', 'mobishop' ), 'ticket' => __( 'Coupon ticket', 'mobishop' ), 'flame' => __( 'Flame', 'mobishop' ) ) ),
 			self::field( 'sale_label', __( 'Discounts label', 'mobishop' ), 'text', __( 'Discounts', 'mobishop' ) ),
+			self::field( 'sale_use_custom_icon_color', __( 'Use custom Discounts icon color', 'mobishop' ), 'checkbox', false ),
+			self::field( 'sale_icon_color', __( 'Discounts icon color', 'mobishop' ), 'color', '#D97706' ),
 			self::field( 'cart_icon_variant', __( 'Cart icon design', 'mobishop' ), 'select', 'bag', array( 'bag' => __( 'Shopping bag', 'mobishop' ), 'cart' => __( 'Shopping cart', 'mobishop' ), 'basket' => __( 'Shopping basket', 'mobishop' ) ) ),
 			self::field( 'cart_label', __( 'Cart label', 'mobishop' ), 'text', __( 'Cart', 'mobishop' ) ),
 			self::field( 'search_icon_variant', __( 'Search icon design', 'mobishop' ), 'select', 'rounded', array( 'rounded' => __( 'Rounded', 'mobishop' ), 'classic' => __( 'Classic', 'mobishop' ), 'minimal' => __( 'Minimal', 'mobishop' ) ) ),

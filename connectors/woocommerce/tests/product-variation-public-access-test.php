@@ -26,6 +26,7 @@ class WC_Product_Variation {
 	public bool $stock = true;
 	public int $parent = 58;
 	public int $reads = 0;
+	public string $legacy_ean = '';
 	public function __construct( public int $id, public array $attributes ) {}
 	public function get_id() { return $this->id; }
 	public function get_parent_id() { return $this->parent; }
@@ -36,6 +37,10 @@ class WC_Product_Variation {
 	public function get_global_unique_id( $context = 'view' ) {
 		if ( 'edit' !== $context ) { throw new RuntimeException( 'Do not inherit a parent identifier.' ); }
 		return 5801 === $this->id ? '0012345678905' : '';
+	}
+	public function get_meta( $key, $single, $context ) {
+		if ( '_alg_ean' !== $key || ! $single || 'edit' !== $context ) { throw new RuntimeException( 'Do not read unrelated variant metadata.' ); }
+		return $this->legacy_ean;
 	}
 	public function is_sold_individually() { return 5802 === $this->id; }
 	public function get_max_purchase_quantity() { return 5801 === $this->id ? 2 : 1; }
@@ -95,6 +100,11 @@ check( 'https://example.com/901-full.jpg' === $image_rows[0]['image']['src'], 'P
 check( null === $image_rows[1]['image'], 'Do not label an inherited parent image as this color image.' );
 check( '0012345678905' === $image_rows[0]['global_unique_id'], 'Keep exact variant barcode and its leading zeros.' );
 check( '' === $image_rows[1]['global_unique_id'], 'An absent variant barcode stays empty.' );
+$one->legacy_ean = '0012345678999';
+$two->legacy_ean = '0000123456789';
+$legacy_rows = $endpoint->get_variations( $request );
+check( '0012345678905' === $legacy_rows[0]['global_unique_id'], 'The variant core barcode has priority over legacy.' );
+check( '0000123456789' === $legacy_rows[1]['global_unique_id'], 'Expose only the selected variant’s own legacy barcode.' );
 check( 2 === $image_rows[0]['max_purchase_quantity'], 'Publish the variant purchase limit.' );
 check( false === $image_rows[0]['sold_individually'] && true === $image_rows[1]['sold_individually'], 'Publish each variant’s own quantity restriction.' );
 $deny = static function ( $label ) use ( $endpoint, $permission, $request, $parent ) {

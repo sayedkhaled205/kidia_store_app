@@ -2526,14 +2526,20 @@
     "api/class-product-brand-bridge.php": {
       "source": "connectors/woocommerce/source/api/class-product-brand-bridge.php",
       "newline": "lf",
-      "source_sha256": "7514df1a8a0597da1380d4fa80037d6883598f5ea980029d982039ae5d2b2b61",
-      "sha256": "7514df1a8a0597da1380d4fa80037d6883598f5ea980029d982039ae5d2b2b61"
+      "source_sha256": "a0bed57a8ab407b15b837206cc92a850c64e27762b3ef669b1437d6d022bb821",
+      "sha256": "a0bed57a8ab407b15b837206cc92a850c64e27762b3ef669b1437d6d022bb821"
+    },
+    "api/product-identifier.php": {
+      "source": "connectors/woocommerce/source/api/product-identifier.php",
+      "newline": "lf",
+      "source_sha256": "7fdc1202dead9a6ecf9821611f1ea2812867eceaadbf35b18065b30d33ae29c0",
+      "sha256": "7fdc1202dead9a6ecf9821611f1ea2812867eceaadbf35b18065b30d33ae29c0"
     },
     "api/class-product-variation-endpoint.php": {
       "source": "connectors/woocommerce/source/api/class-product-variation-endpoint.php",
       "newline": "lf",
-      "source_sha256": "a38a82d3a10e48a75b4fbf5a4af7dfa9f676c8a89779257a1aca0012b60b8af9",
-      "sha256": "a38a82d3a10e48a75b4fbf5a4af7dfa9f676c8a89779257a1aca0012b60b8af9"
+      "source_sha256": "92fae3eb9a7d10a5af559cff9340424805ff44e654f3516e387d91aa62cd146a",
+      "sha256": "92fae3eb9a7d10a5af559cff9340424805ff44e654f3516e387d91aa62cd146a"
     },
     "api/class-splash-screen-endpoint.php": {
       "source": "connectors/woocommerce/source/api/class-splash-screen-endpoint.php",
@@ -2874,8 +2880,8 @@
     "includes/class-mobishop-page-layout-store.php": {
       "source": "connectors/woocommerce/source/includes/class-mobishop-page-layout-store.php",
       "newline": "lf",
-      "source_sha256": "8aa5d7b85134acf074505d1cec4709e90c7b88831343b8b50805d6e42a795f5a",
-      "sha256": "8aa5d7b85134acf074505d1cec4709e90c7b88831343b8b50805d6e42a795f5a"
+      "source_sha256": "1217b2f9b4bce0c8000740ce083d10b7bb658420e51c657f741765e7a102b711",
+      "sha256": "1217b2f9b4bce0c8000740ce083d10b7bb658420e51c657f741765e7a102b711"
     },
     "includes/class-mobishop-product-channel-visibility.php": {
       "source": "connectors/woocommerce/source/includes/class-mobishop-product-channel-visibility.php",

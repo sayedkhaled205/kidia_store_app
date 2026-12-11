@@ -382,6 +382,17 @@ class _MainShellState extends ConsumerState<MainShell>
                           final selected =
                               entry.key == widget.navigationShell.currentIndex;
                           final color = selected ? activeColor : inactiveColor;
+                          final iconColor =
+                              item.id == 'sale' &&
+                                  footer.boolean(
+                                    'sale_use_custom_icon_color',
+                                    false,
+                                  )
+                              ? _cmsColor(
+                                  footer.string('sale_icon_color', ''),
+                                  color,
+                                )
+                              : color;
                           return InkWell(
                             key: Key('cms-bottom-nav-${item.id}'),
                             onTap: () => _openBranch(ref, entry.key),
@@ -393,7 +404,7 @@ class _MainShellState extends ConsumerState<MainShell>
                                     'cms-bottom-nav-icon-box-${item.id}',
                                   ),
                                   icon: _footerIcon(footer, item, selected),
-                                  color: color,
+                                  color: iconColor,
                                   size: footerIconSize,
                                   boxSize: footerIconBoxSize,
                                 ),

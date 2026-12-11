@@ -88,6 +88,7 @@ void main() {
       final router = createAppRouter();
       final catalog = _DiscountsCatalogRepository();
       final label = locale.languageCode == 'ar' ? 'التخفيضات' : 'Discounts';
+      final useCustomColor = locale.languageCode == 'en';
       await _pumpStartedApp(
         tester,
         router: router,
@@ -106,14 +107,22 @@ void main() {
           iconSize: 24,
           items: const ['home', 'categories', 'sale', 'wishlist', 'account'],
           saleIconVariant: 'ticket',
+          saleIconColor: '#D97706',
+          saleUseCustomIconColor: useCustomColor,
         ),
         catalogLayout: CmsPageLayout.fallback('catalog'),
       );
 
       final sale = find.byKey(const Key('cms-bottom-nav-sale'));
       final saleIcon = find.descendant(of: sale, matching: find.byType(Icon));
-      expect(find.descendant(of: sale, matching: find.text(label)), findsOne);
+      final saleLabel = find.descendant(of: sale, matching: find.text(label));
+      expect(saleLabel, findsOne);
       expect(tester.widget<Icon>(saleIcon).icon, Icons.confirmation_number_outlined);
+      expect(
+        tester.widget<Icon>(saleIcon).color,
+        useCustomColor ? const Color(0xFFD97706) : const Color(0xFF6B7280),
+      );
+      expect(tester.widget<Text>(saleLabel).style?.color, const Color(0xFF6B7280));
       expect(catalog.queries.where((query) => query.onSale == true), isEmpty);
 
       await tester.tap(sale);
@@ -130,6 +139,16 @@ void main() {
         tester.widget<Icon>(saleIcon).icon,
         Icons.confirmation_number_rounded,
       );
+      expect(
+        tester.widget<Icon>(saleIcon).color,
+        useCustomColor ? const Color(0xFFD97706) : const Color(0xFF1F6F61),
+      );
+      expect(tester.widget<Text>(saleLabel).style?.color, const Color(0xFF1F6F61));
+      final homeIcon = find.descendant(
+        of: find.byKey(const Key('cms-bottom-nav-home')),
+        matching: find.byType(Icon),
+      );
+      expect(tester.widget<Icon>(homeIcon).color, const Color(0xFF6B7280));
       expect(tester.getSize(sale).width, greaterThanOrEqualTo(48));
 
       router.push('/product/42');
@@ -740,6 +759,8 @@ CmsPageLayout _navigationLayout(
   List<Map<String,dynamic>>? rows,
   String? style,
   String? saleIconVariant,
+  String? saleIconColor,
+  bool? saleUseCustomIconColor,
   List<String> items = const <String>[
     'home',
     'categories',
@@ -785,6 +806,8 @@ CmsPageLayout _navigationLayout(
         'wishlist_label': 'Wishlist',
         'account_label': 'Account',
         'sale_icon_variant': ?saleIconVariant,
+        'sale_icon_color': ?saleIconColor,
+        'sale_use_custom_icon_color': ?saleUseCustomIconColor,
       },
     ),
   );
