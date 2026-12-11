@@ -6,6 +6,7 @@ import 'package:mobishop_store_app/features/product/presentation/product_image_g
 import 'package:mobishop_store_app/shared/widgets/common/app_network_image.dart';
 import 'package:mobishop_store_app/shared/widgets/common/cached_product_image_preview.dart';
 import 'package:mobishop_store_app/features/product/presentation/widgets/product_option_tiles.dart';
+import 'package:mobishop_store_app/features/product/presentation/widgets/unavailable_product_option.dart';
 import 'package:mobishop_store_app/features/catalog/domain/entities/catalog_attribute.dart';
 import 'package:mobishop_store_app/features/catalog/domain/entities/catalog_variation.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -1070,6 +1071,15 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('EAN: 0012345678905'), findsOneWidget);
     expect(tester.widget<Text>(availability).data, 'Available to order: 2');
+    expect(find.byIcon(Icons.schedule_rounded), findsOneWidget);
+    expect(
+      tester.getTopLeft(availability).dy,
+      greaterThan(tester.getBottomLeft(sizeOption).dy),
+    );
+    expect(
+      tester.getBottomLeft(availability).dy,
+      lessThan(tester.getTopLeft(quantity).dy),
+    );
 
     await tester.tap(increment);
     await tester.pumpAndSettle();
@@ -1117,6 +1127,71 @@ void main() {
     expect(captured?.quantity, 2);
   });
 
+  testWidgets(
+    'keeps an unavailable size visible and disabled in the dropdown',
+    (tester) async {
+      _useTallSurface(tester);
+      final base = CmsPageLayout.fallback('product');
+      final layout = CmsPageLayout(
+        page: base.page,
+        header: base.header,
+        footer: base.footer,
+        elements: [
+          for (final element in base.elements)
+            if (element.id == 'variations')
+              CmsPageComponent(
+                id: element.id,
+                type: element.type,
+                enabled: element.enabled,
+                settings: {...element.settings, 'style': 'dropdown'},
+              )
+            else
+              element,
+        ],
+      );
+      await tester.pumpWidget(
+        _testApp(
+          ProductDetailScreen(
+            productId: variableProduct.id,
+            repository: ProductFakeCatalogRepository(
+              product: variableProduct,
+              variations: testVariations,
+            ),
+          ),
+          productLayout: layout,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(
+        find.byKey(const Key('product-option-dropdown-pa_color')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Red').last);
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const Key('product-option-dropdown-pa_size')),
+      );
+      await tester.pumpAndSettle();
+
+      final medium = find.ancestor(
+        of: find.text('Medium'),
+        matching: find.byType(DropdownMenuItem<String>),
+      );
+      expect(
+        tester.widget<DropdownMenuItem<String>>(medium.last).enabled,
+        isFalse,
+      );
+      expect(
+        find.descendant(
+          of: medium.last,
+          matching: find.byType(UnavailableProductOption),
+        ),
+        findsOneWidget,
+      );
+    },
+  );
+
   testWidgets('requires a valid variation then exposes its price to the UI', (
     WidgetTester tester,
   ) async {
@@ -1150,6 +1225,18 @@ void main() {
     expect(find.text('Choose the product options first.'), findsNothing);
     expect(find.text('اختر خيارات المنتج أولًا.'), findsNothing);
 
+    await tester.tap(find.byKey(const Key('product-option-pa_color-red')));
+    await tester.pumpAndSettle();
+    final medium = find.byKey(const Key('product-option-pa_size-m'));
+    expect(tester.widget<ChoiceChip>(medium).onSelected, isNull);
+    expect(
+      find.ancestor(
+        of: medium,
+        matching: find.byType(UnavailableProductOption),
+      ),
+      findsOneWidget,
+    );
+
     await tester.tap(find.byKey(const Key('add-to-cart-button')));
     await tester.pumpAndSettle();
 
@@ -1163,12 +1250,16 @@ void main() {
       ),
     );
     await tester.pump();
-    await tester.tap(
-      find.descendant(
-        of: optionsSheet,
-        matching: find.byKey(const Key('product-option-pa_size-m')),
+    final sheetMedium = find.descendant(of: optionsSheet, matching: medium);
+    expect(tester.widget<ChoiceChip>(sheetMedium).onSelected, isNotNull);
+    expect(
+      find.ancestor(
+        of: sheetMedium,
+        matching: find.byType(UnavailableProductOption),
       ),
+      findsNothing,
     );
+    await tester.tap(sheetMedium);
     await tester.pumpAndSettle();
 
     expect(find.text(r'$69.99'), findsOneWidget);

@@ -2,6 +2,7 @@ import 'package:mobishop_store_app/features/page_builder/presentation/widgets/pr
 import 'package:flutter/material.dart';
 import 'product_option_tiles.dart';
 import 'product_quantity_selector.dart';
+import 'unavailable_product_option.dart';
 import 'package:mobishop_store_app/core/app_design/app_ui_controls.dart';
 import 'package:mobishop_store_app/features/page_builder/domain/cms_page_layout.dart';
 import 'package:mobishop_store_app/features/page_builder/presentation/providers/cms_page_layout_providers.dart';
@@ -307,8 +308,8 @@ class _ProductQuickAddSheetState extends ConsumerState<_ProductQuickAddSheet> {
                                 option.value;
                             final bool available = _controller
                                 .isOptionAvailable(group.key, option.value);
-                            return ChoiceChip(
-                              selected: selected,
+                            final chip = ChoiceChip(
+                              selected: available && selected,
                               label: Text(option.label),
                               onSelected: available
                                   ? (_) => _controller.selectOption(
@@ -317,11 +318,21 @@ class _ProductQuickAddSheetState extends ConsumerState<_ProductQuickAddSheet> {
                                     )
                                   : null,
                             );
+                            return available
+                                ? chip
+                                : UnavailableProductOption(
+                                    borderRadius: const BorderRadius.all(
+                                      Radius.circular(8),
+                                    ),
+                                    child: chip,
+                                  );
                           })
                           .toList(growable: false),
                     ),
                     const SizedBox(height: 18),
                   ],
+                  if (!usesHostedOdooCart297 && product.hasVariations)
+                    ProductAvailabilityNotice(controller: _controller),
                   if (showsQuantityBelowOptions(variations))
                     Padding(
                       padding: const EdgeInsets.only(bottom: 12),
