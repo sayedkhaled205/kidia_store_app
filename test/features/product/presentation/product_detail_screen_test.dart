@@ -28,63 +28,107 @@ import 'package:mobishop_store_app/features/page_builder/presentation/widgets/cm
 import '../support/product_test_data.dart';
 
 void main() {
-  testWidgets('opens the exact product tag from beside the brand', (
-    tester,
-  ) async {
-    _useTallSurface(tester);
-    const tag = CatalogTagOption(id: 243, label: 'ملابس شتوي & نوم');
-    final repository = ProductFakeCatalogRepository(
-      product: const CatalogProduct(
-        id: 41,
-        name: 'Everyday Dress',
-        slug: 'everyday-dress',
-        type: 'simple',
-        prices: testMoney,
-        brands: [CatalogCategory(id: 7, name: 'Kidia', slug: 'kidia')],
-        tags: [tag],
-      ),
-    );
-    final router = GoRouter(
-      routes: [
-        GoRoute(
-          path: '/',
-          builder: (context, state) =>
-              ProductDetailScreen(productId: 41, repository: repository),
+  for (final locale in ['en', 'ar']) {
+    testWidgets('opens the exact product tag from beside the brand in $locale', (
+      tester,
+    ) async {
+      final isArabic = locale == 'ar';
+      await tester.binding.setSurfaceSize(const Size(390, 1800));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      const tag = CatalogTagOption(id: 243, label: 'ملابس شتوي & نوم');
+      final repository = ProductFakeCatalogRepository(
+        product: CatalogProduct(
+          id: 41,
+          name: 'Everyday Dress',
+          slug: 'everyday-dress',
+          type: 'simple',
+          prices: testMoney,
+          brands: const [CatalogCategory(id: 7, name: 'Kidia', slug: 'kidia')],
+          tags: [
+            if (isArabic)
+              const CatalogTagOption(
+                id: 242,
+                label: 'مجموعة الملابس الشتوية الجديدة',
+              ),
+            tag,
+          ],
         ),
-        GoRoute(
-          path: '/tag/:tagId',
-          builder: (context, state) => Scaffold(
-            body: Text(
-              '${state.pathParameters['tagId']} ${state.uri.queryParameters['name']}',
+      );
+      final router = GoRouter(
+        routes: [
+          GoRoute(
+            path: '/',
+            builder: (context, state) =>
+                ProductDetailScreen(productId: 41, repository: repository),
+          ),
+          GoRoute(
+            path: '/tag/:tagId',
+            builder: (context, state) => Scaffold(
+              body: Text(
+                '${state.pathParameters['tagId']} ${state.uri.queryParameters['name']}',
+              ),
             ),
           ),
-        ),
-      ],
-    );
-    addTearDown(router.dispose);
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: [
-          cmsPageLayoutProvider(
-            'product',
-          ).overrideWithValue(AsyncData(CmsPageLayout.fallback('product'))),
         ],
-        child: MaterialApp.router(routerConfig: router),
-      ),
-    );
-    await tester.pumpAndSettle();
+      );
+      addTearDown(router.dispose);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            cmsPageLayoutProvider(
+              'product',
+            ).overrideWithValue(AsyncData(CmsPageLayout.fallback('product'))),
+          ],
+          child: MaterialApp.router(
+            locale: Locale(locale),
+            supportedLocales: const [Locale('en'), Locale('ar')],
+            localizationsDelegates: GlobalMaterialLocalizations.delegates,
+            routerConfig: router,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
 
-    final brand = find.byKey(const Key('product-brand-section'));
-    final chip = find.descendant(
-      of: brand,
-      matching: find.widgetWithText(ActionChip, tag.label),
-    );
-    expect(chip, findsOneWidget);
-    await tester.ensureVisible(chip);
-    await tester.tap(chip);
-    await tester.pumpAndSettle();
-    expect(find.text('243 ${tag.label}'), findsOneWidget);
-  });
+      final brand = find.byKey(const Key('product-brand-section'));
+      final tagLink = find.byKey(ValueKey('product-tag-${tag.id}'));
+      final brandName = find.descendant(
+        of: brand,
+        matching: find.text('Kidia'),
+      );
+      final tagLabel = find.descendant(
+        of: tagLink,
+        matching: find.text(tag.label),
+      );
+      final tagsHeading = find.descendant(
+        of: brand,
+        matching: find.text(isArabic ? 'الوسوم:' : 'Tags:'),
+      );
+      expect(
+        tester.widget<Text>(tagLabel).style,
+        tester.widget<Text>(brandName).style,
+      );
+      expect(tester.getCenter(tagLabel).dy, tester.getCenter(brandName).dy);
+      expect(
+        isArabic
+            ? tester.getTopLeft(brandName).dx -
+                  tester.getTopRight(tagsHeading).dx
+            : tester.getTopLeft(tagsHeading).dx -
+                  tester.getTopRight(brandName).dx,
+        closeTo(16, 0.01),
+      );
+      expect(
+        tester.getSize(brand).height,
+        tester.getSize(brandName).height + 20,
+      );
+      if (isArabic) expect(tagLink.hitTestable(), findsNothing);
+      await tester.ensureVisible(tagLink);
+      await tester.pumpAndSettle();
+      expect(tagLink.hitTestable(), findsOneWidget);
+      await tester.tap(tagLink);
+      await tester.pumpAndSettle();
+      expect(find.text('243 ${tag.label}'), findsOneWidget);
+    });
+  }
 
   for (final addImage in [false, true]) {
     testWidgets(

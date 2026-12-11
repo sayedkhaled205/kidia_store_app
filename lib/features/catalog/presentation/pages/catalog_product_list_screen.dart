@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:mobishop_store_app/features/page_builder/presentation/widgets/preview_edit_region.dart';
 import 'package:mobishop_store_app/features/catalog/presentation/widgets/catalog_color_sheet.dart';
 import 'package:flutter/material.dart';
@@ -39,8 +41,9 @@ class CatalogProductListScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final Uri uri = GoRouterState.of(context).uri;
     final request = CatalogPageState.restore(
-      GoRouterState.of(context).uri.queryParameters['view'],
+      uri.queryParameters['view'],
       this.request,
     );
     final CatalogCopy copy = CatalogCopy.of(context);
@@ -92,6 +95,7 @@ class CatalogProductListScreen extends StatelessWidget {
             request: effectiveRequest,
             showSearchField: showSearchField,
             pageLayout: layout,
+            isDiscounts: uri.path == '/discounts',
           ),
         );
       },
@@ -122,11 +126,13 @@ class CatalogProductListView extends ConsumerStatefulWidget {
     super.key,
     this.showSearchField = true,
     this.pageLayout,
+    this.isDiscounts = false,
   });
 
   final CatalogProductListRequest request;
   final bool showSearchField;
   final CmsPageLayout? pageLayout;
+  final bool isDiscounts;
 
   @override
   ConsumerState<CatalogProductListView> createState() =>
@@ -137,6 +143,10 @@ class _CatalogProductListViewState
     extends ConsumerState<CatalogProductListView> {
   late final ScrollController _scrollController;
   late final TextEditingController _searchController;
+  bool _discountPageScheduled = false;
+
+  CmsPageLayout get _pageLayout =>
+      widget.pageLayout ?? CmsPageLayout.fallback('catalog');
 
   @override
   void initState() {
@@ -190,18 +200,71 @@ class _CatalogProductListViewState
   }
 
   void _onScroll() {
-    if (!_scrollController.hasClients) {
-      return;
-    }
+    if (widget.isDiscounts || !_scrollController.hasClients) return;
     final ScrollPosition position = _scrollController.position;
-    final CmsPageComponent grid =
-        (widget.pageLayout ?? CmsPageLayout.fallback('catalog')).element(
-          'product_grid',
-        );
+    final CmsPageComponent grid = _pageLayout.element('product_grid');
     if (grid.string('pagination_mode', 'load_more') == 'automatic' &&
         position.extentAfter < 520) {
       ref.read(catalogProductListControllerProvider(widget.request)).loadMore();
     }
+  }
+
+  bool _canPrefetchDiscounts(CatalogProductListState state) {
+    final grid = _pageLayout.element('product_grid');
+    return widget.isDiscounts &&
+        grid.enabled &&
+        grid.string('pagination_mode', 'load_more') == 'automatic' &&
+        state.items.isNotEmpty &&
+        state.hasNextPage &&
+        !state.isInitialLoading &&
+        !state.isRefreshing &&
+        !state.isLoadingMore &&
+        state.loadMoreError == null;
+  }
+
+  bool _onDiscountScroll(
+    ScrollNotification notification,
+    CatalogProductListController controller,
+  ) {
+    final metrics = notification.metrics;
+    if (_discountPageScheduled ||
+        notification.depth != 0 ||
+        metrics.axis != Axis.vertical) {
+      return false;
+    }
+    final forward = switch (notification) {
+      ScrollUpdateNotification(:final scrollDelta) =>
+        (scrollDelta ?? 0) > 0 && metrics.pixels > metrics.minScrollExtent,
+      OverscrollNotification(:final overscroll) => overscroll > 0,
+      _ => false,
+    };
+    final state = controller.state;
+    // Start page two at the first forward scroll. For later pages, wait until
+    // the shopper is approaching the end of the products already loaded.
+    final lead = (metrics.viewportDimension * 1.5).clamp(520.0, 1040.0);
+    if (!forward ||
+        (state.page > 1 && metrics.extentAfter > lead) ||
+        !_canPrefetchDiscounts(state)) {
+      return false;
+    }
+
+    final request = widget.request;
+    _discountPageScheduled = true;
+    // Scroll notifications can arrive during layout. Recheck after this frame
+    // so a changed query or another request cannot start stale work.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _discountPageScheduled = false;
+      if (!mounted || widget.request != request) return;
+      final current = controller.state;
+      if (current.page == state.page &&
+          current.search == state.search &&
+          current.sort == state.sort &&
+          current.filters == state.filters &&
+          _canPrefetchDiscounts(current)) {
+        unawaited(controller.loadMore());
+      }
+    });
+    return false;
   }
 
   @override
@@ -217,12 +280,12 @@ class _CatalogProductListViewState
           GoRouterState.of(context).uri.toString(),
           CatalogPageState.encode(controller),
         );
-        return _ProductListContent(
+        final content = _ProductListContent(
           controller: controller,
           scrollController: _scrollController,
           searchController: _searchController,
           showSearchField: widget.showSearchField,
-          pageLayout: widget.pageLayout ?? CmsPageLayout.fallback('catalog'),
+          pageLayout: _pageLayout,
           onSearchSubmitted: (String query) {
             final String term = query.trim();
             if (term.isNotEmpty) {
@@ -248,6 +311,12 @@ class _CatalogProductListViewState
                       : category.name,
                 );
           },
+        );
+        if (!widget.isDiscounts) return content;
+        return NotificationListener<ScrollNotification>(
+          onNotification: (notification) =>
+              _onDiscountScroll(notification, controller),
+          child: content,
         );
       },
     );

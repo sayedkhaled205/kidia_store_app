@@ -2036,63 +2036,70 @@ class _ProductTaxonomy extends StatelessWidget {
   Widget build(BuildContext context) {
     final ColorScheme colors = Theme.of(context).colorScheme;
     const labelStyle = TextStyle(fontWeight: FontWeight.w800);
-    return DecoratedBox(
-      key: product.brands.isNotEmpty
-          ? const Key('product-brand-section')
-          : null,
-      decoration: BoxDecoration(
-        color: colors.surfaceContainerLow,
+    final valueStyle = labelStyle.copyWith(color: colors.primary);
+    final hasBrand = product.brands.isNotEmpty;
+    final hasTags = product.tags.isNotEmpty;
+    const verticalPadding = EdgeInsets.symmetric(vertical: 10);
+    return Material(
+      key: hasBrand ? const Key('product-brand-section') : null,
+      color: colors.surfaceContainerLow,
+      shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: colors.outlineVariant),
+        side: BorderSide(color: colors.outlineVariant),
       ),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-        child: Wrap(
-          spacing: 16,
-          runSpacing: 6,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: <Widget>[
-            if (product.brands.isNotEmpty)
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text('${copy.brand}:', style: labelStyle),
-                  const SizedBox(width: 10),
-                  Flexible(
-                    child: Text(
-                      product.brands.map((brand) => brand.name).join('، '),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: labelStyle.copyWith(color: colors.primary),
-                    ),
+        padding: const EdgeInsets.symmetric(horizontal: 14),
+        child: SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (hasBrand) ...[
+                Text('${copy.brand}:', style: labelStyle),
+                const SizedBox(width: 10),
+                Padding(
+                  padding: verticalPadding,
+                  child: Text(
+                    product.brands.map((brand) => brand.name).join('، '),
+                    maxLines: 1,
+                    style: valueStyle,
                   ),
-                ],
-              ),
-            if (product.tags.isNotEmpty)
-              Wrap(
-                key: const Key('product-tags-section'),
-                spacing: 8,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  Text('${copy.tags}:', style: labelStyle),
-                  for (final tag in product.tags)
-                    ActionChip(
-                      key: ValueKey('product-tag-${tag.id}'),
-                      label: Text(
-                        tag.label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+                ),
+              ],
+              if (hasBrand && hasTags) const SizedBox(width: 16),
+              if (hasTags)
+                Row(
+                  key: const Key('product-tags-section'),
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text('${copy.tags}:', style: labelStyle),
+                    for (final tag in product.tags) ...[
+                      const SizedBox(width: 10),
+                      Semantics(
+                        link: true,
+                        child: InkWell(
+                          key: ValueKey('product-tag-${tag.id}'),
+                          onTap: () => context.push(
+                            Uri(
+                              path: '/tag/${tag.id}',
+                              queryParameters: {'name': tag.label},
+                            ).toString(),
+                          ),
+                          child: Padding(
+                            padding: verticalPadding,
+                            child: Text(
+                              tag.label,
+                              maxLines: 1,
+                              style: valueStyle,
+                            ),
+                          ),
+                        ),
                       ),
-                      onPressed: () => context.push(
-                        Uri(
-                          path: '/tag/${tag.id}',
-                          queryParameters: {'name': tag.label},
-                        ).toString(),
-                      ),
-                    ),
-                ],
-              ),
-          ],
+                    ],
+                  ],
+                ),
+            ],
+          ),
         ),
       ),
     );
