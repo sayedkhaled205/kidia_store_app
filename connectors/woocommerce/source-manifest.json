@@ -2496,8 +2496,8 @@
     "api/class-native-checkout-safety50.php": {
       "source": "connectors/woocommerce/source/api/class-native-checkout-safety50.php",
       "newline": "lf",
-      "source_sha256": "bf874bdf9413b12d6c9d673707deecd28b4017b2818e061eaae1d206027ed8d9",
-      "sha256": "bf874bdf9413b12d6c9d673707deecd28b4017b2818e061eaae1d206027ed8d9"
+      "source_sha256": "6fdfea33c5ea2ba4f943cce625fa3f2ef9600f2cd350be41a2a3277a281e4936",
+      "sha256": "6fdfea33c5ea2ba4f943cce625fa3f2ef9600f2cd350be41a2a3277a281e4936"
     },
     "api/class-native-customer-auth-endpoint.php": {
       "source": "connectors/woocommerce/source/api/class-native-customer-auth-endpoint.php",

@@ -84,13 +84,28 @@ namespace {
 		public array $meta = array();
 		public string $status = 'checkout-draft';
 		public string $via = 'store-api';
+		public string $type = 'shop_order';
+		public ?DateTimeImmutable $paid_at = null;
+		public ?bool $paid_flag = null;
+		public string $transaction_id = '';
+		public ?bool $stock_reduced = false;
 		public function __construct( public int $id = 0, public int $customer = 7, public $total = '0.00', public string $currency = 'EGP' ) {}
 		public function get_id(): int { return $this->id; }
 		public function get_customer_id(): int { return $this->customer; }
-		public function get_type(): string { return 'shop_order'; }
+		public function get_type(): string { return $this->type; }
 		public function get_created_via(): string { return $this->via; }
-		public function get_status(): string { return $this->status; }
-		public function is_paid(): bool { return in_array($this->status,['processing','completed'],true); }
+		public function get_status( string $context = 'view' ): string { return $this->status; }
+		public function is_paid(): bool { return $this->paid_flag ?? in_array( $this->status, array( 'processing', 'completed' ), true ); }
+		public function get_date_paid( string $context = 'view' ): ?DateTimeImmutable { return $this->paid_at; }
+		public function get_transaction_id( string $context = 'view' ): string { return $this->transaction_id; }
+		public function get_data_store(): object {
+			return new class( $this->id, $this->stock_reduced ) {
+				public function __construct( private int $order_id, private ?bool $reduced ) {}
+				public function get_stock_reduced( int $order_id ): ?bool {
+					return $order_id === $this->order_id ? $this->reduced : null;
+				}
+			};
+		}
 		public function needs_payment(): bool { return in_array($this->status,['pending','failed'],true); }
 		public function get_total( string $context = 'view' ) { return $this->total; }
 		public function get_currency(): string { return $this->currency; }
@@ -201,6 +216,44 @@ namespace {
 			return new WP_REST_Response( array( 'order_id' => $target->id, 'status' => $target->status, 'order_key' => 'NEVER-PERSIST-ORDER-KEY', 'payment_result' => array( 'payment_status' => 'pending' === $mode ? 'pending' : 'success', 'redirect_url' => 'https://fixture.example.invalid/order?key=NEVER-PERSIST' ) ), 200 );
 		};
 	}
+	/** The exact error shape returned by Woo's Store API after a reservation failure. */
+	function stock_error50( string $code = 'woocommerce_product_not_enough_stock', int $status = 403, $body_status = 403 ): WP_REST_Response {
+		return new WP_REST_Response( array(
+			'code' => $code,
+			'message' => 'PRIVATE-WOO-DIAGNOSTIC',
+			'data' => array( 'status' => $body_status ),
+		), $status );
+	}
+
+	function reservation50( WC_Order $order, int $minutes = 30 ): void {
+		check50( $minutes === apply_filters( 'woocommerce_order_hold_stock_minutes', $minutes, $order ), 'Native proof must not change the stock hold duration.' );
+	}
+
+	function stock_callback50( MobiShop_Native_Checkout_Safety50 $api, $response, ?Closure $reservation = null, ?Closure $after = null ): Closure {
+		return function () use ( $api, $response, $reservation, $after ) {
+			++$GLOBALS['core_calls50'];
+			$order = new WC_Order( 0, $GLOBALS['user50'] );
+			$api->before_save( $order );
+			$order->id = 100 + $GLOBALS['core_calls50'];
+			$GLOBALS['orders50'][ $order->id ] = clone $order;
+			$api->after_save( $order );
+			$api->validate_final( $order, new WP_Error() );
+			( $reservation ?? 'reservation50' )( $order );
+			if ( $after ) {
+				$after( $order );
+			}
+			return $response;
+		};
+	}
+
+	function assert_stock_unknown50( $response, Memory_Store50 $store, string $case ): void {
+		check50( 503 === status50( $response ) && 'mobishop_native_checkout50_outcome_unknown' === $response->get_data()['code'], 'Unproved stock outcome: ' . $case );
+		check50( 1 === count( $store->buyers ), 'Retain buyer lock: ' . $case );
+		$attempts = reset( $store->attempts );
+		check50( 'in_progress' === reset( $attempts )['state'], 'Keep unresolved attempt: ' . $case );
+		check50( 0 === $GLOBALS['payment50'] && 0 === $GLOBALS['stock50'] && false === $GLOBALS['cart_empty50'], 'No payment, stock reduction or cart clearing: ' . $case );
+	}
+
 	function dispatch50( MobiShop_Native_Checkout_Safety50 $api, WP_REST_Request $request, Closure $callback ) { return $api->dispatch( null, $request, $request->get_route(), array( 'callback' => $callback ) ); }
 	function wp_dispatch50( WP_REST_Request $request, Closure $callback ) { $GLOBALS['handler50'] = array( 'callback' => $callback, 'permission_callback' => fn() => true ); return ( new WP_REST_Server() )->dispatch( $request ); }
 	function recover50( MobiShop_Native_Checkout_Safety50 $api, string $key = 'fixture-key-A', int $customer = 7 ) { $request = request50( $key, $customer ); $request->body = array( 'key' => $key ); $request->route = '/mobishop/v1/customer/checkout-attempts/' . $key; $request->method = 'GET'; return $api->recover( $request ); }
@@ -419,6 +472,107 @@ namespace {
 		$result = recover50( $api, 'fixture-key-A', 9 ); check50( 404 === status50( $result ) && ! isset( $result->get_data()['attempt_key'] ), 'Foreign buyer cannot recover rejection proof.' );
 		$GLOBALS['user50'] = 7; check50( 404 === status50( recover50( $api, 'absent-key' ) ), 'Different key has no inferred proof.' );
 		$persisted = json_encode( $store->attempts ); foreach ( array( 'PRIVATE-', 'SESSION-', 'CART-', 'billing_address', 'private@example.invalid', 'fixture-key-A' ) as $private ) { check50( ! str_contains( $persisted, $private ), 'No raw ' . $private . ' persisted.' ); }
+	} );
+
+	test50( 'only exact observed Woo stock rejection settles and same key uses recovery', function () {
+		foreach ( array( 'woocommerce_product_not_enough_stock', 'woocommerce_product_out_of_stock' ) as $code ) {
+			[ $api, $store ] = fixture50();
+			$result = wp_dispatch50( request50(), stock_callback50( $api, stock_error50( $code ) ) );
+			$data = $result->get_data();
+			check50( 409 === status50( $result ) && 50 === $data['protocol'] && false === $data['automatic_replay'], 'Return a typed terminal rejection without automatic replay.' );
+			check50( 'mobishop_native_checkout50_rejected_before_payment' === $data['code'] && 'rejected_before_payment' === $data['state'] && 'stock_unavailable' === $data['reason'], 'Expose the authoritative stock rejection without inferring a network failure.' );
+			check50( str_contains( $result->headers['Cache-Control'] ?? '', 'no-store' ) && ! str_contains( json_encode( $data ), 'PRIVATE-WOO-DIAGNOSTIC' ), 'Do not cache or expose the underlying Woo error text.' );
+
+			$attempts = reset( $store->attempts );
+			$row = reset( $attempts );
+			check50( 'rejected_before_payment' === $row['state'] && '' === $row['payment_status'] && 1 === $row['guard_passed'] && 1 === $row['dispatch_finished'], 'Settle the owned and completed attempt with no payment.' );
+			check50( ! $store->buyers && 1 === count( $GLOBALS['orders50'] ) && 'checkout-draft' === wc_get_order( $row['order_id'] )->get_status(), 'Release only the buyer claim and preserve the unpaid order.' );
+
+			$replayed = dispatch50( $api, request50(), core50( $api ) );
+			$recovered = recover50( $api );
+			foreach ( array( $replayed, $recovered ) as $outcome ) {
+				$body = $outcome->get_data();
+				check50( 409 === status50( $outcome ) && 50 === $body['protocol'] && 'mobishop_native_checkout50_rejected_before_payment' === $body['code'] && 'rejected_before_payment' === $body['state'] && false === $body['automatic_replay'], 'Same key and existing app recovery see the durable rejection.' );
+			}
+			check50( 1 === $GLOBALS['core_calls50'] && 1 === count( $GLOBALS['orders50'] ) && 0 === $GLOBALS['payment50'] && 0 === $GLOBALS['stock50'] && false === $GLOBALS['cart_empty50'], 'Replay cannot call Woo, pay, reduce stock or alter the cart.' );
+			$GLOBALS['user50'] = 9;
+			check50( 404 === status50( recover50( $api, 'fixture-key-A', 9 ) ), 'Other buyers cannot recover the rejection.' );
+		}
+	} );
+
+	test50( 'stock-looking response needs the exact Woo envelope and positive reservation', function () {
+		foreach ( array(
+			'generic forbidden' => stock_error50( 'rest_forbidden' ),
+			'generic stock-like code' => stock_error50( 'plugin_woocommerce_product_not_enough_stock' ),
+			'known code with 503' => stock_error50( 'woocommerce_product_not_enough_stock', 503 ),
+			'wrong body status' => stock_error50( 'woocommerce_product_not_enough_stock', 403, 409 ),
+			'string body status' => stock_error50( 'woocommerce_product_not_enough_stock', 403, '403' ),
+			'wrong envelope' => new WP_REST_Response( array( 'code' => 'woocommerce_product_not_enough_stock', 'status' => 403 ), 403 ),
+			'raw WP error' => new WP_Error( 'woocommerce_product_not_enough_stock', '', array( 'status' => 403 ) ),
+		) as $case => $response ) {
+			[ $api, $store ] = fixture50();
+			assert_stock_unknown50( dispatch50( $api, request50(), stock_callback50( $api, $response ) ), $store, $case );
+		}
+		foreach ( array(
+			'unobserved reservation' => static fn() => null,
+			'disabled reservation' => static fn( $order ) => reservation50( $order, 0 ),
+			'foreign reservation order' => static fn( $order ) => reservation50( new WC_Order( $order->id + 1, 9 ) ),
+		) as $case => $reservation ) {
+			[ $api, $store ] = fixture50();
+			assert_stock_unknown50( dispatch50( $api, request50(), stock_callback50( $api, stock_error50(), $reservation ) ), $store, $case );
+		}
+	} );
+
+	test50( 'stock rejection requires a matching persisted draft without payment or stock reduction', function () {
+		foreach ( array(
+			'paid predicate' => static function ( $stored ) { $stored->paid_flag = true; },
+			'paid date' => static function ( $stored ) { $stored->paid_at = new DateTimeImmutable( '2026-12-12T00:00:00Z' ); },
+			'transaction recorded' => static function ( $stored ) { $stored->transaction_id = 'fixture-already-dispatched'; },
+			'stock reduced' => static function ( $stored ) { $stored->stock_reduced = true; },
+			'stock flag unknown' => static function ( $stored ) { $stored->stock_reduced = null; },
+			'non-draft persisted status' => static function ( $stored ) { $stored->status = 'pending'; },
+			'wrong order origin' => static function ( $stored ) { $stored->via = 'website'; },
+			'wrong order type' => static function ( $stored ) { $stored->type = 'shop_order_refund'; },
+			'wrong recorded customer' => static function ( $stored ) { $stored->customer = 9; },
+			'wrong persisted attempt marker' => static function ( $stored ) { $stored->meta['_mobishop_native_attempt50'] = str_repeat( 'a', 64 ); },
+			'wrong persisted buyer marker' => static function ( $stored ) { $stored->meta['_mobishop_native_buyer50'] = str_repeat( 'b', 64 ); },
+		) as $case => $alter ) {
+			[ $api, $store ] = fixture50();
+			$after = static function ( WC_Order $order ) use ( $alter ): void {
+				$alter( $GLOBALS['orders50'][ $order->id ] );
+			};
+			assert_stock_unknown50( dispatch50( $api, request50(), stock_callback50( $api, stock_error50(), null, $after ) ), $store, $case );
+		}
+	} );
+
+	test50( 'late stock-looking responses and unconfirmed storage retain checkout recovery', function () {
+		[ $api, $store ] = fixture50();
+		$late = static fn( WC_Order $order ) => $api->validate_before_gateway( $order );
+		assert_stock_unknown50( dispatch50( $api, request50(), stock_callback50( $api, stock_error50(), null, $late ) ), $store, 'gateway boundary reached' );
+
+		foreach ( array( 'finish', 'settlement' ) as $failure ) {
+			[ $api, $store ] = fixture50();
+			$store->$failure = false;
+			assert_stock_unknown50( dispatch50( $api, request50(), stock_callback50( $api, stock_error50() ) ), $store, 'storage ' . $failure );
+		}
+		foreach ( array( 'customer_id', 'order_id', 'buyer_scope', 'attempt_hash', 'cart_scope', 'guard_passed', 'payment_status' ) as $field ) {
+			[ $api, $store ] = fixture50();
+			$alter_claim = static function () use ( $store, $field ): void {
+				$buyer = array_key_first( $store->attempts );
+				$attempt = array_key_first( $store->attempts[ $buyer ] );
+				$store->attempts[ $buyer ][ $attempt ][ $field ] = null;
+			};
+			assert_stock_unknown50( dispatch50( $api, request50(), stock_callback50( $api, stock_error50(), null, $alter_claim ) ), $store, 'modified ' . $field );
+		}
+		[ $api, $store ] = fixture50();
+		$foreign_cart = static function () use ( $store ): void {
+			$store->carts[ array_key_first( $store->carts ) ] = str_repeat( 'c', 64 );
+		};
+		assert_stock_unknown50( dispatch50( $api, request50(), stock_callback50( $api, stock_error50(), null, $foreign_cart ) ), $store, 'cart ownership lost' );
+
+		[ $api, $store ] = fixture50();
+		$revoked = static function (): void { unset( $GLOBALS['auth50']['SESSION-A-DO-NOT-PERSIST'] ); };
+		assert_stock_unknown50( dispatch50( $api, request50(), stock_callback50( $api, stock_error50(), null, $revoked ) ), $store, 'session revoked' );
 	} );
 
 	/** SQL-shape/fault stub exercises production storage, NOT real DB locking. */
