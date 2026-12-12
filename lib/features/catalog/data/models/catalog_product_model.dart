@@ -68,7 +68,7 @@ class CatalogProductModel extends CatalogProduct {
       sku: CatalogJson.string(json['sku']),
       ean: _ean(json),
       soldIndividually: CatalogJson.boolean(json['sold_individually']),
-      maxPurchaseQuantity: CatalogJson.purchaseQuantityLimit(
+      maxPurchaseQuantity: CatalogJson.storeApiPurchaseQuantityLimit(
         CatalogJson.object(json['add_to_cart'])?['maximum'],
       ),
       summary: CatalogJson.string(json['summary'] ?? json['short_description']),

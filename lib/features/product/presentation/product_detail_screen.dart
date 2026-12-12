@@ -174,7 +174,7 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
           child: _buildBody(copy, layout),
         ),
         bottomNavigationBar:
-            layout.element('purchase_bar').enabled &&
+            layout.footer.enabled &&
                 layout.footer.string('style', 'product_action') ==
                     'product_action' &&
                 !(_footerHidden &&
@@ -302,11 +302,14 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
     return CustomScrollView(
       slivers: [
         SliverToBoxAdapter(
-          child: _ProductGallery(
-            key: _galleryKey,
-            images: images,
-            productName: '',
-            settings: gallery,
+          child: CmsElementFrame(
+            component: gallery,
+            child: _ProductGallery(
+              key: _galleryKey,
+              images: images,
+              productName: '',
+              settings: gallery,
+            ),
           ),
         ),
         SliverToBoxAdapter(
@@ -454,9 +457,26 @@ class _ProductContentState extends State<_ProductContent> {
     );
     final CatalogMoney money = controller.displayedPrice ?? product.prices;
     final bool inStock = variation?.isInStock ?? product.isInStock;
+    final CmsPageComponent gallerySettings = pageLayout.element(
+      'image_gallery',
+    );
     final CmsPageComponent tabsSettings = pageLayout.element('product_tabs');
+    final CmsPageComponent summarySettings = pageLayout.element(
+      'product_summary',
+    );
     final CmsPageComponent variationSettings = pageLayout.element('variations');
+    final showBrand =
+        summarySettings.boolean('show_brand', true) &&
+        product.brands.isNotEmpty;
+    final showTags =
+        summarySettings.boolean('show_tags', true) && product.tags.isNotEmpty;
     final List<ProductOptionGroup> optionGroups = controller.optionGroups;
+    final labels = controller.selectedAttributeLabels;
+    final String? selectedColor = optionGroups
+        .where((group) => group.isColor)
+        .map((group) => labels[group.key])
+        .whereType<String>()
+        .firstOrNull;
     final bool quantityBelowOptions = showsQuantityBelowOptions(
       variationSettings,
     );
@@ -480,14 +500,14 @@ class _ProductContentState extends State<_ProductContent> {
     final bool summaryBeforeTabs = tabsSettings.boolean('after_summary', false);
     Widget summary() => CmsElementFrame(
       key: overviewKey,
-      component: pageLayout.element('product_summary'),
+      component: summarySettings,
       child: _PatPatProductSummary(
         product: product,
         variation: variation,
         money: money,
         inStock: inStock,
-        selectedAttributes: controller.selectedAttributeLabels,
-        settings: pageLayout.element('product_summary'),
+        selectedColor: selectedColor,
+        settings: summarySettings,
         copy: copy,
       ),
     );
@@ -514,20 +534,19 @@ class _ProductContentState extends State<_ProductContent> {
     return CustomScrollView(
       key: const Key('product-detail-scroll'),
       slivers: <Widget>[
-        if (pageLayout.element('image_gallery').enabled)
+        if (gallerySettings.enabled)
           SliverToBoxAdapter(
-            child: PreviewEditRegion(
-              page: 'product',
-              target: pageLayout.element('image_gallery').id,
+            child: CmsElementFrame(
+              component: gallerySettings,
               child: _ProductGallery(
                 key: widget.galleryKey,
                 images: images,
                 productName: product.name,
-                settings: pageLayout.element('image_gallery'),
+                settings: gallerySettings,
               ),
             ),
           ),
-        if (summaryBeforeTabs && pageLayout.element('product_summary').enabled)
+        if (summaryBeforeTabs && summarySettings.enabled)
           SliverToBoxAdapter(
             child: Padding(
               padding: EdgeInsets.symmetric(
@@ -569,21 +588,7 @@ class _ProductContentState extends State<_ProductContent> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
-                if (!summaryBeforeTabs &&
-                    pageLayout.element('product_summary').enabled)
-                  CmsElementFrame(
-                    key: overviewKey,
-                    component: pageLayout.element('product_summary'),
-                    child: _PatPatProductSummary(
-                      product: product,
-                      variation: variation,
-                      money: money,
-                      inStock: inStock,
-                      selectedAttributes: controller.selectedAttributeLabels,
-                      settings: pageLayout.element('product_summary'),
-                      copy: copy,
-                    ),
-                  ),
+                if (!summaryBeforeTabs && summarySettings.enabled) summary(),
                 if (showVariations) ...<Widget>[
                   const SizedBox(height: 24),
                   CmsElementFrame(
@@ -598,8 +603,18 @@ class _ProductContentState extends State<_ProductContent> {
                             copy: copy,
                             settings: variationSettings,
                           ),
-                        if (!usesHostedOdooCart297 && product.hasVariations)
-                          ProductAvailabilityNotice(controller: controller),
+                        if (product.hasVariations &&
+                            showsAvailableQuantity(variationSettings))
+                          ProductAvailabilityNotice(
+                            controller: controller,
+                            textColor: _cmsColor(
+                              variationSettings.string(
+                                'available_quantity_color',
+                                '',
+                              ),
+                              Theme.of(context).colorScheme.error,
+                            ),
+                          ),
                         if (quantityBelowOptions) ...<Widget>[
                           if (optionGroups.isNotEmpty)
                             const SizedBox(height: 12),
@@ -643,8 +658,17 @@ class _ProductContentState extends State<_ProductContent> {
                       ? 12
                       : 28,
                 ),
-                if (product.brands.isNotEmpty || product.tags.isNotEmpty) ...[
-                  _ProductTaxonomy(product: product, copy: copy),
+                if (showBrand || showTags) ...[
+                  PreviewEditRegion(
+                    page: 'product',
+                    target: summarySettings.id,
+                    child: _ProductTaxonomy(
+                      product: product,
+                      copy: copy,
+                      showBrand: showBrand,
+                      showTags: showTags,
+                    ),
+                  ),
                   const SizedBox(height: 12),
                 ],
                 if (pageLayout.element('description').enabled)
@@ -721,7 +745,11 @@ class _ProductTabsDelegate extends SliverPersistentHeaderDelegate {
   final ValueChanged<String> onSelected;
 
   @override
-  double get minExtent => settings.number('height', 64).clamp(44, 88);
+  double get minExtent =>
+      settings.number('height', 64).clamp(44.0, 88.0) +
+      2 * settings.number('padding_vertical', 0).clamp(0.0, 40.0) +
+      settings.number('space_up', 0).clamp(0.0, 80.0) +
+      settings.number('space_down', 0).clamp(0.0, 80.0);
 
   @override
   double get maxExtent => minExtent;
@@ -732,9 +760,8 @@ class _ProductTabsDelegate extends SliverPersistentHeaderDelegate {
     double shrinkOffset,
     bool overlapsContent,
   ) {
-    return PreviewEditRegion(
-      page: 'product',
-      target: settings.id,
+    return CmsElementFrame(
+      component: settings,
       child: _ProductTabsBar(
         settings: settings,
         tabs: tabs,
@@ -859,7 +886,10 @@ class _ProductTabsBarState extends State<_ProductTabsBar> {
     final double minimumWidth =
         MediaQuery.sizeOf(context).width / widget.tabs.length.clamp(1, 3);
     return Material(
-      color: Colors.white,
+      color: _cmsColor(
+        widget.settings.string('background_color', '#FFFFFF'),
+        Colors.white,
+      ),
       elevation: widget.elevated ? 2 : 0,
       child: ListView.builder(
         key: const Key('product-tabs'),
@@ -915,7 +945,7 @@ class _PatPatProductSummary extends StatelessWidget {
     required this.variation,
     required this.money,
     required this.inStock,
-    required this.selectedAttributes,
+    required this.selectedColor,
     required this.settings,
     required this.copy,
   });
@@ -924,7 +954,7 @@ class _PatPatProductSummary extends StatelessWidget {
   final CatalogVariation? variation;
   final CatalogMoney money;
   final bool inStock;
-  final Map<String, String> selectedAttributes;
+  final String? selectedColor;
   final CmsPageComponent settings;
   final _ProductCopy copy;
 
@@ -997,12 +1027,11 @@ class _PatPatProductSummary extends StatelessWidget {
           ),
         ],
         if (settings.boolean('show_selected_color', true) &&
-            selectedAttributes.entries.any(
-              (entry) => entry.key.toLowerCase().contains('color'),
-            )) ...<Widget>[
+            selectedColor != null) ...<Widget>[
           const SizedBox(height: 18),
           Text(
-            'Color   ${selectedAttributes.entries.firstWhere((entry) => entry.key.toLowerCase().contains('color')).value}',
+            '${copy.color}   $selectedColor',
+            key: const Key('product-selected-color'),
             style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
           ),
         ],
@@ -1274,14 +1303,27 @@ class _RelatedProductsSectionState extends State<_RelatedProductsSection> {
                   builder: (context, constraints) {
                     final columns = widget.settings
                         .number('columns', 2)
-                        .clamp(1, 3)
+                        .clamp(1, 4)
                         .round();
                     final gap = widget.settings
                         .number('gap', 2)
-                        .clamp(0, 24)
+                        .clamp(0, 32)
+                        .toDouble();
+                    // Older designs without these saved controls retain their
+                    // original spacing inside the page's content padding.
+                    final sidePadding = widget.settings
+                        .number('outer_horizontal_padding', 0)
+                        .clamp(0, 40)
+                        .toDouble();
+                    final topSpacing = widget.settings
+                        .number('top_spacing', 0)
+                        .clamp(0, 48)
                         .toDouble();
                     final width =
-                        (constraints.maxWidth - gap * (columns - 1)) / columns;
+                        (constraints.maxWidth -
+                            sidePadding * 2 -
+                            gap * (columns - 1)) /
+                        columns;
                     final saved = widget.settings.settings;
                     final cardOverrides = <String, dynamic>{
                       ...saved,
@@ -1304,24 +1346,32 @@ class _RelatedProductsSectionState extends State<_RelatedProductsSection> {
                         ...cardOverrides,
                       },
                     );
-                    return Wrap(
-                      spacing: gap,
-                      runSpacing: gap,
-                      children: products
-                          .map(
-                            (product) => SizedBox(
-                              width: width,
-                              child: CatalogProductCard(
-                                product: product,
-                                fitImageRatio: true,
-                                settings: cardSettings,
-                                sharedStyleOverrides: cardOverrides,
-                                onTap: () =>
-                                    context.push('/product/${product.id}'),
+                    return Padding(
+                      padding: EdgeInsets.fromLTRB(
+                        sidePadding,
+                        topSpacing,
+                        sidePadding,
+                        0,
+                      ),
+                      child: Wrap(
+                        spacing: gap,
+                        runSpacing: gap,
+                        children: products
+                            .map(
+                              (product) => SizedBox(
+                                width: width,
+                                child: CatalogProductCard(
+                                  product: product,
+                                  fitImageRatio: true,
+                                  settings: cardSettings,
+                                  sharedStyleOverrides: cardOverrides,
+                                  onTap: () =>
+                                      context.push('/product/${product.id}'),
+                                ),
                               ),
-                            ),
-                          )
-                          .toList(growable: false),
+                            )
+                            .toList(growable: false),
+                      ),
                     );
                   },
                 ),
@@ -1733,7 +1783,7 @@ class _ProductOptionPicker extends ConsumerWidget {
                 ),
               ),
               if (settings?.boolean('show_size_chart', true) == true &&
-                  group.label.toLowerCase().contains('size'))
+                  group.isSize)
                 TextButton(
                   key: const Key('product-size-chart'),
                   onPressed: () => showModalBottomSheet<void>(
@@ -1911,8 +1961,14 @@ class _ProductOptionsSheet extends ConsumerWidget {
                     copy: copy,
                     settings: settings,
                   ),
-                if (!usesHostedOdooCart297)
-                  ProductAvailabilityNotice(controller: controller),
+                if (showsAvailableQuantity(settings))
+                  ProductAvailabilityNotice(
+                    controller: controller,
+                    textColor: _cmsColor(
+                      settings?.string('available_quantity_color', '') ?? '',
+                      Theme.of(context).colorScheme.error,
+                    ),
+                  ),
                 if (showsQuantityBelowOptions(settings)) ...<Widget>[
                   const SizedBox(height: 12),
                   ProductQuantitySelector(controller: controller),
@@ -2027,72 +2083,84 @@ class _DetailsSection extends StatelessWidget {
 }
 
 class _ProductTaxonomy extends StatelessWidget {
-  const _ProductTaxonomy({required this.product, required this.copy});
+  const _ProductTaxonomy({
+    required this.product,
+    required this.copy,
+    required this.showBrand,
+    required this.showTags,
+  });
 
   final CatalogProduct product;
   final _ProductCopy copy;
+  final bool showBrand;
+  final bool showTags;
 
   @override
   Widget build(BuildContext context) {
     final ColorScheme colors = Theme.of(context).colorScheme;
     const labelStyle = TextStyle(fontWeight: FontWeight.w800);
-    return DecoratedBox(
-      key: product.brands.isNotEmpty
-          ? const Key('product-brand-section')
-          : null,
-      decoration: BoxDecoration(
-        color: colors.surfaceContainerLow,
+    final valueStyle = labelStyle.copyWith(color: colors.primary);
+    const verticalPadding = EdgeInsets.symmetric(vertical: 10);
+    return Material(
+      key: showBrand ? const Key('product-brand-section') : null,
+      color: colors.surfaceContainerLow,
+      shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: colors.outlineVariant),
+        side: BorderSide(color: colors.outlineVariant),
       ),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-        child: Wrap(
-          spacing: 16,
-          runSpacing: 6,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: <Widget>[
-            if (product.brands.isNotEmpty)
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text('${copy.brand}:', style: labelStyle),
-                  const SizedBox(width: 10),
-                  Flexible(
-                    child: Text(
-                      product.brands.map((brand) => brand.name).join('، '),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: labelStyle.copyWith(color: colors.primary),
-                    ),
+        padding: const EdgeInsets.symmetric(horizontal: 14),
+        child: SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (showBrand) ...[
+                Text('${copy.brand}:', style: labelStyle),
+                const SizedBox(width: 10),
+                Padding(
+                  padding: verticalPadding,
+                  child: Text(
+                    product.brands.map((brand) => brand.name).join('، '),
+                    maxLines: 1,
+                    style: valueStyle,
                   ),
-                ],
-              ),
-            if (product.tags.isNotEmpty)
-              Wrap(
-                key: const Key('product-tags-section'),
-                spacing: 8,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  Text('${copy.tags}:', style: labelStyle),
-                  for (final tag in product.tags)
-                    ActionChip(
-                      key: ValueKey('product-tag-${tag.id}'),
-                      label: Text(
-                        tag.label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+                ),
+              ],
+              if (showBrand && showTags) const SizedBox(width: 16),
+              if (showTags)
+                Row(
+                  key: const Key('product-tags-section'),
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text('${copy.tags}:', style: labelStyle),
+                    for (final tag in product.tags) ...[
+                      const SizedBox(width: 10),
+                      Semantics(
+                        link: true,
+                        child: InkWell(
+                          key: ValueKey('product-tag-${tag.id}'),
+                          onTap: () => context.push(
+                            Uri(
+                              path: '/tag/${tag.id}',
+                              queryParameters: {'name': tag.label},
+                            ).toString(),
+                          ),
+                          child: Padding(
+                            padding: verticalPadding,
+                            child: Text(
+                              tag.label,
+                              maxLines: 1,
+                              style: valueStyle,
+                            ),
+                          ),
+                        ),
                       ),
-                      onPressed: () => context.push(
-                        Uri(
-                          path: '/tag/${tag.id}',
-                          queryParameters: {'name': tag.label},
-                        ).toString(),
-                      ),
-                    ),
-                ],
-              ),
-          ],
+                    ],
+                  ],
+                ),
+            ],
+          ),
         ),
       ),
     );
@@ -3115,6 +3183,7 @@ class _ProductCopy {
   String get share => arabic ? 'مشاركة' : 'Share';
   String get save => arabic ? 'حفظ' : 'Save';
   String get sku => arabic ? 'رمز المنتج' : 'SKU';
+  String get color => arabic ? 'اللون' : 'Color';
 
   String barcodeLabel(String code, {required bool parentFallback}) {
     final isGtin = RegExp(r'^(?:[0-9]{8}|[0-9]{12,14})$').hasMatch(code);

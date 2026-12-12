@@ -10,11 +10,20 @@ bool showsQuantityBelowOptions(CmsPageComponent? variations) {
       variations.boolean('show_quantity', false);
 }
 
+bool showsAvailableQuantity(CmsPageComponent? variations) =>
+    !usesHostedOdooCart297 &&
+    (variations?.boolean('show_available_quantity', true) ?? true);
+
 /// The store's known purchase limit for the selected options.
 class ProductAvailabilityNotice extends StatelessWidget {
-  const ProductAvailabilityNotice({required this.controller, super.key});
+  const ProductAvailabilityNotice({
+    required this.controller,
+    this.textColor,
+    super.key,
+  });
 
   final ProductDetailController controller;
+  final Color? textColor;
 
   @override
   Widget build(BuildContext context) {
@@ -23,31 +32,21 @@ class ProductAvailabilityNotice extends StatelessWidget {
 
     final bool arabic = Localizations.localeOf(context).languageCode == 'ar';
     final ThemeData theme = Theme.of(context);
-    final Color color = theme.colorScheme.error;
     return Align(
       alignment: AlignmentDirectional.centerEnd,
       child: Padding(
         padding: const EdgeInsets.only(bottom: 4),
         child: Semantics(
           liveRegion: true,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(Icons.schedule_rounded, size: 16, color: color),
-              const SizedBox(width: 6),
-              Flexible(
-                child: Text(
-                  arabic
-                      ? 'المتاح للطلب: $available'
-                      : 'Available to order: $available',
-                  key: const Key('selected-variation-available-quantity'),
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: color,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-            ],
+          child: Text(
+            arabic
+                ? 'المتاح للطلب: $available'
+                : 'Available to order: $available',
+            key: const Key('selected-variation-available-quantity'),
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: textColor ?? theme.colorScheme.error,
+              fontWeight: FontWeight.w600,
+            ),
           ),
         ),
       ),

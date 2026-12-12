@@ -20,6 +20,25 @@ import '../data/cart_test_fixture.dart';
 
 void main() {
   viewportRotationTests('Cart', (tester, size) => _pumpCart(tester, _WidgetCartRepository()));
+  testWidgets('WooCommerce quantity limit disables the cart increase button', (
+    tester,
+  ) async {
+    final json = cartJsonFixture();
+    final item = (json['items'] as List<dynamic>).single as Map<String, dynamic>;
+    (item['quantity_limits'] as Map<String, dynamic>)['maximum'] = 1;
+    item['images'] = <dynamic>[];
+    final repository = _WidgetCartRepository(
+      current: CartModel.fromJson(json).toEntity(),
+    );
+    await _pumpCart(tester, repository);
+    await tester.pumpAndSettle();
+
+    final increase = find.byKey(const Key('increase-cart-key-1'));
+    expect(tester.widget<IconButton>(increase).onPressed, isNull);
+    await tester.tap(increase);
+    await tester.pumpAndSettle();
+    expect(repository.updatedQuantities, isEmpty);
+  });
   testWidgets(
     'published cart layout and sizes update mounted UI and preserve coupon input',
     (tester) async {

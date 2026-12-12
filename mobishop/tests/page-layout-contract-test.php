@@ -352,17 +352,26 @@ foreach ( array( array( '72', 72 ), array( '1', 1 ), array( 'All', 'all' ), arra
 $product_layout = $store->get_layout( 'product' );
 $product_elements = array_column( $product_layout['elements'], 'settings', 'type' );
 mobishop_page_assert( false === $product_elements['product_summary']['show_ean'], 'EAN is opt-in on an existing product layout.' );
+mobishop_page_assert( true === $product_elements['product_summary']['show_brand'] && true === $product_elements['product_summary']['show_tags'], 'Existing product layouts display both brand and tags.' );
 mobishop_page_assert( false === $product_elements['variations']['show_quantity'], 'Quantity below variations is opt-in on an existing product layout.' );
+mobishop_page_assert( true === $product_elements['variations']['show_available_quantity'], 'Existing product layouts show available quantity by default.' );
+mobishop_page_assert( '#D92D20' === $product_elements['variations']['available_quantity_color'], 'Available quantity uses the default app color.' );
 foreach ( $product_layout['elements'] as &$element ) {
 	if ( 'product_summary' === $element['type'] ) {
 		$element['settings']['show_ean'] = '1';
+		$element['settings']['show_brand'] = '0';
 	} elseif ( 'variations' === $element['type'] ) {
 		$element['settings']['show_quantity'] = '1';
+		$element['settings']['show_available_quantity'] = '0';
+		$element['settings']['available_quantity_color'] = '#2F806E';
 	}
 }
 unset( $element );
 $store->save_layout( 'product', $product_layout );
 $product_elements = array_column( $store->get_layout( 'product' )['elements'], 'settings', 'type' );
 mobishop_page_assert( true === $product_elements['product_summary']['show_ean'], 'EAN must save and reload.' );
+mobishop_page_assert( false === $product_elements['product_summary']['show_brand'] && true === $product_elements['product_summary']['show_tags'], 'Brand and tags have independent visibility.' );
 mobishop_page_assert( true === $product_elements['variations']['show_quantity'], 'Quantity below variations must save and reload.' );
+mobishop_page_assert( false === $product_elements['variations']['show_available_quantity'], 'Available quantity must save independently of the quantity selector.' );
+mobishop_page_assert( '#2F806E' === $product_elements['variations']['available_quantity_color'], 'Available quantity color must save and reload.' );
 fwrite( STDOUT, "Page-layout contract test passed for all application pages.\n" );
