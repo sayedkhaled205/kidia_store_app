@@ -2538,8 +2538,8 @@
     "api/class-product-variation-endpoint.php": {
       "source": "connectors/woocommerce/source/api/class-product-variation-endpoint.php",
       "newline": "lf",
-      "source_sha256": "92fae3eb9a7d10a5af559cff9340424805ff44e654f3516e387d91aa62cd146a",
-      "sha256": "92fae3eb9a7d10a5af559cff9340424805ff44e654f3516e387d91aa62cd146a"
+      "source_sha256": "47baceb8eea853652ac4b6b0ab0318b1aa0cd3d4d25718dbbdaf17a9bb7fbd67",
+      "sha256": "47baceb8eea853652ac4b6b0ab0318b1aa0cd3d4d25718dbbdaf17a9bb7fbd67"
     },
     "api/class-splash-screen-endpoint.php": {
       "source": "connectors/woocommerce/source/api/class-splash-screen-endpoint.php",

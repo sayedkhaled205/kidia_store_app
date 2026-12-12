@@ -85,7 +85,12 @@ final class MobiShop_Product_Variation_Endpoint {
 
 		$variations       = array();
 		$attribute_matrix = $this->get_parent_attribute_matrix( $product );
-		foreach ( $product->get_children() as $variation_id ) {
+		$variation_ids    = $product->get_children();
+		if ( is_array( $variation_ids ) && count( $variation_ids ) > 1 ) {
+			// Batch the post and metadata reads Woo would otherwise make per child.
+			_prime_post_caches( $variation_ids );
+		}
+		foreach ( $variation_ids as $variation_id ) {
 			$variation = wc_get_product( $variation_id );
 			if ( ! $variation instanceof WC_Product_Variation
 				|| $product->get_id() !== $variation->get_parent_id()
