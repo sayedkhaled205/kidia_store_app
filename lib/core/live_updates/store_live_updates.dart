@@ -12,6 +12,7 @@ final class StoreLiveUpdates {
     required this.transport,
     required String configuredOrigin,
     required this.currentSessionToken,
+    this.canDeferInitialGuestRead,
     this.interval = const Duration(seconds: 15),
     this.maxBackoff = const Duration(seconds: 60),
     this.coalesceDelay = const Duration(milliseconds: 100),
@@ -28,6 +29,7 @@ final class StoreLiveUpdates {
 
   final StoreChangeTransport transport;
   final String? Function() currentSessionToken;
+  final Future<bool> Function()? canDeferInitialGuestRead;
   final Duration interval;
   final Duration maxBackoff;
   final Duration coalesceDelay;
@@ -40,6 +42,8 @@ final class StoreLiveUpdates {
   String? _scope;
   String? _scopeToken;
   bool _active = false;
+  bool _hasActivated = false;
+  bool _checkingInitialGuest = false;
   bool _disposed = false;
   bool _pendingRead = false;
   bool _pendingForce = false;
@@ -58,8 +62,37 @@ final class StoreLiveUpdates {
     _timer?.cancel();
     _hintTimer?.cancel();
     _hintTimer = null;
-    if (!value) _queue.drain();
-    if (value) unawaited(reconcile(force: true));
+    _checkingInitialGuest = false;
+    if (!value) {
+      _queue.drain();
+      return;
+    }
+    final firstActivation = !_hasActivated;
+    _hasActivated = true;
+    final canDefer = canDeferInitialGuestRead;
+    if (firstActivation && currentSessionToken() == null && canDefer != null) {
+      _checkingInitialGuest = true;
+      // Keep the first read bounded even if the local cache cannot be opened.
+      _timer = Timer(_nextDelay(), () => unawaited(reconcile(force: true)));
+      unawaited(_startInitialGuestRead(canDefer));
+      return;
+    }
+    unawaited(reconcile(force: true));
+  }
+
+  Future<void> _startInitialGuestRead(Future<bool> Function() canDefer) async {
+    var defer = false;
+    try {
+      defer = await canDefer();
+    } catch (_) {
+      // If the cache cannot be checked, reconcile immediately.
+    }
+    if (_disposed || !_active || !_checkingInitialGuest) return;
+    _checkingInitialGuest = false;
+    // A cold guest's catalog is already loading from the store.
+    if (!defer || currentSessionToken() != null) {
+      await reconcile(force: true);
+    }
   }
 
   /// Login/logout/user-switch invalidates private baselines before any read.
@@ -101,6 +134,7 @@ final class StoreLiveUpdates {
   /// leave an already open screen relying on its pre-suspension cache.
   Future<void> reconcile({bool force = false}) {
     if (_disposed || !_active) return Future<void>.value();
+    _checkingInitialGuest = false;
     _pendingRead = true;
     _pendingForce = _pendingForce || force;
     _timer?.cancel();

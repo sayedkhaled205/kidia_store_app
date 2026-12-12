@@ -1,4 +1,6 @@
 import 'dart:async';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mobishop_store_app/core/network/public_catalog_cache.dart';
@@ -55,8 +57,10 @@ void main() {
       expect(reader.calls, 1);
       held.complete(const StoreApiResponse(data: []));
       await Future.wait([first, retry]);
+      reader.read = () => SynchronousFuture(const StoreApiResponse(data: []));
       await cache.get(tags, queryParameters: {'page': 1, 'search': 'a'});
-      expect(reader.calls, 2);
+      await cache.get(tags, queryParameters: {'page': 1, 'search': 'a'});
+      expect(reader.calls, 3);
     },
   );
 
@@ -74,13 +78,85 @@ void main() {
       final old = held;
       held = Completer<StoreApiResponse>();
       final second = cache.get(tags);
+      final shared = cache.get(tags);
+      expect(reader.calls, 1);
       old.completeError(offline);
       await firstFailure;
-      final shared = cache.get(tags);
+      await Future<void>.delayed(Duration.zero);
       expect(reader.calls, 2);
       held.complete(const StoreApiResponse(data: []));
       await Future.wait([second, shared]);
       await cache.get(tags);
+      expect(reader.calls, 3);
+    },
+  );
+
+  test(
+    'repeated invalidations queue one latest read behind each in-flight read',
+    () async {
+      final reader = Reader();
+      final reads = List.generate(3, (_) => Completer<StoreApiResponse>());
+      reader.read = () => reads[reader.calls - 1].future;
+      final cache = PublicCatalogCache(reader, store: 'store');
+      final original = cache.get(path);
+      await Future<void>.delayed(Duration.zero);
+      expect(reader.calls, 1);
+
+      cache.invalidate();
+      final followUp = cache.get(path);
+      await Future<void>.delayed(Duration.zero);
+      expect(reader.calls, 1);
+      cache.invalidate();
+      final shared = cache.get(path);
+      await Future<void>.delayed(Duration.zero);
+      expect(reader.calls, 1);
+
+      const originalResponse = StoreApiResponse(
+        data: [
+          {'id': 7},
+        ],
+      );
+      reads[0].complete(originalResponse);
+      expect(await original, same(originalResponse));
+      await Future<void>.delayed(Duration.zero);
+      expect(reader.calls, 2);
+
+      // This caller belongs to the generation that actually started after both
+      // invalidations, so it shares the active read, not an extra follow-up.
+      final current = cache.get(path);
+      await Future<void>.delayed(Duration.zero);
+      cache.invalidate();
+      final newest = cache.get(path);
+      final newestShared = cache.get(path);
+      await Future<void>.delayed(Duration.zero);
+      expect(reader.calls, 2);
+
+      const followUpResponse = StoreApiResponse(
+        data: [
+          {'id': 8},
+        ],
+      );
+      reads[1].complete(followUpResponse);
+      expect(
+        await Future.wait([followUp, shared, current]),
+        everyElement(same(followUpResponse)),
+      );
+      expect(reader.calls, 3);
+      final preferences = await SharedPreferences.getInstance();
+      final key = PublicCatalogCache.snapshotPreferenceKey('store');
+      expect(preferences.containsKey(key), isFalse);
+
+      const newestResponse = StoreApiResponse(
+        data: [
+          {'id': 9},
+        ],
+      );
+      reads[2].complete(newestResponse);
+      expect(
+        await Future.wait([newest, newestShared]),
+        everyElement(same(newestResponse)),
+      );
+      expect((await cache.get(path)).data, newestResponse.data);
       expect(reader.calls, 3);
     },
   );

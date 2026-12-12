@@ -104,6 +104,129 @@ void main() {
     lateUpdates.dispose();
   });
 
+  testWidgets('only cold guests defer their first revision read', (
+    tester,
+  ) async {
+    final early = _Store();
+    final late = _Store();
+    final returning = _Store();
+    StoreLiveUpdates controller(
+      _Store store, {
+      required bool cold,
+      bool upper = false,
+    }) {
+      final updates = StoreLiveUpdates(
+        transport: store,
+        configuredOrigin: _origin,
+        currentSessionToken: () => null,
+        canDeferInitialGuestRead: () async => cold,
+        random: _EdgeRandom(upper: upper),
+      );
+      addTearDown(updates.dispose);
+      updates.setActive(true);
+      return updates;
+    }
+
+    final earlyUpdates = controller(early, cold: true);
+    final lateUpdates = controller(late, cold: true, upper: true);
+    final returningUpdates = controller(returning, cold: false);
+    await tester.pump();
+    expect(returning.tokens, [null]);
+    expect(early.tokens, isEmpty);
+    expect(late.tokens, isEmpty);
+
+    await tester.pump(const Duration(milliseconds: 11999));
+    expect(early.tokens, isEmpty);
+    await tester.pump(const Duration(milliseconds: 1));
+    expect(early.tokens, [null]);
+    expect(late.tokens, isEmpty);
+    await tester.pump(const Duration(milliseconds: 5999));
+    expect(late.tokens, isEmpty);
+    await tester.pump(const Duration(milliseconds: 1));
+    expect(late.tokens, [null]);
+
+    earlyUpdates.setActive(false);
+    earlyUpdates.setActive(true);
+    await tester.pump();
+    expect(early.tokens, [
+      null,
+      null,
+    ], reason: 'Resume reconciles immediately.');
+    earlyUpdates.dispose();
+    lateUpdates.dispose();
+    returningUpdates.dispose();
+  });
+
+  testWidgets('restored authentication outruns a pending cold cache check', (
+    tester,
+  ) async {
+    final store = _Store();
+    final cacheCheck = Completer<bool>();
+    String? token;
+    final updates = StoreLiveUpdates(
+      transport: store,
+      configuredOrigin: _origin,
+      currentSessionToken: () => token,
+      canDeferInitialGuestRead: () => cacheCheck.future,
+      random: const _EdgeRandom(upper: true),
+    );
+    addTearDown(updates.dispose);
+
+    updates.setActive(true);
+    await tester.pump();
+    expect(store.tokens, isEmpty);
+    token = 'restored-account';
+    updates.sessionChanged();
+    await tester.pump();
+    expect(store.tokens, ['restored-account']);
+    expect(updates.sessionScope, 'scope-restored-account');
+    cacheCheck.complete(true);
+    await tester.pump(const Duration(seconds: 12));
+    expect(store.tokens, ['restored-account']);
+    updates.dispose();
+  });
+
+  testWidgets('an unreadable cache keeps the immediate first reconciliation', (
+    tester,
+  ) async {
+    final store = _Store();
+    final updates = StoreLiveUpdates(
+      transport: store,
+      configuredOrigin: _origin,
+      currentSessionToken: () => null,
+      canDeferInitialGuestRead: () async =>
+          throw StateError('Preferences are unavailable'),
+    );
+    addTearDown(updates.dispose);
+    updates.setActive(true);
+    await tester.pump();
+    expect(store.tokens, [null]);
+    updates.dispose();
+  });
+
+  testWidgets('a stalled cache check cannot delay the first read further', (
+    tester,
+  ) async {
+    final store = _Store();
+    final cacheCheck = Completer<bool>();
+    final updates = StoreLiveUpdates(
+      transport: store,
+      configuredOrigin: _origin,
+      currentSessionToken: () => null,
+      canDeferInitialGuestRead: () => cacheCheck.future,
+      random: const _EdgeRandom(upper: true),
+    );
+    addTearDown(updates.dispose);
+    updates.setActive(true);
+
+    await tester.pump(const Duration(seconds: 18));
+    expect(store.tokens, [null]);
+    cacheCheck.complete(false);
+    await tester.pump();
+    expect(store.tokens, [null]);
+    updates.dispose();
+  });
+
   testWidgets('failed polls back off within the existing 60-second cap', (
     tester,
   ) async {

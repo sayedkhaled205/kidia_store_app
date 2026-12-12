@@ -11,10 +11,12 @@ import 'package:mobishop_store_app/features/cart/presentation/providers/cart_sta
 import 'package:mobishop_store_app/features/home/data/home_read_session.dart';
 import 'package:mobishop_store_app/features/home/presentation/providers/home_providers.dart';
 import 'package:mobishop_store_app/features/orders/presentation/providers/customer_orders_providers.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../config/app_config.dart';
 import '../localization/app_locale_provider.dart';
 import '../commerce/commerce_connection.dart';
+import '../network/public_catalog_cache.dart';
 import '../push/push_notification_service.dart';
 import 'store_change_bus.dart';
 import 'store_change_signal.dart';
@@ -48,6 +50,12 @@ final nativeStoreLiveUpdatesProvider = Provider<StoreLiveUpdates>((Ref ref) {
     transport: transport,
     configuredOrigin: transport.origin,
     currentSessionToken: currentToken,
+    canDeferInitialGuestRead: () async {
+      final preferences = await SharedPreferences.getInstance();
+      return !preferences.containsKey(
+        PublicCatalogCache.snapshotPreferenceKey(AppConfig.apiBaseUrl),
+      );
+    },
   );
   final catalogBus = ref.read(storeCatalogChangeBusProvider);
   final queuedHomeRefreshes = <String>{};
