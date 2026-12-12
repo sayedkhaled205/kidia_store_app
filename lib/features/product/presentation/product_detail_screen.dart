@@ -1,5 +1,6 @@
 import 'package:flutter/gestures.dart';
 import 'package:mobishop_store_app/core/config/app_config.dart';
+import 'package:mobishop_store_app/core/commerce/commerce_connection.dart';
 import 'package:mobishop_store_app/app/hosted_commerce_screen297.dart';
 import 'product_size_chart.dart';
 import 'product_gallery_ratio.dart';
@@ -2095,12 +2096,42 @@ class _ProductTaxonomy extends StatelessWidget {
   final bool showBrand;
   final bool showTags;
 
+  Widget _catalogLink(
+    BuildContext context, {
+    required String taxonomy,
+    required int id,
+    required String name,
+    required Widget child,
+  }) {
+    return Semantics(
+      link: true,
+      child: InkWell(
+        key: ValueKey('product-$taxonomy-$id'),
+        onTap: () => context.push(
+          Uri(
+            path: '/$taxonomy/$id',
+            queryParameters: {'name': name},
+          ).toString(),
+        ),
+        child: child,
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final ColorScheme colors = Theme.of(context).colorScheme;
     const labelStyle = TextStyle(fontWeight: FontWeight.w800);
     final valueStyle = labelStyle.copyWith(color: colors.primary);
     const verticalPadding = EdgeInsets.symmetric(vertical: 10);
+    final canBrowseBrands =
+        AppConfig.commercePlatform == CommercePlatform.wooCommerce;
+
+    Widget value(String name) => Padding(
+      padding: verticalPadding,
+      child: Text(name, maxLines: 1, style: valueStyle),
+    );
+
     return Material(
       key: showBrand ? const Key('product-brand-section') : null,
       color: colors.surfaceContainerLow,
@@ -2117,15 +2148,19 @@ class _ProductTaxonomy extends StatelessWidget {
             children: [
               if (showBrand) ...[
                 Text('${copy.brand}:', style: labelStyle),
-                const SizedBox(width: 10),
-                Padding(
-                  padding: verticalPadding,
-                  child: Text(
-                    product.brands.map((brand) => brand.name).join('، '),
-                    maxLines: 1,
-                    style: valueStyle,
-                  ),
-                ),
+                for (final brand in product.brands) ...[
+                  const SizedBox(width: 10),
+                  if (canBrowseBrands && brand.id > 0)
+                    _catalogLink(
+                      context,
+                      taxonomy: 'brand',
+                      id: brand.id,
+                      name: brand.name,
+                      child: value(brand.name),
+                    )
+                  else
+                    value(brand.name),
+                ],
               ],
               if (showBrand && showTags) const SizedBox(width: 16),
               if (showTags)
@@ -2133,28 +2168,15 @@ class _ProductTaxonomy extends StatelessWidget {
                   key: const Key('product-tags-section'),
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text('${copy.tags}:', style: labelStyle),
+                    Text('${copy.productType}:', style: labelStyle),
                     for (final tag in product.tags) ...[
                       const SizedBox(width: 10),
-                      Semantics(
-                        link: true,
-                        child: InkWell(
-                          key: ValueKey('product-tag-${tag.id}'),
-                          onTap: () => context.push(
-                            Uri(
-                              path: '/tag/${tag.id}',
-                              queryParameters: {'name': tag.label},
-                            ).toString(),
-                          ),
-                          child: Padding(
-                            padding: verticalPadding,
-                            child: Text(
-                              tag.label,
-                              maxLines: 1,
-                              style: valueStyle,
-                            ),
-                          ),
-                        ),
+                      _catalogLink(
+                        context,
+                        taxonomy: 'tag',
+                        id: tag.id,
+                        name: tag.label,
+                        child: value(tag.label),
                       ),
                     ],
                   ],
@@ -3203,7 +3225,7 @@ class _ProductCopy {
   String get choose => arabic ? 'اختر' : 'Choose';
   String get description => arabic ? 'تفاصيل المنتج' : 'Product details';
   String get brand => arabic ? 'العلامة التجارية' : 'Brand';
-  String get tags => arabic ? 'الوسوم' : 'Tags';
+  String get productType => arabic ? 'نوع المنتج' : 'Product type';
   String get relatedProducts => arabic ? 'منتجات مشابهة' : 'Related products';
   String get addToCart => arabic ? 'أضف إلى السلة' : 'Add to cart';
   String get adding => arabic ? 'جارٍ الإضافة…' : 'Adding…';

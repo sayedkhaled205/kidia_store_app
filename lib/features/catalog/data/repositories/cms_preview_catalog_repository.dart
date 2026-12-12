@@ -154,6 +154,12 @@ class CmsPreviewCatalogRepository
         ),
       );
     }
+    if (query.brandIds.isNotEmpty) {
+      filtered = filtered.where(
+        (product) =>
+            product.brands.any((brand) => query.brandIds.contains(brand.id)),
+      );
+    }
     if (query.search.isNotEmpty) {
       final String search = query.search.toLowerCase();
       filtered = filtered.where(

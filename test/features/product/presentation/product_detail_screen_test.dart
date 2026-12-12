@@ -32,7 +32,7 @@ import '../support/product_test_data.dart';
 
 void main() {
   for (final locale in ['en', 'ar']) {
-    testWidgets('opens the exact product tag from beside the brand in $locale', (
+    testWidgets('opens the brand and product type catalogs in $locale', (
       tester,
     ) async {
       final isArabic = locale == 'ar';
@@ -65,6 +65,14 @@ void main() {
                 ProductDetailScreen(productId: 41, repository: repository),
           ),
           GoRoute(
+            path: '/brand/:brandId',
+            builder: (context, state) => Scaffold(
+              body: Text(
+                '${state.pathParameters['brandId']} ${state.uri.queryParameters['name']}',
+              ),
+            ),
+          ),
+          GoRoute(
             path: '/tag/:tagId',
             builder: (context, state) => Scaffold(
               body: Text(
@@ -93,6 +101,7 @@ void main() {
       await tester.pumpAndSettle();
 
       final brand = find.byKey(const Key('product-brand-section'));
+      final brandLink = find.byKey(const ValueKey('product-brand-7'));
       final tagLink = find.byKey(ValueKey('product-tag-${tag.id}'));
       final brandName = find.descendant(
         of: brand,
@@ -104,7 +113,7 @@ void main() {
       );
       final tagsHeading = find.descendant(
         of: brand,
-        matching: find.text(isArabic ? 'الوسوم:' : 'Tags:'),
+        matching: find.text(isArabic ? 'نوع المنتج:' : 'Product type:'),
       );
       expect(
         tester.widget<Text>(tagLabel).style,
@@ -123,6 +132,12 @@ void main() {
         tester.getSize(brand).height,
         tester.getSize(brandName).height + 20,
       );
+      await tester.tap(brandLink);
+      await tester.pumpAndSettle();
+      expect(find.text('7 Kidia'), findsOneWidget);
+      router.pop();
+      await tester.pumpAndSettle();
+
       if (isArabic) expect(tagLink.hitTestable(), findsNothing);
       await tester.ensureVisible(tagLink);
       await tester.pumpAndSettle();
