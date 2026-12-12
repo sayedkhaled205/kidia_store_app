@@ -605,7 +605,16 @@ class _ProductContentState extends State<_ProductContent> {
                           ),
                         if (product.hasVariations &&
                             showsAvailableQuantity(variationSettings))
-                          ProductAvailabilityNotice(controller: controller),
+                          ProductAvailabilityNotice(
+                            controller: controller,
+                            textColor: _cmsColor(
+                              variationSettings.string(
+                                'available_quantity_color',
+                                '',
+                              ),
+                              Theme.of(context).colorScheme.error,
+                            ),
+                          ),
                         if (quantityBelowOptions) ...<Widget>[
                           if (optionGroups.isNotEmpty)
                             const SizedBox(height: 12),
@@ -1953,7 +1962,13 @@ class _ProductOptionsSheet extends ConsumerWidget {
                     settings: settings,
                   ),
                 if (showsAvailableQuantity(settings))
-                  ProductAvailabilityNotice(controller: controller),
+                  ProductAvailabilityNotice(
+                    controller: controller,
+                    textColor: _cmsColor(
+                      settings?.string('available_quantity_color', '') ?? '',
+                      Theme.of(context).colorScheme.error,
+                    ),
+                  ),
                 if (showsQuantityBelowOptions(settings)) ...<Widget>[
                   const SizedBox(height: 12),
                   ProductQuantitySelector(controller: controller),

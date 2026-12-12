@@ -1354,6 +1354,7 @@ void main() {
               variationSettings: {
                 'show_quantity': !showAvailability,
                 'show_available_quantity': showAvailability,
+                'available_quantity_color': '#2F806E',
               },
             ),
           ),
@@ -1384,10 +1385,15 @@ void main() {
         final expectedStepper = showAvailability
             ? findsNothing
             : findsOneWidget;
-        expect(
-          find.descendant(of: sheet, matching: availability),
-          expectedNotice,
-        );
+        final sheetNotice = find.descendant(of: sheet, matching: availability);
+        expect(sheetNotice, expectedNotice);
+        if (showAvailability) {
+          expect(
+            tester.widget<Text>(sheetNotice).style?.color,
+            const Color(0xFF2F806E),
+          );
+          expect(find.byIcon(Icons.schedule_rounded), findsNothing);
+        }
         expect(find.descendant(of: sheet, matching: quantity), expectedStepper);
         await tester.tap(find.byKey(const Key('product-options-sheet-close')));
         await tester.pumpAndSettle();
@@ -1399,6 +1405,11 @@ void main() {
             tester.widget<Text>(availability).data,
             'Available to order: 2',
           );
+          expect(
+            tester.widget<Text>(availability).style?.color,
+            const Color(0xFF2F806E),
+          );
+          expect(find.byIcon(Icons.schedule_rounded), findsNothing);
         }
         await tester.tap(find.byKey(const Key('product-option-pa_color-red')));
         await tester.pumpAndSettle();
@@ -1507,7 +1518,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('EAN: 0012345678905'), findsOneWidget);
     expect(tester.widget<Text>(availability).data, 'Available to order: 2');
-    expect(find.byIcon(Icons.schedule_rounded), findsOneWidget);
+    expect(find.byIcon(Icons.schedule_rounded), findsNothing);
+    expect(
+      tester.widget<Text>(availability).style?.color,
+      Theme.of(tester.element(availability)).colorScheme.error,
+    );
     expect(
       tester.getTopLeft(availability).dy,
       greaterThan(tester.getBottomLeft(sizeOption).dy),
