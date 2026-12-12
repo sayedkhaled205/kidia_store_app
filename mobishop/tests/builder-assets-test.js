@@ -640,8 +640,15 @@ function runMergeControlsContractTest() {
 	assert.match(pageBuilder, /mobishop-page-settings-card[\s\S]*Page Settings[\s\S]*mobishop-page-card__header-color[\s\S]*Page background color[\s\S]*layout\[settings\]\[page_background_color\][\s\S]*#FFFFFF/, "Every shared Page Builder must expose its background color directly in the compact Page Settings card header.");
 	assert.doesNotMatch(pageBuilder, /mobishop-product-page-settings[\s\S]*Colors & Appearance[\s\S]*Page background color/, "Page background color must not consume a separate Product Page section.");
 	assert.match(pagePreview, /layout\[settings\]\[page_background_color\][\s\S]*mobishop-app-page[\s\S]*background:/, "The legacy Product preview must apply the page background independently from element backgrounds.");
-	// PreviewEditRegion contributes no padding or layout changes; a spacing frame is still forbidden.
-	assert.match(productScreenSource, /SliverToBoxAdapter\(\s*child:\s*(?:PreviewEditRegion\(\s*page:\s*'product',\s*target:\s*pageLayout\.element\('image_gallery'\)\.id,\s*child:\s*)?_ProductGallery\(/, "Product Gallery must start directly below the header without a spacing frame.");
+	// Loading and loaded galleries use the same frame, with no inset or offset until configured.
+	const cmsPageChrome = fs.readFileSync(path.join(pluginRoot, "..", "lib", "features", "page_builder", "presentation", "widgets", "cms_page_chrome.dart"), "utf8");
+	for (const settings of ["gallery", "gallerySettings"]) {
+		assert.match(productScreenSource, new RegExp(`SliverToBoxAdapter\\(\\s*child:\\s*CmsElementFrame\\(\\s*component:\\s*${settings},\\s*child:\\s*_ProductGallery\\(`), "Product Gallery must sit directly below the header in its configured frame.");
+	}
+	const elementFrame = cmsPageChrome.slice(cmsPageChrome.indexOf("class CmsElementFrame "), cmsPageChrome.indexOf("class CmsPageLayoutLoader "));
+	for (const inset of ["margin_top", "margin_bottom", "padding_horizontal", "padding_vertical", "space_up", "space_down"]) {
+		assert.ok(elementFrame.includes(`.number('${inset}', 0)`), `Product Gallery frame must use zero ${inset} by default.`);
+	}
 	assert.match(productScreenSource, /_naturalAspectRatio[\s\S]*info\.image\.width[\s\S]*info\.image\.height[\s\S]*AnimatedSize/, "Product Gallery height must adapt to the loaded image dimensions.");
 	assert.match(appRouterSource, /path:\s*'\/wishlist'[\s\S]*ref\.watch\(wishlistAccessProvider\)[\s\S]*WishlistScreen[\s\S]*requiresSignIn:\s*access\.requiresSignIn/, "Wishlist routing must use the shared CMS and platform access rule.");
 	assert.match(wishlistButtonSource, /ref\.read\(wishlistAccessProvider\)[\s\S]*access\.requiresSignIn && !access\.signedIn[\s\S]*context\.push(?:<bool>)?\('\/auth'\)/, "Product Wishlist buttons must use the same access rule as the Wishlist page.");
