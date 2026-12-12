@@ -103,6 +103,9 @@ require_once MOBISHOP_PATH . 'api/class-store-api-price-compatibility.php';
 require_once MOBISHOP_PATH . 'api/class-store-api-shipping-compatibility.php';
 require_once MOBISHOP_PATH . 'api/class-discount-rules-prices.php';
 require_once MOBISHOP_PATH . 'api/class-discount-rules-catalogue-query.php';
+if ( ! class_exists( 'MobiShop_Store_Api_Home_Cards', false ) ) {
+	require_once MOBISHOP_PATH . 'api/class-store-api-home-cards.php';
+}
 require_once MOBISHOP_PATH . 'api/class-page-layout-endpoint.php';
 require_once MOBISHOP_PATH . 'api/class-splash-screen-endpoint.php';
 
