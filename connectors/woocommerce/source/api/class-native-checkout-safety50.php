@@ -196,7 +196,9 @@ final class MobiShop_Native_Checkout_Wpdb50 implements MobiShop_Native_Checkout_
 				$this->query( 'ROLLBACK' );
 				return array( 'result' => 'blocked' );
 			}
-			$orphan = $this->db->get_row( $this->db->prepare( "SELECT attempt_hash FROM `{$this->tables['attempts']}` WHERE buyer_scope = %s AND state = 'in_progress' LIMIT 1 FOR UPDATE", $buyer ), ARRAY_A );
+			// The exact buyer row already serializes changes to this buyer's attempt state.
+			// A locking range read across missing attempts can deadlock unrelated buyers' inserts.
+			$orphan = $this->db->get_row( $this->db->prepare( "SELECT attempt_hash FROM `{$this->tables['attempts']}` WHERE buyer_scope = %s AND state = 'in_progress' LIMIT 1", $buyer ), ARRAY_A );
 			if ( ! empty( $this->db->last_error ) ) {
 				throw new RuntimeException( 'Unresolved attempt lookup unavailable.' );
 			}
@@ -256,7 +258,7 @@ final class MobiShop_Native_Checkout_Wpdb50 implements MobiShop_Native_Checkout_
 				$this->query( 'ROLLBACK' );
 				return array( 'result' => 'blocked' );
 			}
-			$orphan = $this->db->get_row( $this->db->prepare( "SELECT attempt_hash FROM `{$this->tables['attempts']}` WHERE buyer_scope = %s AND state = 'in_progress' LIMIT 1 FOR UPDATE", $buyer ), ARRAY_A );
+			$orphan = $this->db->get_row( $this->db->prepare( "SELECT attempt_hash FROM `{$this->tables['attempts']}` WHERE buyer_scope = %s AND state = 'in_progress' LIMIT 1", $buyer ), ARRAY_A );
 			if ( ! empty( $this->db->last_error ) ) {
 				throw new RuntimeException( 'Unresolved rejection lookup unavailable.' );
 			}

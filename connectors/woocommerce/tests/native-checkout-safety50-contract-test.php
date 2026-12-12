@@ -580,8 +580,14 @@ namespace {
 		public string $prefix = 'fixture_'; public string $last_error = '';
 		public bool $transaction = false; public bool $wrong_engine = false; public bool $wrong_pk = false; public bool $wrong_key = false; public bool $commit_uncertain = false;
 		public string $fail_statement = ''; public array $buyers = array(); public array $attempts = array(); public array $carts = array(); public array $sessions = array(); public array $log = array();
+		public array $prepared_queries = array();
 		private array $prepared = array(); private array $snapshot = array();
-		public function prepare( string $sql, ...$args ): string { $key = 'prepared-' . count( $this->prepared ); $this->prepared[$key] = array( $sql, $args ); return $key; }
+		public function prepare( string $sql, ...$args ): string {
+			$key = 'prepared-' . count( $this->prepared_queries );
+			$this->prepared_queries[] = $sql;
+			$this->prepared[ $key ] = array( $sql, $args );
+			return $key;
+		}
 		private function unpack( string $sql ): array { return $this->prepared[$sql] ?? array( $sql, array() ); }
 		public function get_var( string $sql ) { [ $text, $args ] = $this->unpack($sql); $this->last_error = ''; if ( 'SELECT @@in_transaction' === $text ) { return $this->transaction ? '1' : '0'; } if ( str_contains($text, 'SELECT key_fingerprint') ) { return $this->wrong_key ? str_repeat('0',64) : hash('sha256',MOBISHOP_NATIVE_CHECKOUT50_HMAC_KEY); } if ( str_contains($text, 'SELECT buyer_scope') ) { return $this->carts[$args[0]] ?? null; } throw new RuntimeException('Unexpected get_var shape.'); }
 		public function get_row( string $sql, $mode ) { [ $text, $args ] = $this->unpack($sql); $this->last_error = ''; if ( str_starts_with($text, 'SHOW TABLE STATUS') ) { return array('Name'=>$args[0],'Engine'=>$this->wrong_engine?'MyISAM':'InnoDB'); } if ( str_contains($text,'SELECT session_value') ) { return $this->sessions[$args[0]] ?? null; } if ( str_contains($text,'SELECT active_attempt') ) { return array_key_exists($args[0],$this->buyers)?array('active_attempt'=>$this->buyers[$args[0]]):null; } if ( str_contains($text,'SELECT *') ) { return $this->attempts[$args[0]][$args[1]] ?? null; } if ( str_contains($text,'SELECT attempt_hash') ) { foreach ($this->attempts[$args[0]] ?? array() as $row) { if ('in_progress'===$row['state']) { return array('attempt_hash'=>$row['attempt_hash']); } } return null; } if ( str_contains($text,'SELECT buyer_scope') ) { return isset($this->carts[$args[0]])?array('buyer_scope'=>$this->carts[$args[0]]):null; } throw new RuntimeException('Unexpected get_row shape.'); }
@@ -610,6 +616,25 @@ namespace {
 		}
 	}
 	function sql_claim50( string $key='a', string $buyer='b', string $cart='c' ): array { return array('buyer_scope'=>str_repeat($buyer,64),'attempt_hash'=>str_repeat($key,64),'payload_hash'=>str_repeat('d',64),'cart_scope'=>str_repeat($cart,64),'customer_id'=>7); }
+	test50( 'attempt lookups use the locked buyer row without locking other buyers’ insert gaps', function () {
+		foreach ( array( 'claim' => 'claimed', 'reject_before_dispatch' => 'rejected' ) as $operation => $expected ) {
+			$db = new Sql_Db50();
+			$store = new MobiShop_Native_Checkout_Wpdb50( $db );
+			check50( $expected === $store->$operation( sql_claim50() )['result'], 'Fresh buyer reaches its expected outcome.' );
+			$buyer_lock = null;
+			$attempt_lookup = null;
+			foreach ( $db->prepared_queries as $index => $sql ) {
+				if ( str_starts_with( $sql, 'SELECT active_attempt ' ) && str_ends_with( $sql, 'FOR UPDATE' ) ) {
+					$buyer_lock = $index;
+				}
+				if ( str_starts_with( $sql, 'SELECT attempt_hash ' ) ) {
+					check50( ! str_contains( $sql, 'FOR UPDATE' ), 'Buyer-specific orphan lookup must not lock insertion gaps.' );
+					$attempt_lookup = $index;
+				}
+			}
+			check50( null !== $buyer_lock && null !== $attempt_lookup && $buyer_lock < $attempt_lookup, 'The exact buyer row is locked before checking for orphan attempts.' );
+		}
+	} );
 	test50( 'production storage capability verifies exact InnoDB PKs and immutable key fingerprint', function () { $db=new Sql_Db50(); $store=new MobiShop_Native_Checkout_Wpdb50($db); check50($store->ready(),'Exact schema ready.'); foreach(array('wrong_engine','wrong_pk','wrong_key','transaction') as $fault) { $db->$fault=true; check50(!$store->ready(),'Fault fails capability: '.$fault); $db->$fault=false; } check50(!$db->log,'Readiness/DDL getter perform no writes.'); } );
 	test50( 'production SQL claims preserve uniqueness buyer blockers and orphan blockers', function () { $db=new Sql_Db50(); $store=new MobiShop_Native_Checkout_Wpdb50($db); $claim=sql_claim50(); check50('claimed'===$store->claim($claim)['result'],'First claimed.'); check50('existing'===$store->claim($claim)['result'],'Duplicate no second execution.'); $changed=$claim; $changed['payload_hash']=str_repeat('e',64); check50('conflict'===$store->claim($changed)['result'],'Changed body conflict.'); check50('blocked'===$store->claim(sql_claim50('f','b','g'))['result'],'New key/cart samebuyer blocked.'); $db->buyers[$claim['buyer_scope']]=null; check50('blocked'===$store->claim(sql_claim50('f','b','g'))['result'],'Orphan protected.'); } );
 	test50( 'production SQL failure rolls back before callback while uncertain commit stays durable', function () { $db=new Sql_Db50(); $store=new MobiShop_Native_Checkout_Wpdb50($db); $db->fail_statement='INSERT INTO'; check50('unavailable'===$store->claim(sql_claim50())['result'],'Failed insert unavailable.'); check50(!$db->attempts&&!$db->buyers&&!$db->carts,'Transaction rolled back.'); $db->fail_statement=''; $db->commit_uncertain=true; check50('unavailable'===$store->claim(sql_claim50())['result'],'Uncertain commit unavailable.'); $db->commit_uncertain=false; check50('blocked'===$store->claim(sql_claim50('f','b','g'))['result'],'Committed uncertainty remains blocked.'); } );
