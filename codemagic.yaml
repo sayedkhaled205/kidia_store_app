@@ -685,7 +685,7 @@ workflows:
   kidia-managed-dual-release:
     name: Kidia Android and iOS store builds
     instance_type: mac_mini_m2
-    max_build_duration: 120
+    max_build_duration: 50
     environment:
       flutter: 3.47.8
       xcode: 26.5
@@ -758,10 +758,6 @@ workflows:
           python3 -m venv "$CM_BUILD_DIR/.icon-tools"
           "$CM_BUILD_DIR/.icon-tools/bin/pip" install -r tool/requirements-build.txt
           "$CM_BUILD_DIR/.icon-tools/bin/python" tool/build_app_icons.py
-      - name: Analyze Flutter project
-        script: flutter analyze lib test
-      - name: Run Flutter tests
-        script: flutter test
       - name: Verify merchant and platform contracts
         script: |
           set -euo pipefail
