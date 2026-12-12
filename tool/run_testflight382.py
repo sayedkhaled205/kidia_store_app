@@ -119,7 +119,7 @@ def main(arguments, select=select_runtime, execute=os.execv):
     print(json.dumps({'runtime_probe': metadata}, sort_keys=True), flush=True)
     if arguments == ['--probe-only']:
         return
-    helper = Path(__file__).with_name('distribute_testflight381.py')
+    helper = Path(__file__).with_name('distribute_testflight382.py')
     need(helper.is_file(), 'delivery_helper_missing')
     execute(interpreter, [interpreter, '-B', str(helper)])
 

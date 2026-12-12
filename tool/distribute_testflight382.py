@@ -21,7 +21,7 @@ import zipfile
 APP = '6811573655'
 BUNDLE = 'app.mobishop.d983d98ad8afd98ad8a7d8b3d8aad988d8b1'
 VERSION = '1.0.0'
-BUILD = '381'
+BUILD = '382'
 GROUP = '3c3b6b6c-7538-4e1b-a7d1-cc5e35a323f1'
 GROUP_NAME = 'Kidia QA'
 API_ROOT = 'https://api.appstoreconnect.apple.com/v1'
@@ -159,7 +159,7 @@ def builds(api):
 
 def exact_build(response):
     rows = only_data(response)
-    require(len(rows) <= 1, 'ambiguous_build381')
+    require(len(rows) <= 1, 'ambiguous_build382')
     if not rows:
         return None
     row = rows[0]
@@ -228,7 +228,7 @@ def deliver(environment, directory, api, publisher,
     checksum = prepared_identity(environment, directory / 'app.ipa')
     require(not any(directory.glob('distribution-*.json')), 'previous_attempt_inspect_only')
     preflight(api)
-    require(not only_data(builds(api)), 'build381_already_exists_inspect_only')
+    require(not only_data(builds(api)), 'build382_already_exists_inspect_only')
     metadata = {'app_id': APP, 'bundle_id': BUNDLE, 'build_number': BUILD,
                 'version': VERSION, 'group_id': GROUP, 'group_name': GROUP_NAME,
                 'internal_group': True, 'ipa_sha256': checksum,

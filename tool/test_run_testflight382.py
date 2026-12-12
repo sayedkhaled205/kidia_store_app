@@ -9,7 +9,7 @@ import tempfile
 from types import ModuleType, SimpleNamespace
 import unittest
 from unittest.mock import patch
-import run_testflight381 as runtime
+import run_testflight382 as runtime
 
 
 class RuntimeTests(unittest.TestCase):
@@ -173,7 +173,7 @@ class RuntimeTests(unittest.TestCase):
         self.assertEqual(len(calls), 1)
         self.assertEqual(calls[0][0], 'fixture-python')
         self.assertEqual(calls[0][1][:2], ['fixture-python', '-B'])
-        self.assertTrue(calls[0][1][-1].endswith('distribute_testflight381.py'))
+        self.assertTrue(calls[0][1][-1].endswith('distribute_testflight382.py'))
 
 
 if __name__ == '__main__':

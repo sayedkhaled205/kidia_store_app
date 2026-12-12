@@ -13,7 +13,7 @@ import unittest
 from unittest.mock import patch
 import zipfile
 
-import distribute_testflight381 as delivery
+import distribute_testflight382 as delivery
 
 
 APPLE_BUILD = 'a87c724d-274a-4033-b4ba-f68f84ec0364'
@@ -76,11 +76,11 @@ class FakeAPI:
                                             'processingState': self.processing, 'usesNonExemptEncryption': False},
                              'relationships': {'app': {'data': {'type': 'apps', 'id': delivery.APP}},
                                                'preReleaseVersion': {'data': {'type': 'preReleaseVersions',
-                                                                             'id': 'version381'}}}}] if present else [],
-                    'included': [{'type': 'preReleaseVersions', 'id': 'version381',
+                                                                             'id': 'version382'}}}}] if present else [],
+                    'included': [{'type': 'preReleaseVersions', 'id': 'version382',
                                   'attributes': {'version': self.version, 'platform': self.platform}}]}
         if path == '/builds/' + APPLE_BUILD + '/buildBetaDetail':
-            return {'data': {'type': 'buildBetaDetails', 'id': 'detail381',
+            return {'data': {'type': 'buildBetaDetails', 'id': 'detail382',
                              'attributes': {'internalBuildState': 'IN_BETA_TESTING' if self.member else self.beta}}}
         if path == '/betaGroups/' + delivery.GROUP + '/relationships/builds':
             if method == 'POST':
@@ -189,10 +189,10 @@ class DeliveryTests(unittest.TestCase):
         self.assertGreaterEqual(self.now,40)
         self.assertEqual((self.uploads,self.post_count()),(1,1))
 
-    def test_existing381_refuses_upload_even_when_expired(self):
+    def test_existing382_refuses_upload_even_when_expired(self):
         self.api.existing = True
         self.api.expired = True
-        with self.assertRaisesRegex(delivery.DeliveryError, 'build381_already_exists_inspect_only'):
+        with self.assertRaisesRegex(delivery.DeliveryError, 'build382_already_exists_inspect_only'):
             self.run_delivery()
         self.assertEqual((self.uploads, self.post_count()), (0, 0))
         self.assertFalse((self.directory / 'distribution-attempt.json').exists())
@@ -431,19 +431,19 @@ class DeliveryTests(unittest.TestCase):
     def test_yaml_has_only_the_explicit_uploader_and_existing_verification(self):
         root = Path(__file__).resolve().parents[1]
         source = (root / 'codemagic.yaml').read_text()
-        first = source.split('  kidia-testflight-existing-ipa-381:', 1)[1].split(
+        first = source.split('  kidia-testflight-existing-ipa-382:', 1)[1].split(
             '  kidia-testflight-existing-ipa-380:', 1)[0]
         self.assertNotIn('publishing:', first)
         self.assertNotIn('submit_to_', first)
         self.assertNotIn('flutter build', first)
-        self.assertEqual(first.count('python3 tool/run_testflight381.py'), 1)
+        self.assertEqual(first.count('python3 tool/run_testflight382.py'), 1)
         self.assertIn('app_store_connect: Kidia TestFlight Build', first)
         self.assertIn('python3 tool/test_verify_ios_signing.py', first)
         self.assertIn('python3 tool/test_prepare_app_store_upload.py', first)
         self.assertLess(first.index('python3 tool/prepare_app_store_upload.py'),
-                        first.index('python3 tool/distribute_testflight381.py --verify-only'))
-        self.assertLess(first.index('python3 tool/distribute_testflight381.py --verify-only'),
-                        first.index('python3 tool/run_testflight381.py'))
+                        first.index('python3 tool/distribute_testflight382.py --verify-only'))
+        self.assertLess(first.index('python3 tool/distribute_testflight382.py --verify-only'),
+                        first.index('python3 tool/run_testflight382.py'))
 
 
 if __name__ == '__main__':
