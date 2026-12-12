@@ -29,7 +29,6 @@ import 'package:mobishop_store_app/features/page_builder/domain/cms_page_layout.
 import 'package:mobishop_store_app/features/page_builder/domain/cms_footer_label.dart';
 import 'package:mobishop_store_app/features/page_builder/presentation/providers/cms_page_layout_providers.dart';
 import 'package:mobishop_store_app/features/page_builder/presentation/widgets/cms_page_chrome.dart';
-import 'package:mobishop_store_app/features/page_builder/presentation/widgets/preview_edit_region.dart';
 import 'package:mobishop_store_app/core/analytics/telemetry_commerce.dart';
 import 'package:mobishop_store_app/core/analytics/telemetry_service.dart';
 import 'package:mobishop_store_app/shared/widgets/common/app_network_image.dart';
@@ -302,11 +301,14 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
     return CustomScrollView(
       slivers: [
         SliverToBoxAdapter(
-          child: _ProductGallery(
-            key: _galleryKey,
-            images: images,
-            productName: '',
-            settings: gallery,
+          child: CmsElementFrame(
+            component: gallery,
+            child: _ProductGallery(
+              key: _galleryKey,
+              images: images,
+              productName: '',
+              settings: gallery,
+            ),
           ),
         ),
         SliverToBoxAdapter(
@@ -454,9 +456,16 @@ class _ProductContentState extends State<_ProductContent> {
     );
     final CatalogMoney money = controller.displayedPrice ?? product.prices;
     final bool inStock = variation?.isInStock ?? product.isInStock;
+    final CmsPageComponent gallerySettings = pageLayout.element('image_gallery');
     final CmsPageComponent tabsSettings = pageLayout.element('product_tabs');
     final CmsPageComponent variationSettings = pageLayout.element('variations');
     final List<ProductOptionGroup> optionGroups = controller.optionGroups;
+    final labels = controller.selectedAttributeLabels;
+    final String? selectedColor = optionGroups
+        .where((group) => group.isColor)
+        .map((group) => labels[group.key])
+        .whereType<String>()
+        .firstOrNull;
     final bool quantityBelowOptions = showsQuantityBelowOptions(
       variationSettings,
     );
@@ -486,7 +495,7 @@ class _ProductContentState extends State<_ProductContent> {
         variation: variation,
         money: money,
         inStock: inStock,
-        selectedAttributes: controller.selectedAttributeLabels,
+        selectedColor: selectedColor,
         settings: pageLayout.element('product_summary'),
         copy: copy,
       ),
@@ -514,16 +523,15 @@ class _ProductContentState extends State<_ProductContent> {
     return CustomScrollView(
       key: const Key('product-detail-scroll'),
       slivers: <Widget>[
-        if (pageLayout.element('image_gallery').enabled)
+        if (gallerySettings.enabled)
           SliverToBoxAdapter(
-            child: PreviewEditRegion(
-              page: 'product',
-              target: pageLayout.element('image_gallery').id,
+            child: CmsElementFrame(
+              component: gallerySettings,
               child: _ProductGallery(
                 key: widget.galleryKey,
                 images: images,
                 productName: product.name,
-                settings: pageLayout.element('image_gallery'),
+                settings: gallerySettings,
               ),
             ),
           ),
@@ -579,7 +587,7 @@ class _ProductContentState extends State<_ProductContent> {
                       variation: variation,
                       money: money,
                       inStock: inStock,
-                      selectedAttributes: controller.selectedAttributeLabels,
+                      selectedColor: selectedColor,
                       settings: pageLayout.element('product_summary'),
                       copy: copy,
                     ),
@@ -722,7 +730,11 @@ class _ProductTabsDelegate extends SliverPersistentHeaderDelegate {
   final ValueChanged<String> onSelected;
 
   @override
-  double get minExtent => settings.number('height', 64).clamp(44, 88);
+  double get minExtent =>
+      settings.number('height', 64).clamp(44.0, 88.0) +
+      2 * settings.number('padding_vertical', 0).clamp(0.0, 40.0) +
+      settings.number('space_up', 0).clamp(0.0, 80.0) +
+      settings.number('space_down', 0).clamp(0.0, 80.0);
 
   @override
   double get maxExtent => minExtent;
@@ -733,9 +745,8 @@ class _ProductTabsDelegate extends SliverPersistentHeaderDelegate {
     double shrinkOffset,
     bool overlapsContent,
   ) {
-    return PreviewEditRegion(
-      page: 'product',
-      target: settings.id,
+    return CmsElementFrame(
+      component: settings,
       child: _ProductTabsBar(
         settings: settings,
         tabs: tabs,
@@ -860,7 +871,10 @@ class _ProductTabsBarState extends State<_ProductTabsBar> {
     final double minimumWidth =
         MediaQuery.sizeOf(context).width / widget.tabs.length.clamp(1, 3);
     return Material(
-      color: Colors.white,
+      color: _cmsColor(
+        widget.settings.string('background_color', '#FFFFFF'),
+        Colors.white,
+      ),
       elevation: widget.elevated ? 2 : 0,
       child: ListView.builder(
         key: const Key('product-tabs'),
@@ -916,7 +930,7 @@ class _PatPatProductSummary extends StatelessWidget {
     required this.variation,
     required this.money,
     required this.inStock,
-    required this.selectedAttributes,
+    required this.selectedColor,
     required this.settings,
     required this.copy,
   });
@@ -925,7 +939,7 @@ class _PatPatProductSummary extends StatelessWidget {
   final CatalogVariation? variation;
   final CatalogMoney money;
   final bool inStock;
-  final Map<String, String> selectedAttributes;
+  final String? selectedColor;
   final CmsPageComponent settings;
   final _ProductCopy copy;
 
@@ -998,12 +1012,11 @@ class _PatPatProductSummary extends StatelessWidget {
           ),
         ],
         if (settings.boolean('show_selected_color', true) &&
-            selectedAttributes.entries.any(
-              (entry) => entry.key.toLowerCase().contains('color'),
-            )) ...<Widget>[
+            selectedColor != null) ...<Widget>[
           const SizedBox(height: 18),
           Text(
-            'Color   ${selectedAttributes.entries.firstWhere((entry) => entry.key.toLowerCase().contains('color')).value}',
+            '${copy.color}   $selectedColor',
+            key: const Key('product-selected-color'),
             style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
           ),
         ],
@@ -3144,6 +3157,7 @@ class _ProductCopy {
   String get share => arabic ? 'مشاركة' : 'Share';
   String get save => arabic ? 'حفظ' : 'Save';
   String get sku => arabic ? 'رمز المنتج' : 'SKU';
+  String get color => arabic ? 'اللون' : 'Color';
 
   String barcodeLabel(String code, {required bool parentFallback}) {
     final isGtin = RegExp(r'^(?:[0-9]{8}|[0-9]{12,14})$').hasMatch(code);

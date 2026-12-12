@@ -344,6 +344,171 @@ void main() {
     await tester.pumpAndSettle();
   });
 
+  testWidgets('gallery and sticky tabs honor shared element styling', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 844);
+    addTearDown(tester.view.reset);
+    final repository = _PendingImageRepository();
+    await tester.pumpWidget(
+      _testApp(
+        ProductDetailScreen(productId: simpleProduct.id, repository: repository),
+        productLayout: _withPresentation({
+          'image_gallery': {
+            'aspect_ratio': 1,
+            'background_color': '#F0D7CA',
+            'padding_horizontal': 16,
+            'padding_vertical': 5,
+            'space_up': 8,
+            'space_down': 6,
+            'margin_top': 3,
+            'margin_bottom': 7,
+          },
+          'product_tabs': {
+            'background_color': '#137469',
+            'height': 52,
+            'padding_horizontal': 12,
+            'padding_vertical': 5,
+            'space_up': 7,
+            'space_down': 11,
+          },
+        }),
+      ),
+    );
+    await tester.pump();
+
+    Finder frame(String componentId) => find.byWidgetPredicate(
+      (widget) => widget is CmsElementFrame && widget.component.id == componentId,
+    );
+    final galleryFrame = frame('image_gallery');
+    final image = find.byKey(const Key('product-image-0'));
+    expect(tester.getSize(image).width, 358);
+    final galleryTransform = tester.widget<Transform>(
+      find.descendant(of: galleryFrame, matching: find.byType(Transform)).first,
+    );
+    expect(galleryTransform.transform.entry(1, 3), 4);
+    expect(
+      find.descendant(
+        of: galleryFrame,
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is Material && widget.color == const Color(0xFFF0D7CA),
+        ),
+      ),
+      findsOneWidget,
+    );
+
+    repository.pending.complete(simpleProduct);
+    await tester.pumpAndSettle();
+    expect(galleryFrame, findsOneWidget);
+    final aspectRatio = find.descendant(
+      of: galleryFrame,
+      matching: find.byType(AspectRatio),
+    );
+    expect(tester.getSize(aspectRatio).width, 358);
+    expect(tester.getSize(galleryFrame).height, 382);
+
+    final tabsFrame = frame('product_tabs');
+    final tabs = find.byKey(const Key('product-tabs'));
+    expect(tester.getSize(tabsFrame).height, 80);
+    expect(tester.getSize(tabs), const Size(366, 52));
+    expect(
+      find.descendant(
+        of: tabsFrame,
+        matching: find.ancestor(
+          of: tabs,
+          matching: find.byWidgetPredicate(
+            (widget) =>
+                widget is Material && widget.color == const Color(0xFF137469),
+          ),
+        ),
+      ),
+      findsWidgets,
+    );
+    await tester.drag(
+      find.byKey(const Key('product-detail-scroll')),
+      const Offset(0, -520),
+    );
+    await tester.pumpAndSettle();
+    expect(tabs.hitTestable(), findsOneWidget);
+    expect(tester.getSize(tabs).height, 52);
+    expect(tester.takeException(), isNull);
+  });
+
+  for (final (locale, showColor) in [
+    (const Locale('en'), true),
+    (const Locale('ar'), true),
+    (const Locale('ar'), false),
+  ]) {
+    testWidgets(
+      'selected color uses its canonical option label (${locale.languageCode}, $showColor)',
+      (tester) async {
+        _useTallSurface(tester);
+        const product = CatalogProduct(
+          id: 88,
+          name: 'Baby set',
+          slug: 'baby-set',
+          type: 'variable',
+          prices: testMoney,
+          isInStock: true,
+          attributes: [
+            CatalogProductAttribute(
+              id: 1,
+              name: 'اللون',
+              taxonomy: 'pa_shade',
+              hasVariations: true,
+              terms: [
+                CatalogAttributeTerm(id: 1, name: 'أزرق', slug: 'blue'),
+                CatalogAttributeTerm(id: 2, name: 'أحمر', slug: 'red'),
+              ],
+            ),
+          ],
+        );
+        await tester.pumpWidget(
+          _testApp(
+            ProductDetailScreen(
+              productId: product.id,
+              repository: ProductFakeCatalogRepository(
+                product: product,
+                variations: const [
+                  CatalogVariation(
+                    id: 99,
+                    attributes: [
+                      CatalogVariationAttribute(name: 'اللون', value: 'أزرق'),
+                    ],
+                  ),
+                  CatalogVariation(
+                    id: 100,
+                    attributes: [
+                      CatalogVariationAttribute(name: 'اللون', value: 'أحمر'),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            locale: locale,
+            productLayout: _withPresentation({
+              'product_summary': {'show_selected_color': showColor},
+            }),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final selected = find.byKey(const Key('product-selected-color'));
+        expect(selected, findsNothing);
+        await tester.tap(find.byKey(const Key('product-option-pa_shade-blue')));
+        await tester.pumpAndSettle();
+        if (showColor) {
+          final name = locale.languageCode == 'ar' ? 'اللون' : 'Color';
+          expect(tester.widget<Text>(selected).data, '$name   أزرق');
+        } else {
+          expect(selected, findsNothing);
+        }
+      },
+    );
+  }
+
   testWidgets('disabled gallery does not start a preview image', (
     tester,
   ) async {
@@ -1960,6 +2125,24 @@ class _PendingImageRepository extends ProductFakeCatalogRepository
     productCalls++;
     return pending.future;
   }
+}
+
+CmsPageLayout _withPresentation(Map<String, Map<String, Object>> settings) {
+  final base = CmsPageLayout.fallback('product');
+  return CmsPageLayout(
+    page: base.page,
+    header: base.header,
+    footer: base.footer,
+    elements: [
+      for (final element in base.elements)
+        CmsPageComponent(
+          id: element.id,
+          type: element.type,
+          enabled: element.enabled,
+          settings: {...element.settings, ...?settings[element.id]},
+        ),
+    ],
+  );
 }
 
 CmsPageLayout _liveStyleProductLayout({
