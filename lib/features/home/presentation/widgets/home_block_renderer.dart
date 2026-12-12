@@ -176,7 +176,8 @@ class _CatalogDemandRegionState extends State<_CatalogDemandRegion> {
   @override
   Widget build(BuildContext context) {
     _routeVisible =
-        (ModalRoute.isCurrentOf(context) ?? true) && TickerMode.of(context);
+        (ModalRoute.isCurrentOf(context) ?? true) &&
+        TickerMode.valuesOf(context).enabled;
     _scheduleCheck();
     return widget.child;
   }
