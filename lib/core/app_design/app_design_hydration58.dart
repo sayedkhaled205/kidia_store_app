@@ -192,6 +192,9 @@ Future<HomeLayout> hydrateSavedHome58(
   required String locale,
   void Function(HomeLayout)? onProgress,
   bool Function()? isActive,
+  bool Function(String blockId)? hasCatalogDemand,
+  Object? catalogDesignIdentity,
+  HomeLayout? reuseCatalogFrom,
 }) async {
   final base = HomeLayoutModel.fromJson(saved);
   if (locale != base.locale && !const {'ar', 'en'}.contains(locale)) {
@@ -202,6 +205,15 @@ Future<HomeLayout> hydrateSavedHome58(
   final rawBlocks = saved['blocks'] as List;
   final blocks = <HomeBlock>[];
   final queries = <int, Map<String, dynamic>>{};
+  final reusable =
+      reuseCatalogFrom != null &&
+          identical(
+            reuseCatalogFrom.catalogDesignIdentity,
+            catalogDesignIdentity,
+          ) &&
+          reuseCatalogFrom.locale == locale
+      ? reuseCatalogFrom.resolvedCatalogBlocks
+      : const <String, HomeBlock>{};
   // Validate the complete selection before exposing any partial layout.
   for (var index = 0; index < rawBlocks.length; index++) {
     final json = Map<String, dynamic>.from(rawBlocks[index] as Map);
@@ -209,8 +221,9 @@ Future<HomeLayout> hydrateSavedHome58(
     if (block.enabled && json.containsKey('catalog_query')) {
       final query = Map<String, dynamic>.from(json['catalog_query'] as Map);
       validateCatalogQuery58(query, categories: block is CategoryGridBlock);
-      queries[index] = query;
-      blocks.add(CatalogLoadingBlock(block));
+      final cached = reusable[block.id];
+      if (cached == null) queries[index] = query;
+      blocks.add(cached ?? CatalogLoadingBlock(block));
     } else {
       blocks.add(block);
     }
@@ -220,6 +233,7 @@ Future<HomeLayout> hydrateSavedHome58(
     page: base.page,
     locale: locale,
     updatedAt: base.updatedAt,
+    catalogDesignIdentity: catalogDesignIdentity,
     blocks: List<HomeBlock>.unmodifiable(blocks),
   );
   onProgress?.call(snapshot());
@@ -230,6 +244,7 @@ Future<HomeLayout> hydrateSavedHome58(
   for (final entry in queries.entries) {
     final index = entry.key;
     final block = (blocks[index] as CatalogLoadingBlock).original;
+    if (hasCatalogDemand?.call(block.id) == false) continue;
     final query = entry.value;
     // Invoked immediately (not deferred), so each section's slot requests are
     // registered with the limiter in saved block order before the next

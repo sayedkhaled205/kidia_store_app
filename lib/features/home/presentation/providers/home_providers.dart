@@ -13,6 +13,7 @@ import 'package:mobishop_store_app/features/catalog/presentation/providers/catal
 import 'package:mobishop_store_app/features/home/data/datasources/home_remote_data_source.dart';
 import 'package:mobishop_store_app/features/home/data/repositories/home_repository_impl.dart';
 import 'package:mobishop_store_app/features/home/domain/entities/home_layout.dart';
+import 'package:mobishop_store_app/core/live_updates/store_change_bus.dart';
 import 'package:mobishop_store_app/features/home/domain/repositories/home_repository.dart';
 import 'package:mobishop_store_app/features/home/data/models/home_layout_model.dart';
 import 'package:mobishop_store_app/features/page_builder/presentation/providers/cms_preview_layout_bridge.dart';
@@ -112,6 +113,39 @@ final homeImagePrefetchProvider = Provider<HomeImagePrefetch>((ref) {
   return prefetch;
 });
 
+// The installed Home page holds this demand for its current locale and design.
+// The builder preview and readers without a scroll viewport hydrate eagerly.
+final homeCatalogViewportProvider = Provider.autoDispose
+    .family<HomeCatalogViewport, String>((ref, locale) {
+      ref.watch(portableAppDesign58Provider);
+      return HomeCatalogViewport();
+    });
+
+class HomeCatalogViewport {
+  final _requested = <String>{};
+  bool _newDemand = false;
+  int? _lastCatalogRevision;
+
+  bool request(String blockId) {
+    if (!_requested.add(blockId)) return false;
+    _newDemand = true;
+    return true;
+  }
+
+  bool contains(String blockId) => _requested.contains(blockId);
+
+  bool get hasPendingDemand => _newDemand;
+
+  void forceRefresh() => _newDemand = false;
+
+  bool takeScrollRead(int catalogRevision) {
+    final mayReuse = _newDemand && _lastCatalogRevision == catalogRevision;
+    _lastCatalogRevision = catalogRevision;
+    _newDemand = false;
+    return mayReuse;
+  }
+}
+
 final homeLayoutProvider = FutureProvider.autoDispose.family<HomeLayout, String>(
   (Ref ref, String locale) async {
     final design = ref.watch(portableAppDesign58Provider);
@@ -126,6 +160,16 @@ final homeLayoutProvider = FutureProvider.autoDispose.family<HomeLayout, String>
       publish(null);
       ref.watch(homeImagePrefetchProvider);
       final catalog = ref.watch(catalogRepositoryProvider);
+      final viewport = homeCatalogViewportProvider(locale);
+      final requested = !AppConfig.isCmsPreview && ref.exists(viewport)
+          ? ref.watch(viewport)
+          : null;
+      final catalogRevision = ref
+          .read(storeCatalogChangeBusProvider)
+          .catalogRevision;
+      final reuse = requested?.takeScrollRead(catalogRevision) == true
+          ? ref.read(homeReadSessionProvider).lastReadableLayout(locale)
+          : null;
       return _readHomeWithRefresh(
         ref,
         locale,
@@ -134,7 +178,11 @@ final homeLayoutProvider = FutureProvider.autoDispose.family<HomeLayout, String>
           locale: locale,
           onProgress: publish,
           isActive: () => active && ref.mounted,
+          hasCatalogDemand: requested?.contains,
+          reuseCatalogFrom: reuse,
         ),
+        usesCatalogDemand: requested != null,
+        beforePolling: requested?.forceRefresh,
       );
     }
     // Await the first real packet, rather than manufacturing a Future that
@@ -169,8 +217,10 @@ final homeLayoutProvider = FutureProvider.autoDispose.family<HomeLayout, String>
 Future<HomeLayout> _readHomeWithRefresh(
   Ref ref,
   String locale,
-  Future<HomeLayout> Function() read,
-) async {
+  Future<HomeLayout> Function() read, {
+  bool usesCatalogDemand = false,
+  VoidCallback? beforePolling,
+}) async {
   var active = true;
   Timer? refresh;
   ref.onDispose(() {
@@ -181,7 +231,12 @@ Future<HomeLayout> _readHomeWithRefresh(
   try {
     return await ref
         .read(homeReadSessionProvider)
-        .load(locale, read, isActive: () => active && ref.mounted);
+        .load(
+          locale,
+          read,
+          isActive: () => active && ref.mounted,
+          usesCatalogDemand: usesCatalogDemand,
+        );
   } catch (error) {
     pollAgain = HomeReadSession.isTransient(error);
     rethrow;
@@ -190,7 +245,10 @@ Future<HomeLayout> _readHomeWithRefresh(
     // stay visible until the caller retries or the verified source changes.
     if (active && ref.mounted && pollAgain) {
       refresh = Timer(const Duration(minutes: 1), () {
-        if (active && ref.mounted) ref.invalidateSelf();
+        if (active && ref.mounted) {
+          beforePolling?.call();
+          ref.invalidateSelf();
+        }
       });
     }
   }

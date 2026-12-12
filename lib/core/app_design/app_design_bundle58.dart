@@ -103,12 +103,17 @@ class AppDesignBundle58 {
     required String locale,
     void Function(HomeLayout)? onProgress,
     bool Function()? isActive,
+    bool Function(String blockId)? hasCatalogDemand,
+    HomeLayout? reuseCatalogFrom,
   }) => hydrateSavedHome58(
     _map(_json['home']),
     repository,
     locale: locale,
     onProgress: onProgress,
     isActive: isActive,
+    hasCatalogDemand: hasCatalogDemand,
+    catalogDesignIdentity: this,
+    reuseCatalogFrom: reuseCatalogFrom,
   );
 
   static void _validateIdentity(Map<String, dynamic> value) {

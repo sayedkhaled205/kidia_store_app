@@ -6,6 +6,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mobishop_store_app/core/config/app_config.dart';
 import 'package:mobishop_store_app/core/app_design/application_identity_provider58.dart';
+import 'package:mobishop_store_app/core/app_design/app_design_providers58.dart';
+import 'package:mobishop_store_app/core/commerce/commerce_connection.dart';
 import 'package:mobishop_store_app/features/home/data/repositories/home_repository_impl.dart';
 import 'package:mobishop_store_app/features/home/domain/entities/home_block.dart';
 import 'package:mobishop_store_app/features/home/domain/entities/home_layout.dart';
@@ -33,6 +35,7 @@ class _HomePageState extends ConsumerState<HomePage> {
   int _focusRequest = 0;
   final Map<String, GlobalKey> _blockKeys = <String, GlobalKey>{};
   List<HomeBlock> _visibleBlocks = const <HomeBlock>[];
+  HomeCatalogViewport? _currentCatalogViewport;
 
   @override
   void initState() {
@@ -99,14 +102,45 @@ class _HomePageState extends ConsumerState<HomePage> {
     final bool arabic = Localizations.localeOf(context).languageCode == 'ar';
     final identity = ref.watch(applicationIdentity58Provider);
     final storeName = identity?['app_name'] as String? ?? AppConfig.storeName;
+    final savedDesign = AppConfig.isCmsPreview
+        ? null
+        : ref.watch(portableAppDesign58Provider);
+    final catalogDemand = savedDesign?.platform == CommercePlatform.wooCommerce
+        ? ref.watch(homeCatalogViewportProvider(locale))
+        : null;
+    _currentCatalogViewport = catalogDemand;
 
-    final AsyncValue<HomeLayout> homeLayoutAsync = ref.watch(
-      homeLayoutProvider(locale),
-    );
+    final homeProvider = homeLayoutProvider(locale);
+    final AsyncValue<HomeLayout> homeLayoutAsync = ref.watch(homeProvider);
+    void readPendingCatalogRows() {
+      if (!mounted ||
+          !identical(catalogDemand, _currentCatalogViewport) ||
+          catalogDemand?.hasPendingDemand != true) {
+        return;
+      }
+      final current = ref.read(homeProvider);
+      if (!current.isLoading && !current.hasError) ref.invalidate(homeProvider);
+    }
+
+    if (catalogDemand != null) {
+      ref.listen(homeProvider, (_, next) {
+        if (!next.isLoading &&
+            !next.hasError &&
+            catalogDemand.hasPendingDemand) {
+          scheduleMicrotask(readPendingCatalogRows);
+        }
+      });
+    }
     // The read session already recovers verified Home content in this scope.
     // On retry after a real error, replace the error with loading immediately.
     final bool canReuseHome =
-        homeLayoutAsync.hasValue && !homeLayoutAsync.hasError;
+        homeLayoutAsync.hasValue &&
+        !homeLayoutAsync.hasError &&
+        (catalogDemand == null ||
+            identical(
+              homeLayoutAsync.value?.catalogDesignIdentity,
+              savedDesign,
+            ));
     final AsyncValue<CmsPageLayout> chromeState = ref.watch(
       cmsPageLayoutProvider('home'),
     );
@@ -116,7 +150,7 @@ class _HomePageState extends ConsumerState<HomePage> {
     }
     final CmsPageLayout chrome = loadedChrome ?? CmsPageLayout.fallback('home');
 
-    Widget renderLayout(HomeLayout layout) {
+    Widget renderLayout(HomeLayout layout, {bool acceptCatalogDemand = true}) {
       _visibleBlocks = layout.enabledBlocks
           .where((HomeBlock block) => block is! AppHeaderBlock)
           .toList(growable: false);
@@ -124,8 +158,18 @@ class _HomePageState extends ConsumerState<HomePage> {
         blocks: _visibleBlocks,
         scrollController: _scrollController,
         keyForBlock: _keyForBlock,
+        onCatalogDemand: catalogDemand == null || !acceptCatalogDemand
+            ? null
+            : (blockId) {
+                if (mounted &&
+                    identical(catalogDemand, _currentCatalogViewport) &&
+                    catalogDemand.request(blockId)) {
+                  readPendingCatalogRows();
+                }
+              },
         onAction: (HomeAction action) {
           if (action.type == 'retry_home') {
+            catalogDemand?.forceRefresh();
             ref.invalidate(homeLayoutProvider(locale));
           } else {
             _handleHomeAction(context: context, action: action);
@@ -170,6 +214,7 @@ class _HomePageState extends ConsumerState<HomePage> {
           onPointerSignal: _handleCmsPreviewPointerSignal,
           child: RefreshIndicator(
             onRefresh: () {
+              catalogDemand?.forceRefresh();
               return ref.refresh(homeLayoutProvider(locale).future);
             },
             child: CustomScrollView(
@@ -177,20 +222,37 @@ class _HomePageState extends ConsumerState<HomePage> {
               physics: const AlwaysScrollableScrollPhysics(),
               slivers: [
                 homeLayoutAsync.when(
-                  skipLoadingOnReload: canReuseHome,
-                  skipLoadingOnRefresh: canReuseHome,
+                  skipLoadingOnReload: catalogDemand == null && canReuseHome,
+                  skipLoadingOnRefresh: catalogDemand == null && canReuseHome,
                   data: renderLayout,
                   loading: () {
                     return ValueListenableBuilder<HomeLayout?>(
                       valueListenable: ref.watch(
                         homeLayoutProgressProvider(locale),
                       ),
-                      builder: (context, layout, _) => layout == null
-                          ? const SliverFillRemaining(
-                              hasScrollBody: false,
-                              child: _HomeLoadingState(),
-                            )
-                          : renderLayout(layout),
+                      builder: (context, layout, _) {
+                        if (layout != null) {
+                          return renderLayout(
+                            catalogDemand == null
+                                ? layout
+                                : layout.keepResolvedCatalogFrom(
+                                    ref
+                                        .read(homeReadSessionProvider)
+                                        .lastReadableLayout(locale),
+                                  ),
+                          );
+                        }
+                        if (canReuseHome) {
+                          return renderLayout(
+                            homeLayoutAsync.requireValue,
+                            acceptCatalogDemand: false,
+                          );
+                        }
+                        return const SliverFillRemaining(
+                          hasScrollBody: false,
+                          child: _HomeLoadingState(),
+                        );
+                      },
                     );
                   },
                   error: (Object error, StackTrace stackTrace) {
@@ -201,6 +263,7 @@ class _HomePageState extends ConsumerState<HomePage> {
                           child: _HomeErrorState(
                             message: _resolveErrorMessage(error),
                             onRetry: () {
+                              catalogDemand?.forceRefresh();
                               ref.invalidate(homeLayoutProvider(locale));
                             },
                           ),
