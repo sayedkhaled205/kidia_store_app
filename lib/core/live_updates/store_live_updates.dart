@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'store_change_signal.dart';
 import 'store_change_transport.dart';
@@ -11,10 +12,11 @@ final class StoreLiveUpdates {
     required this.transport,
     required String configuredOrigin,
     required this.currentSessionToken,
-    this.interval = const Duration(seconds: 3),
+    this.interval = const Duration(seconds: 15),
     this.maxBackoff = const Duration(seconds: 60),
     this.coalesceDelay = const Duration(milliseconds: 100),
-  }) {
+    math.Random? random,
+  }) : _random = random ?? math.Random() {
     if (interval < const Duration(seconds: 1) || maxBackoff < interval) {
       throw ArgumentError('Live-update intervals must be bounded.');
     }
@@ -29,6 +31,7 @@ final class StoreLiveUpdates {
   final Duration interval;
   final Duration maxBackoff;
   final Duration coalesceDelay;
+  final math.Random _random;
   late final StoreChangeSignalQueue _queue;
   final _changes = StreamController<Set<StoreChangeDomain>>.broadcast();
   final _revisions = <StoreChangeDomain, String>{};
@@ -151,9 +154,16 @@ final class StoreLiveUpdates {
   }
 
   Duration _nextDelay() {
-    final milliseconds = interval.inMilliseconds * (1 << _failures);
+    final base = interval.inMilliseconds;
+    final limit = maxBackoff.inMilliseconds;
+    final delay = math.min(base * (1 << _failures), limit);
+    // Spread fallback reads across shoppers, even after a shared outage.
+    // Push hints and lifecycle/session reconciliation bypass this timer.
+    final spread = math.min(base ~/ 5, 3000);
+    final earliest = math.max(1000, delay - spread);
+    final latest = math.min(limit, delay + spread);
     return Duration(
-      milliseconds: milliseconds.clamp(0, maxBackoff.inMilliseconds),
+      milliseconds: earliest + _random.nextInt(latest - earliest + 1),
     );
   }
 
