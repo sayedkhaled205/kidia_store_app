@@ -1,5 +1,6 @@
 import 'package:mobishop_store_app/features/page_builder/presentation/widgets/preview_edit_region.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:mobishop_store_app/core/config/app_config.dart';
 import 'package:mobishop_store_app/features/home/domain/entities/home_block.dart';
 import 'package:mobishop_store_app/features/home/presentation/widgets/home_block_factory.dart';
@@ -12,6 +13,7 @@ class HomeBlockRenderer extends StatelessWidget {
     required this.onAction,
     this.keyForBlock,
     this.scrollController,
+    this.onCatalogDemand,
     super.key,
   });
 
@@ -19,6 +21,7 @@ class HomeBlockRenderer extends StatelessWidget {
   final ValueChanged<HomeAction> onAction;
   final Key Function(String blockId)? keyForBlock;
   final ScrollController? scrollController;
+  final ValueChanged<String>? onCatalogDemand;
 
   @override
   Widget build(BuildContext context) {
@@ -47,9 +50,10 @@ class HomeBlockRenderer extends StatelessWidget {
     }
 
     Widget buildBlock(HomeBlock block) {
-      return KeyedSubtree(
-        key: keyForBlock?.call(block.id) ?? ValueKey<String>(block.id),
-        child: PreviewEditRegion(page: 'home', target: block.id, child: HomeBlockFrame(
+      Widget child = PreviewEditRegion(
+        page: 'home',
+        target: block.id,
+        child: HomeBlockFrame(
           block: block,
           child: AppConfig.isCmsPreview && _emptyProductSection(block)
               ? _PreviewEmptyProducts(block: block)
@@ -62,7 +66,20 @@ class HomeBlockRenderer extends StatelessWidget {
                   onAction: onAction,
                 )
               : HomeBlockFactory.create(block: block, onAction: onAction),
-        )),
+        ),
+      );
+      if (block is CatalogLoadingBlock &&
+          scrollController != null &&
+          onCatalogDemand != null) {
+        child = _CatalogDemandRegion(
+          controller: scrollController!,
+          onDemand: () => onCatalogDemand!(block.id),
+          child: child,
+        );
+      }
+      return KeyedSubtree(
+        key: keyForBlock?.call(block.id) ?? ValueKey<String>(block.id),
+        child: child,
       );
     }
 
@@ -81,6 +98,88 @@ class HomeBlockRenderer extends StatelessWidget {
       itemCount: enabledBlocks.length,
       itemBuilder: (_, index) => buildBlock(enabledBlocks[index]),
     );
+  }
+}
+
+class _CatalogDemandRegion extends StatefulWidget {
+  const _CatalogDemandRegion({
+    required this.controller,
+    required this.onDemand,
+    required this.child,
+  });
+
+  final ScrollController controller;
+  final VoidCallback onDemand;
+  final Widget child;
+
+  @override
+  State<_CatalogDemandRegion> createState() => _CatalogDemandRegionState();
+}
+
+class _CatalogDemandRegionState extends State<_CatalogDemandRegion> {
+  double? _previousOffset;
+  bool _movingForward = false;
+  bool _checkScheduled = false;
+  bool _routeVisible = true;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.controller.addListener(_onScroll);
+  }
+
+  @override
+  void didUpdateWidget(_CatalogDemandRegion oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.controller == widget.controller) return;
+    oldWidget.controller.removeListener(_onScroll);
+    widget.controller.addListener(_onScroll);
+    _previousOffset = null;
+    _movingForward = false;
+  }
+
+  @override
+  void dispose() {
+    widget.controller.removeListener(_onScroll);
+    super.dispose();
+  }
+
+  void _onScroll() {
+    if (!widget.controller.hasClients) return;
+    final offset = widget.controller.offset;
+    _movingForward = offset > (_previousOffset ?? offset);
+    _previousOffset = offset;
+    _scheduleCheck();
+  }
+
+  void _scheduleCheck() {
+    if (_checkScheduled || !_routeVisible) return;
+    _checkScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _checkScheduled = false;
+      if (!mounted || !_routeVisible || !widget.controller.hasClients) return;
+      _previousOffset ??= widget.controller.offset;
+      final box = context.findRenderObject();
+      if (box is! RenderBox || !box.attached || !box.hasSize) return;
+      final Object? viewport = RenderAbstractViewport.maybeOf(box);
+      if (viewport is! RenderBox || !viewport.hasSize) return;
+      final top = box.localToGlobal(Offset.zero, ancestor: viewport).dy;
+      // On entry, only visible rows qualify. On forward scroll the existing
+      // sliver cache can trigger a row just before it comes onto screen.
+      final lead = _movingForward ? 120.0 : 0.0;
+      if (top + box.size.height > 0 && top < viewport.size.height + lead) {
+        widget.onDemand();
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    _routeVisible =
+        (ModalRoute.isCurrentOf(context) ?? true) &&
+        TickerMode.valuesOf(context).enabled;
+    _scheduleCheck();
+    return widget.child;
   }
 }
 

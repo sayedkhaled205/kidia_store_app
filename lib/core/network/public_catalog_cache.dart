@@ -15,7 +15,7 @@ class PublicCatalogCache implements StoreApiClient {
     this.network, {
     required String store,
     DateTime Function()? now,
-  }) : _key = 'public_catalog_v1:${Uri.encodeComponent(store)}',
+  }) : _key = snapshotPreferenceKey(store),
        _now = now ?? DateTime.now;
 
   final StoreApiClient network;
@@ -27,11 +27,12 @@ class PublicCatalogCache implements StoreApiClient {
   void invalidate() {
     _generation++;
     _invalidated.addAll(_entries.keys);
-    _pending.clear();
     _checked.clear();
   }
 
-  final _pending = <String, Future<StoreApiResponse>>{};
+  final _pending =
+      <String, ({int generation, Future<StoreApiResponse> future})>{};
+  final _queuedRefreshes = <String, Future<StoreApiResponse>>{};
   final _checked = <String, DateTime>{};
   Future<void>? _loaded;
   Future<void> _writing = Future.value();
@@ -39,6 +40,9 @@ class PublicCatalogCache implements StoreApiClient {
   static const maxAge = Duration(days: 7);
   static const refreshInterval = Duration(minutes: 1);
   static const maxBytes = 8 * 1024 * 1024;
+
+  static String snapshotPreferenceKey(String store) =>
+      'public_catalog_v1:${Uri.encodeComponent(store)}';
 
   static bool supports(String path) => RegExp(
     r'^/wp-json/(wc/store/v1/products(?:/\d+|/categories|/collection-data|/attributes(?:/\d+/terms)?)?|mobishop/v1/(?:category-page|products/\d+/variations))$',
@@ -100,14 +104,10 @@ class PublicCatalogCache implements StoreApiClient {
       // Tags still have no settled/disk cache; each later visit reads the store.
       final key =
           '$path?${jsonEncode(SplayTreeMap<String, dynamic>.from({...?queryParameters}))}';
-      final generation = _generation;
-      return _pending[key] ??= (() async {
-        try {
-          return await network.get(path, queryParameters: queryParameters);
-        } finally {
-          if (generation == _generation) _pending.remove(key);
-        }
-      })();
+      return _readOnce(
+        key,
+        (_) => network.get(path, queryParameters: queryParameters),
+      );
     }
     if (!supports(path)) {
       return network.get(path, queryParameters: queryParameters);
@@ -163,13 +163,44 @@ class PublicCatalogCache implements StoreApiClient {
     return _refresh(key, path, queryParameters);
   }
 
+  Future<StoreApiResponse> _readOnce(
+    String key,
+    Future<StoreApiResponse> Function(int generation) read,
+  ) {
+    final active = _pending[key];
+    final generation = _generation;
+    if (active != null && active.generation == generation) {
+      return active.future;
+    }
+
+    final queued = _queuedRefreshes[key];
+    if (queued != null) return queued;
+    if (active != null) {
+      // The older result is only for its original callers. Wait for it to settle
+      // and capture the newest generation when the shared follow-up starts.
+      return _queuedRefreshes[key] = active.future
+          .then<void>((_) {}, onError: (Object _, StackTrace _) {})
+          .then((_) {
+            _queuedRefreshes.remove(key);
+            return _readOnce(key, read);
+          });
+    }
+
+    Future<StoreApiResponse> startRead() async => read(generation);
+
+    final future = startRead().whenComplete(() {
+      _pending.remove(key);
+    });
+    _pending[key] = (generation: generation, future: future);
+    return future;
+  }
+
   Future<StoreApiResponse> _refresh(
     String key,
     String path,
     Map<String, dynamic>? query,
   ) {
-    final generation = _generation;
-    return _pending[key] ??= (() async {
+    return _readOnce(key, (generation) async {
       _checked[key] = _now();
       while (_checked.length > 192) {
         _checked.remove(_checked.keys.first);
@@ -211,9 +242,7 @@ class PublicCatalogCache implements StoreApiClient {
           await _save();
         }
         rethrow;
-      } finally {
-        if (generation == _generation) _pending.remove(key);
       }
-    })();
+    });
   }
 }

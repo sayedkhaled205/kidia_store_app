@@ -58,7 +58,13 @@ function register_rest_route( $namespace, $path, $route ) { $GLOBALS['route'] = 
 function __( $text, $domain ) { return $text; }
 function absint( $value ) { return abs( (int) $value ); }
 function is_wp_error( $value ) { return $value instanceof WP_Error; }
-function wc_get_product( $id ) { return $GLOBALS['products'][$id] ?? false; }
+function wc_get_product( $id ) {
+	$GLOBALS['data_reads'][] = array( 'load-product', $id );
+	return $GLOBALS['products'][$id] ?? false;
+}
+function _prime_post_caches( $ids ) {
+	$GLOBALS['data_reads'][] = array( 'prime-products', $ids );
+}
 function get_post_field( $field, $id, $context ) { return $GLOBALS['passwords'][$id] ?? ''; }
 function get_option( $name ) { return $GLOBALS['hide_stock'] ? 'yes' : 'no'; }
 function apply_filters( $hook, $value, ...$args ) { return $GLOBALS['public_visibility']; }
@@ -94,12 +100,27 @@ $GLOBALS['products'] = array( 58 => $parent, 5801 => $one, 5802 => $two );
 $GLOBALS['passwords'] = array();
 $GLOBALS['hide_stock'] = false;
 $GLOBALS['public_visibility'] = true;
+$GLOBALS['data_reads'] = array();
 $one->image = 901;
 $image_rows = $endpoint->get_variations( $request );
+check( array(
+	array( 'load-product', 58 ),
+	array( 'prime-products', array( 5801, 5802 ) ),
+	array( 'load-product', 5801 ),
+	array( 'load-product', 5802 ),
+) === $GLOBALS['data_reads'], 'Prime child data once in Woo order before resolving individual variations.' );
+check( array( 5801, 5802 ) === array_column( $image_rows->getArrayCopy(), 'id' ), 'Preserve the variation order.' );
 check( 'https://example.com/901-full.jpg' === $image_rows[0]['image']['src'], 'Preserve explicitly assigned variation image.' );
 check( null === $image_rows[1]['image'], 'Do not label an inherited parent image as this color image.' );
 check( '0012345678905' === $image_rows[0]['global_unique_id'], 'Keep exact variant barcode and its leading zeros.' );
 check( '' === $image_rows[1]['global_unique_id'], 'An absent variant barcode stays empty.' );
+$parent->children = array( 5801 );
+$GLOBALS['data_reads'] = array();
+$single = $endpoint->get_variations( $request );
+check( array( 5801 ) === array_column( $single->getArrayCopy(), 'id' )
+	&& array( array( 'load-product', 58 ), array( 'load-product', 5801 ) ) === $GLOBALS['data_reads'],
+	'A single child uses its ordinary Woo product lookup.' );
+$parent->children = array( 5801, 5802 );
 $one->legacy_ean = '0012345678999';
 $two->legacy_ean = '0000123456789';
 $legacy_rows = $endpoint->get_variations( $request );

@@ -434,6 +434,8 @@ class CatalogProductListController extends ChangeNotifier {
   bool _sizesPending = false;
   bool _sizeMetadataFailed = false;
   bool _disposed = false;
+  bool _sourceRefreshActive = false;
+  Completer<void>? _queuedSourceRefresh;
   StreamSubscription<int>? _catalogSubscription;
 
   CatalogProductListState get state => _state;
@@ -484,12 +486,53 @@ class CatalogProductListController extends ChangeNotifier {
 
   /// Refresh source values without rebuilding the controller, losing filters,
   /// jumping to page one, or shrinking the already loaded infinite list.
-  Future<void> refreshSourceData() async {
-    if (_disposed || isAwaitingSearch) return;
+  Future<void> refreshSourceData() {
+    if (_disposed || isAwaitingSearch) return Future<void>.value();
+    final queued = _queuedSourceRefresh;
+    if (queued != null) return queued.future;
+
+    final refresh = _queuedSourceRefresh = Completer<void>();
+    // A listener may request a refresh while a manual action sets up its read.
+    scheduleMicrotask(_startQueuedSourceRefresh);
+    return refresh.future;
+  }
+
+  void _startQueuedSourceRefresh() {
+    final refresh = _queuedSourceRefresh;
+    if (refresh == null || _sourceRefreshActive) return;
+    if (_disposed || isAwaitingSearch) {
+      _queuedSourceRefresh = null;
+      refresh.complete();
+      return;
+    }
+    if (_state.isInitialLoading ||
+        _state.isLoadingMore ||
+        _state.isRefreshing) {
+      return;
+    }
+
+    _queuedSourceRefresh = null;
+    _sourceRefreshActive = true;
+    unawaited(_runSourceRefresh(refresh));
+  }
+
+  Future<void> _runSourceRefresh(Completer<void> refresh) async {
+    try {
+      await _refreshSourceDataOnce();
+      refresh.complete();
+    } catch (error, stackTrace) {
+      refresh.completeError(error, stackTrace);
+    } finally {
+      _sourceRefreshActive = false;
+      _startQueuedSourceRefresh();
+    }
+  }
+
+  Future<void> _refreshSourceDataOnce() async {
     final filterOperation = ++_filterOperation;
     _sizesPending = false;
     if (_state.items.isEmpty || _state.page < 1) {
-      await loadInitial(refresh: true);
+      await _loadInitial(refresh: true, awaitFilters: true);
       return;
     }
     final int operation = ++_operation;
@@ -512,6 +555,7 @@ class CatalogProductListController extends ChangeNotifier {
     _replace(
       _state.copyWith(isRefreshing: true, isLoadingMore: false, error: null),
     );
+    if (!_isCurrent(operation)) return;
     try {
       final List<CatalogProduct> updated = <CatalogProduct>[];
       CatalogPage<CatalogProduct>? latest;
@@ -565,6 +609,7 @@ class CatalogProductListController extends ChangeNotifier {
       );
       // Fresh prices/images should not wait for optional size metadata.
       // Its separate epoch survives paging but never a changed search/filter.
+      if (_disposed || filterOperation != _filterOperation) return;
       final filterData = await _loadFilterData(filterQuery);
       if (_disposed || filterOperation != _filterOperation) return;
       _sizesPending = false;
@@ -585,7 +630,13 @@ class CatalogProductListController extends ChangeNotifier {
     }
   }
 
-  Future<void> loadInitial({bool refresh = false}) async {
+  Future<void> loadInitial({bool refresh = false}) =>
+      _loadInitial(refresh: refresh);
+
+  Future<void> _loadInitial({
+    required bool refresh,
+    bool awaitFilters = false,
+  }) async {
     final filterOperation = ++_filterOperation;
     _sizesPending = !isAwaitingSearch;
     _sizeMetadataFailed = false;
@@ -633,30 +684,6 @@ class CatalogProductListController extends ChangeNotifier {
       excludeSizes: true,
     );
 
-    // Optional filter counts must not delay product rendering or image requests.
-    // Keep a separate epoch so paging does not discard this category's filters.
-    unawaited(
-      _loadFilterData(filterQuery).then((data) {
-        if (!_disposed && filterOperation == _filterOperation) {
-          _sizesPending = false;
-          _sizeMetadataFailed = data == null;
-          _replace(
-            _state.copyWith(
-              filterData: data,
-              availableSizes: data == null
-                  ? fallbackSizes
-                  : data.availableSizes ??
-                        _mergeSizeOptions(
-                          fallbackSizes,
-                          _state.isInitialLoading || _state.isRefreshing
-                              ? const []
-                              : _discoverSizeOptions(_state.items),
-                        ),
-            ),
-          );
-        }
-      }),
-    );
     try {
       final CatalogPage<CatalogProduct> page = await _repository.getProducts(
         query,
@@ -689,6 +716,10 @@ class CatalogProductListController extends ChangeNotifier {
       if (!_isCurrent(operation)) {
         return;
       }
+      if (filterOperation == _filterOperation) {
+        _sizesPending = false;
+        _sizeMetadataFailed = true;
+      }
       _replace(
         _state.copyWith(
           items: refresh ? _state.items : const <CatalogProduct>[],
@@ -697,6 +728,35 @@ class CatalogProductListController extends ChangeNotifier {
           error: error,
         ),
       );
+      return;
+    }
+
+    // Give products the first network request and publish them before starting
+    // optional filter counts. Paging does not supersede the filter scope.
+    if (_disposed || filterOperation != _filterOperation) return;
+    final fetchFilters = _loadFilterData(filterQuery).then((data) {
+      if (_disposed || filterOperation != _filterOperation) return;
+      _sizesPending = false;
+      _sizeMetadataFailed = data == null;
+      _replace(
+        _state.copyWith(
+          filterData: data,
+          availableSizes: data == null
+              ? fallbackSizes
+              : data.availableSizes ??
+                    _mergeSizeOptions(
+                      fallbackSizes,
+                      _state.isInitialLoading || _state.isRefreshing
+                          ? const []
+                          : _discoverSizeOptions(_state.items),
+                    ),
+        ),
+      );
+    });
+    if (awaitFilters) {
+      await fetchFilters;
+    } else {
+      unawaited(fetchFilters);
     }
   }
 
@@ -1065,12 +1125,17 @@ class CatalogProductListController extends ChangeNotifier {
     }
     _state = value;
     notifyListeners();
+    if (_queuedSourceRefresh != null && !_sourceRefreshActive) {
+      scheduleMicrotask(_startQueuedSourceRefresh);
+    }
   }
 
   @override
   void dispose() {
     _disposed = true;
     _operation++;
+    _queuedSourceRefresh?.complete();
+    _queuedSourceRefresh = null;
     _catalogSubscription?.cancel();
     super.dispose();
   }

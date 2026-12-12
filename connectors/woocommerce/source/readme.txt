@@ -5,7 +5,7 @@ Requires at least: 6.4
 Tested up to: 7.1
 Requires PHP: 8.0
 Requires Plugins: woocommerce
-Stable tag: 1.46.141
+Stable tag: 1.46.142
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -99,6 +99,9 @@ No. Store checkout is handled by the payment methods configured in WooCommerce, 
 Yes. Application language, direction, typography, and other visual settings can be configured from the builder.
 
 == Changelog ==
+
+= 1.46.142 =
+* Prevent unrelated mobile checkouts from locking each other's attempt insertion ranges while retaining the per-buyer checkout lock.
 
 = 1.46.141 =
 * Keep mobile shipping pending before a destination and delivery quote exist, without changing shipping prices or genuine free delivery.
