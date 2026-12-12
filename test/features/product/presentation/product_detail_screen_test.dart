@@ -1,6 +1,8 @@
 import 'dart:async';
 import '../../../support/viewport_rotation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:mobishop_store_app/core/config/app_config.dart';
 import 'package:mobishop_store_app/features/catalog/domain/entities/catalog_image.dart';
 import 'package:mobishop_store_app/features/product/presentation/product_image_gallery.dart';
 import 'package:mobishop_store_app/shared/widgets/common/app_network_image.dart';
@@ -24,6 +26,7 @@ import 'package:mobishop_store_app/features/page_builder/presentation/providers/
 import 'package:mobishop_store_app/features/product/application/product_detail_controller.dart';
 import 'package:mobishop_store_app/features/product/presentation/product_detail_screen.dart';
 import 'package:mobishop_store_app/features/page_builder/presentation/widgets/cms_page_chrome.dart';
+import 'package:mobishop_store_app/features/page_builder/presentation/widgets/preview_edit_region.dart';
 
 import '../support/product_test_data.dart';
 
@@ -129,6 +132,92 @@ void main() {
       expect(find.text('243 ${tag.label}'), findsOneWidget);
     });
   }
+
+  const taxonomyProduct = CatalogProduct(
+    id: 41,
+    name: 'Everyday Dress',
+    slug: 'everyday-dress',
+    type: 'simple',
+    prices: testMoney,
+    brands: [CatalogCategory(id: 7, name: 'Kidia', slug: 'kidia')],
+    tags: [CatalogTagOption(id: 243, label: 'Winter collection')],
+  );
+
+  for (final (showBrand, showTags) in [
+    (true, false),
+    (false, true),
+    (false, false),
+  ]) {
+    testWidgets(
+      'Product Information controls Brand ($showBrand) and Tags ($showTags) independently',
+      (tester) async {
+        _useTallSurface(tester);
+        await tester.pumpWidget(
+          _testApp(
+            ProductDetailScreen(
+              productId: taxonomyProduct.id,
+              repository: ProductFakeCatalogRepository(
+                product: taxonomyProduct,
+              ),
+            ),
+            productLayout: _withPresentation({
+              'product_summary': {
+                'show_brand': showBrand,
+                'show_tags': showTags,
+              },
+            }),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const Key('product-brand-section')),
+          showBrand ? findsOneWidget : findsNothing,
+        );
+        expect(
+          find.byKey(const Key('product-tags-section')),
+          showTags ? findsOneWidget : findsNothing,
+        );
+      },
+    );
+  }
+
+  testWidgets('brand and tags pencil opens the Product Information settings', (
+    tester,
+  ) async {
+    _useTallSurface(tester);
+    final edits = <PreviewEditSelection>[];
+    await tester.pumpWidget(
+      _testApp(
+        PreviewEditInspector(
+          onEdit: edits.add,
+          child: ProductDetailScreen(
+            productId: taxonomyProduct.id,
+            repository: ProductFakeCatalogRepository(product: taxonomyProduct),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final panel = find.byKey(const Key('product-brand-section'));
+    final center = tester.getCenter(panel);
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: center);
+    addTearDown(mouse.removePointer);
+    await mouse.moveTo(center);
+    await tester.pump();
+
+    final pencil = tester.getCenter(
+      find.byKey(const Key('preview-edit-button')),
+    );
+    await mouse.moveTo(pencil);
+    await tester.pump();
+    await mouse.down(pencil);
+    await mouse.up();
+    await tester.pump();
+    expect(edits.single.page, 'product');
+    expect(edits.single.target, 'product_summary');
+  }, skip: !AppConfig.isCmsPreview);
 
   for (final addImage in [false, true]) {
     testWidgets(
@@ -353,7 +442,10 @@ void main() {
     final repository = _PendingImageRepository();
     await tester.pumpWidget(
       _testApp(
-        ProductDetailScreen(productId: simpleProduct.id, repository: repository),
+        ProductDetailScreen(
+          productId: simpleProduct.id,
+          repository: repository,
+        ),
         productLayout: _withPresentation({
           'image_gallery': {
             'aspect_ratio': 1,
@@ -379,7 +471,8 @@ void main() {
     await tester.pump();
 
     Finder frame(String componentId) => find.byWidgetPredicate(
-      (widget) => widget is CmsElementFrame && widget.component.id == componentId,
+      (widget) =>
+          widget is CmsElementFrame && widget.component.id == componentId,
     );
     final galleryFrame = frame('image_gallery');
     final image = find.byKey(const Key('product-image-0'));
@@ -1280,12 +1373,17 @@ void main() {
         final sheet = find.byKey(const Key('product-options-sheet'));
         await tester.tap(find.descendant(of: sheet, matching: color));
         await tester.pumpAndSettle();
-        expect(find.descendant(of: sheet, matching: availability), findsNothing);
+        expect(
+          find.descendant(of: sheet, matching: availability),
+          findsNothing,
+        );
         await tester.tap(find.descendant(of: sheet, matching: size));
         await tester.pumpAndSettle();
 
         final expectedNotice = showAvailability ? findsOneWidget : findsNothing;
-        final expectedStepper = showAvailability ? findsNothing : findsOneWidget;
+        final expectedStepper = showAvailability
+            ? findsNothing
+            : findsOneWidget;
         expect(
           find.descendant(of: sheet, matching: availability),
           expectedNotice,

@@ -29,6 +29,7 @@ import 'package:mobishop_store_app/features/page_builder/domain/cms_page_layout.
 import 'package:mobishop_store_app/features/page_builder/domain/cms_footer_label.dart';
 import 'package:mobishop_store_app/features/page_builder/presentation/providers/cms_page_layout_providers.dart';
 import 'package:mobishop_store_app/features/page_builder/presentation/widgets/cms_page_chrome.dart';
+import 'package:mobishop_store_app/features/page_builder/presentation/widgets/preview_edit_region.dart';
 import 'package:mobishop_store_app/core/analytics/telemetry_commerce.dart';
 import 'package:mobishop_store_app/core/analytics/telemetry_service.dart';
 import 'package:mobishop_store_app/shared/widgets/common/app_network_image.dart';
@@ -456,9 +457,19 @@ class _ProductContentState extends State<_ProductContent> {
     );
     final CatalogMoney money = controller.displayedPrice ?? product.prices;
     final bool inStock = variation?.isInStock ?? product.isInStock;
-    final CmsPageComponent gallerySettings = pageLayout.element('image_gallery');
+    final CmsPageComponent gallerySettings = pageLayout.element(
+      'image_gallery',
+    );
     final CmsPageComponent tabsSettings = pageLayout.element('product_tabs');
+    final CmsPageComponent summarySettings = pageLayout.element(
+      'product_summary',
+    );
     final CmsPageComponent variationSettings = pageLayout.element('variations');
+    final showBrand =
+        summarySettings.boolean('show_brand', true) &&
+        product.brands.isNotEmpty;
+    final showTags =
+        summarySettings.boolean('show_tags', true) && product.tags.isNotEmpty;
     final List<ProductOptionGroup> optionGroups = controller.optionGroups;
     final labels = controller.selectedAttributeLabels;
     final String? selectedColor = optionGroups
@@ -489,14 +500,14 @@ class _ProductContentState extends State<_ProductContent> {
     final bool summaryBeforeTabs = tabsSettings.boolean('after_summary', false);
     Widget summary() => CmsElementFrame(
       key: overviewKey,
-      component: pageLayout.element('product_summary'),
+      component: summarySettings,
       child: _PatPatProductSummary(
         product: product,
         variation: variation,
         money: money,
         inStock: inStock,
         selectedColor: selectedColor,
-        settings: pageLayout.element('product_summary'),
+        settings: summarySettings,
         copy: copy,
       ),
     );
@@ -535,7 +546,7 @@ class _ProductContentState extends State<_ProductContent> {
               ),
             ),
           ),
-        if (summaryBeforeTabs && pageLayout.element('product_summary').enabled)
+        if (summaryBeforeTabs && summarySettings.enabled)
           SliverToBoxAdapter(
             child: Padding(
               padding: EdgeInsets.symmetric(
@@ -577,21 +588,7 @@ class _ProductContentState extends State<_ProductContent> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
-                if (!summaryBeforeTabs &&
-                    pageLayout.element('product_summary').enabled)
-                  CmsElementFrame(
-                    key: overviewKey,
-                    component: pageLayout.element('product_summary'),
-                    child: _PatPatProductSummary(
-                      product: product,
-                      variation: variation,
-                      money: money,
-                      inStock: inStock,
-                      selectedColor: selectedColor,
-                      settings: pageLayout.element('product_summary'),
-                      copy: copy,
-                    ),
-                  ),
+                if (!summaryBeforeTabs && summarySettings.enabled) summary(),
                 if (showVariations) ...<Widget>[
                   const SizedBox(height: 24),
                   CmsElementFrame(
@@ -652,8 +649,17 @@ class _ProductContentState extends State<_ProductContent> {
                       ? 12
                       : 28,
                 ),
-                if (product.brands.isNotEmpty || product.tags.isNotEmpty) ...[
-                  _ProductTaxonomy(product: product, copy: copy),
+                if (showBrand || showTags) ...[
+                  PreviewEditRegion(
+                    page: 'product',
+                    target: summarySettings.id,
+                    child: _ProductTaxonomy(
+                      product: product,
+                      copy: copy,
+                      showBrand: showBrand,
+                      showTags: showTags,
+                    ),
+                  ),
                   const SizedBox(height: 12),
                 ],
                 if (pageLayout.element('description').enabled)
@@ -2062,21 +2068,26 @@ class _DetailsSection extends StatelessWidget {
 }
 
 class _ProductTaxonomy extends StatelessWidget {
-  const _ProductTaxonomy({required this.product, required this.copy});
+  const _ProductTaxonomy({
+    required this.product,
+    required this.copy,
+    required this.showBrand,
+    required this.showTags,
+  });
 
   final CatalogProduct product;
   final _ProductCopy copy;
+  final bool showBrand;
+  final bool showTags;
 
   @override
   Widget build(BuildContext context) {
     final ColorScheme colors = Theme.of(context).colorScheme;
     const labelStyle = TextStyle(fontWeight: FontWeight.w800);
     final valueStyle = labelStyle.copyWith(color: colors.primary);
-    final hasBrand = product.brands.isNotEmpty;
-    final hasTags = product.tags.isNotEmpty;
     const verticalPadding = EdgeInsets.symmetric(vertical: 10);
     return Material(
-      key: hasBrand ? const Key('product-brand-section') : null,
+      key: showBrand ? const Key('product-brand-section') : null,
       color: colors.surfaceContainerLow,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(14),
@@ -2089,7 +2100,7 @@ class _ProductTaxonomy extends StatelessWidget {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              if (hasBrand) ...[
+              if (showBrand) ...[
                 Text('${copy.brand}:', style: labelStyle),
                 const SizedBox(width: 10),
                 Padding(
@@ -2101,8 +2112,8 @@ class _ProductTaxonomy extends StatelessWidget {
                   ),
                 ),
               ],
-              if (hasBrand && hasTags) const SizedBox(width: 16),
-              if (hasTags)
+              if (showBrand && showTags) const SizedBox(width: 16),
+              if (showTags)
                 Row(
                   key: const Key('product-tags-section'),
                   mainAxisSize: MainAxisSize.min,
