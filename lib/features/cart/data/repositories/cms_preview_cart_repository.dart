@@ -4,6 +4,7 @@ import '../../domain/entities/cart_error.dart';
 import '../../domain/entities/cart_item.dart';
 import '../../domain/repositories/cart_repository.dart';
 import '../models/cart_model.dart';
+import '../../../catalog/domain/entities/catalog_product.dart';
 import '../../../catalog/domain/repositories/catalog_repository.dart';
 
 /// Isolated builder basket. Reads the preview catalog, never a customer cart.
@@ -12,6 +13,7 @@ class CmsPreviewCartRepository implements CartRepository {
   CmsPreviewCartRepository(this.catalog);
   final CatalogRepository catalog;
   final Map<String, Map<String, dynamic>> _items = {};
+  static const _previewQuantityLimit = 999;
 
   @override
   Future<Cart> getCart() async => _snapshot();
@@ -22,14 +24,16 @@ class CmsPreviewCartRepository implements CartRepository {
     int quantity = 1,
     List<CartItemVariation> variation = const [],
   }) async {
-    _quantity(quantity);
+    _requirePositiveQuantity(quantity);
     final product = await catalog.getProduct(productId);
     final price = product.prices;
+    final maximum = _purchaseLimit(product, productId);
     final options = variation.map((v) => v.toStoreApiJson()).toList()
       ..sort((a, b) => a['attribute']!.compareTo(b['attribute']!));
     final key = 'preview:$productId:${jsonEncode(options)}';
     final count = (_items[key]?['quantity'] as int? ?? 0) + quantity;
-    _quantity(count);
+    _refreshMaximum(productId, maximum);
+    _requireAvailableQuantity(count, _lineMaximum(productId, key, maximum));
     _items[key] = {
       'key': key,
       'id': productId,
@@ -39,7 +43,7 @@ class CmsPreviewCartRepository implements CartRepository {
       'short_description': product.summary,
       'quantity_limits': {
         'minimum': 1,
-        'maximum': 999,
+        'maximum': maximum,
         'multiple_of': 1,
         'editable': true,
       },
@@ -69,14 +73,22 @@ class CmsPreviewCartRepository implements CartRepository {
 
   @override
   Future<Cart> updateItem({required String key, required int quantity}) async {
-    _quantity(quantity);
-    if (!_items.containsKey(key)) {
+    _requirePositiveQuantity(quantity);
+    final original = _items[key];
+    if (original == null) throw _missingItem;
+    final productId = original['id'] as int;
+    final product = await catalog.getProduct(productId);
+    if (!identical(_items[key], original)) {
+      if (!_items.containsKey(key)) throw _missingItem;
       throw const CartRepositoryException(
-        kind: CartFailureKind.notFound,
-        message: 'Preview item no longer exists.',
+        kind: CartFailureKind.conflict,
+        message: 'This preview item changed. Please retry.',
       );
     }
-    _items[key]!['quantity'] = quantity;
+    final maximum = _purchaseLimit(product, productId);
+    _refreshMaximum(productId, maximum);
+    _requireAvailableQuantity(quantity, _lineMaximum(productId, key, maximum));
+    _items[key] = {...original, 'quantity': quantity};
     return _snapshot();
   }
 
@@ -98,11 +110,51 @@ class CmsPreviewCartRepository implements CartRepository {
   @override
   Future<Cart> removeCoupon(String code) async => _snapshot();
 
-  void _quantity(int count) {
-    if (count < 1 || count > 999) {
+  static const _missingItem = CartRepositoryException(
+    kind: CartFailureKind.notFound,
+    message: 'Preview item no longer exists.',
+  );
+
+  int _purchaseLimit(CatalogProduct product, int productId) {
+    if (!product.isPurchasable || !product.isInStock) return 0;
+    if (product.id == productId && product.hasVariations) return 0;
+    if (product.soldIndividually) return 1;
+    return product.maxPurchaseQuantity ?? _previewQuantityLimit;
+  }
+
+  void _refreshMaximum(int productId, int maximum) {
+    for (final item in _items.values) {
+      if (item['id'] == productId) {
+        (item['quantity_limits'] as Map<String, dynamic>)['maximum'] = maximum;
+      }
+    }
+  }
+
+  int _lineMaximum(int productId, String key, int maximum) {
+    // Distinct option labels can still describe the same variation ID.
+    for (final item in _items.values) {
+      if (item['id'] == productId && item['key'] != key) {
+        maximum -= item['quantity'] as int;
+      }
+    }
+    return maximum;
+  }
+
+  void _requirePositiveQuantity(int count) {
+    if (count < 1) {
       throw const CartRepositoryException(
         kind: CartFailureKind.invalidInput,
-        message: 'Choose a quantity between 1 and 999.',
+        message: 'Choose a quantity of at least 1.',
+      );
+    }
+  }
+
+  void _requireAvailableQuantity(int count, int maximum) {
+    if (count > maximum) {
+      throw CartRepositoryException(
+        kind: CartFailureKind.invalidInput,
+        message: 'This quantity is not available for the selected product.',
+        serverCart: _snapshot(),
       );
     }
   }
@@ -119,8 +171,19 @@ class CmsPreviewCartRepository implements CartRepository {
           BigInt.from(quantity);
       sum += total;
       count += quantity;
+      final limits = item['quantity_limits'] as Map<String, dynamic>;
+      final maximum = _lineMaximum(
+        item['id'] as int,
+        item['key'] as String,
+        limits['maximum'] as int,
+      );
       rows.add({
         ...item,
+        'quantity_limits': {
+          ...limits,
+          'maximum': maximum,
+          'editable': maximum > 0,
+        },
         'totals': {...price, 'line_subtotal': '$total', 'line_total': '$total'},
       });
     }

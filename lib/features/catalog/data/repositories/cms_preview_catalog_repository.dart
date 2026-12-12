@@ -171,22 +171,30 @@ class CmsPreviewCatalogRepository
       final CatalogProduct? cached = _loadedProducts[productId];
       if (cached != null) return cached;
       final int requestedRevision = _currentRevision;
-      final Map<String, dynamic> response = await _fetchPage(<String, dynamic>{
-        'page': 1,
-        'per_page': 1,
-        'include': '$productId',
-      });
-      final List<CatalogProduct> fetched = await _parseProducts(
-        response['products'] is List
-            ? response['products'] as List<dynamic>
-            : const <dynamic>[],
-      );
-      for (final product in fetched) {
-        if (product.id == productId) {
-          if (requestedRevision == _currentRevision) {
-            _loadedProducts[productId] = product;
+      // Woo's normal list excludes variations even for an exact included ID.
+      // After a preview catalog refresh, a basket can still reference one.
+      for (final type in [null, 'variation']) {
+        final response = await _fetchPage(<String, dynamic>{
+          'page': 1,
+          'per_page': 1,
+          'include': '$productId',
+          'type': ?type,
+        });
+        if ('${response['error'] ?? ''}'.isNotEmpty) {
+          throw StateError('${response['error']}');
+        }
+        final fetched = await _parseProducts(
+          response['products'] is List
+              ? response['products'] as List<dynamic>
+              : const <dynamic>[],
+        );
+        for (final product in fetched) {
+          if (product.id == productId) {
+            if (requestedRevision == _currentRevision) {
+              _loadedProducts[productId] = product;
+            }
+            return product;
           }
-          return product;
         }
       }
       throw StateError('The product is not available in the connected store.');
