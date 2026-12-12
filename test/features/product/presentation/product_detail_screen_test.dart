@@ -181,43 +181,45 @@ void main() {
     );
   }
 
-  testWidgets('brand and tags pencil opens the Product Information settings', (
-    tester,
-  ) async {
-    _useTallSurface(tester);
-    final edits = <PreviewEditSelection>[];
-    await tester.pumpWidget(
-      _testApp(
-        PreviewEditInspector(
-          onEdit: edits.add,
-          child: ProductDetailScreen(
-            productId: taxonomyProduct.id,
-            repository: ProductFakeCatalogRepository(product: taxonomyProduct),
+  if (AppConfig.isCmsPreview) {
+    testWidgets('brand and tags pencil opens the Product Information settings', (
+      tester,
+    ) async {
+      _useTallSurface(tester);
+      final edits = <PreviewEditSelection>[];
+      await tester.pumpWidget(
+        _testApp(
+          PreviewEditInspector(
+            onEdit: edits.add,
+            child: ProductDetailScreen(
+              productId: taxonomyProduct.id,
+              repository: ProductFakeCatalogRepository(product: taxonomyProduct),
+            ),
           ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
+      );
+      await tester.pumpAndSettle();
 
-    final panel = find.byKey(const Key('product-brand-section'));
-    final center = tester.getCenter(panel);
-    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
-    await mouse.addPointer(location: center);
-    addTearDown(mouse.removePointer);
-    await mouse.moveTo(center);
-    await tester.pump();
+      final panel = find.byKey(const Key('product-brand-section'));
+      final center = tester.getCenter(panel);
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: center);
+      addTearDown(mouse.removePointer);
+      await mouse.moveTo(center);
+      await tester.pump();
 
-    final pencil = tester.getCenter(
-      find.byKey(const Key('preview-edit-button')),
-    );
-    await mouse.moveTo(pencil);
-    await tester.pump();
-    await mouse.down(pencil);
-    await mouse.up();
-    await tester.pump();
-    expect(edits.single.page, 'product');
-    expect(edits.single.target, 'product_summary');
-  }, skip: !AppConfig.isCmsPreview);
+      final pencil = tester.getCenter(
+        find.byKey(const Key('preview-edit-button')),
+      );
+      await mouse.moveTo(pencil);
+      await tester.pump();
+      await mouse.down(pencil);
+      await mouse.up();
+      await tester.pump();
+      expect(edits.single.page, 'product');
+      expect(edits.single.target, 'product_summary');
+    });
+  }
 
   for (final addImage in [false, true]) {
     testWidgets(
