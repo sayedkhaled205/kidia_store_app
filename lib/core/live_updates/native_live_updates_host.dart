@@ -50,6 +50,7 @@ final nativeStoreLiveUpdatesProvider = Provider<StoreLiveUpdates>((Ref ref) {
     transport: transport,
     configuredOrigin: transport.origin,
     currentSessionToken: currentToken,
+    guestPollInterval: const Duration(seconds: 30),
     canDeferInitialGuestRead: () async {
       final preferences = await SharedPreferences.getInstance();
       return !preferences.containsKey(
