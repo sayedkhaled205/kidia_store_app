@@ -2,6 +2,7 @@ import 'dart:async';
 import '../../../support/viewport_rotation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:mobishop_store_app/core/commerce/commerce_connection.dart';
 import 'package:mobishop_store_app/core/config/app_config.dart';
 import 'package:mobishop_store_app/features/catalog/domain/entities/catalog_image.dart';
 import 'package:mobishop_store_app/features/product/presentation/product_image_gallery.dart';
@@ -32,7 +33,7 @@ import '../support/product_test_data.dart';
 
 void main() {
   for (final locale in ['en', 'ar']) {
-    testWidgets('opens the brand and product type catalogs in $locale', (
+    testWidgets('brand and product type links follow platform in $locale', (
       tester,
     ) async {
       final isArabic = locale == 'ar';
@@ -132,11 +133,19 @@ void main() {
         tester.getSize(brand).height,
         tester.getSize(brandName).height + 20,
       );
-      await tester.tap(brandLink);
-      await tester.pumpAndSettle();
-      expect(find.text('7 Kidia'), findsOneWidget);
-      router.pop();
-      await tester.pumpAndSettle();
+      if (AppConfig.commercePlatform == CommercePlatform.wooCommerce) {
+        await tester.tap(brandLink);
+        await tester.pumpAndSettle();
+        expect(find.text('7 Kidia'), findsOneWidget);
+        router.pop();
+        await tester.pumpAndSettle();
+      } else {
+        expect(brandLink, findsNothing);
+        await tester.tap(brandName);
+        await tester.pumpAndSettle();
+        expect(router.canPop(), isFalse);
+        expect(brandName, findsOneWidget);
+      }
 
       if (isArabic) expect(tagLink.hitTestable(), findsNothing);
       await tester.ensureVisible(tagLink);
