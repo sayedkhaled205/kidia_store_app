@@ -14,11 +14,16 @@ final class StoreLiveUpdates {
     required this.currentSessionToken,
     this.canDeferInitialGuestRead,
     this.interval = const Duration(seconds: 15),
+    this.guestPollInterval,
     this.maxBackoff = const Duration(seconds: 60),
     this.coalesceDelay = const Duration(milliseconds: 100),
     math.Random? random,
   }) : _random = random ?? math.Random() {
-    if (interval < const Duration(seconds: 1) || maxBackoff < interval) {
+    const minimum = Duration(seconds: 1);
+    final guest = guestPollInterval;
+    if (interval < minimum ||
+        maxBackoff < interval ||
+        (guest != null && (guest < minimum || maxBackoff < guest))) {
       throw ArgumentError('Live-update intervals must be bounded.');
     }
     _queue = StoreChangeSignalQueue(
@@ -31,6 +36,7 @@ final class StoreLiveUpdates {
   final String? Function() currentSessionToken;
   final Future<bool> Function()? canDeferInitialGuestRead;
   final Duration interval;
+  final Duration? guestPollInterval;
   final Duration maxBackoff;
   final Duration coalesceDelay;
   final math.Random _random;
@@ -188,7 +194,10 @@ final class StoreLiveUpdates {
   }
 
   Duration _nextDelay() {
-    final base = interval.inMilliseconds;
+    final guest = guestPollInterval;
+    final base = guest != null && currentSessionToken() == null
+        ? guest.inMilliseconds
+        : interval.inMilliseconds;
     final limit = maxBackoff.inMilliseconds;
     final delay = math.min(base * (1 << _failures), limit);
     // Spread fallback reads across shoppers, even after a shared outage.

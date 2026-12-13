@@ -2,6 +2,7 @@ import 'dart:async';
 import '../../../support/viewport_rotation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:mobishop_store_app/core/commerce/commerce_connection.dart';
 import 'package:mobishop_store_app/core/config/app_config.dart';
 import 'package:mobishop_store_app/features/catalog/domain/entities/catalog_image.dart';
 import 'package:mobishop_store_app/features/product/presentation/product_image_gallery.dart';
@@ -32,7 +33,7 @@ import '../support/product_test_data.dart';
 
 void main() {
   for (final locale in ['en', 'ar']) {
-    testWidgets('opens the exact product tag from beside the brand in $locale', (
+    testWidgets('brand and product type links follow platform in $locale', (
       tester,
     ) async {
       final isArabic = locale == 'ar';
@@ -65,6 +66,14 @@ void main() {
                 ProductDetailScreen(productId: 41, repository: repository),
           ),
           GoRoute(
+            path: '/brand/:brandId',
+            builder: (context, state) => Scaffold(
+              body: Text(
+                '${state.pathParameters['brandId']} ${state.uri.queryParameters['name']}',
+              ),
+            ),
+          ),
+          GoRoute(
             path: '/tag/:tagId',
             builder: (context, state) => Scaffold(
               body: Text(
@@ -93,6 +102,7 @@ void main() {
       await tester.pumpAndSettle();
 
       final brand = find.byKey(const Key('product-brand-section'));
+      final brandLink = find.byKey(const ValueKey('product-brand-7'));
       final tagLink = find.byKey(ValueKey('product-tag-${tag.id}'));
       final brandName = find.descendant(
         of: brand,
@@ -104,7 +114,7 @@ void main() {
       );
       final tagsHeading = find.descendant(
         of: brand,
-        matching: find.text(isArabic ? 'الوسوم:' : 'Tags:'),
+        matching: find.text(isArabic ? 'نوع المنتج:' : 'Product type:'),
       );
       expect(
         tester.widget<Text>(tagLabel).style,
@@ -123,6 +133,20 @@ void main() {
         tester.getSize(brand).height,
         tester.getSize(brandName).height + 20,
       );
+      if (AppConfig.commercePlatform == CommercePlatform.wooCommerce) {
+        await tester.tap(brandLink);
+        await tester.pumpAndSettle();
+        expect(find.text('7 Kidia'), findsOneWidget);
+        router.pop();
+        await tester.pumpAndSettle();
+      } else {
+        expect(brandLink, findsNothing);
+        await tester.tap(brandName);
+        await tester.pumpAndSettle();
+        expect(router.canPop(), isFalse);
+        expect(brandName, findsOneWidget);
+      }
+
       if (isArabic) expect(tagLink.hitTestable(), findsNothing);
       await tester.ensureVisible(tagLink);
       await tester.pumpAndSettle();
@@ -1088,7 +1112,7 @@ void main() {
     expect(repository.relatedQueries.single.excludeIds, <int>[
       simpleProduct.id,
     ]);
-    expect(repository.relatedQueries.single.perPage, 4);
+    expect(repository.relatedQueries.single.perPage, 8);
     expect(
       tester
           .widget<CatalogProductCard>(find.byType(CatalogProductCard))

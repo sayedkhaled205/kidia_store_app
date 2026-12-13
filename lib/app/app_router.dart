@@ -306,11 +306,15 @@ GoRouter createAppRouter({
                         );
                       }
 
+                      final String name = catalogFilterLabel(
+                        state.uri.queryParameters['name'],
+                      );
                       return _PageAvailabilityGate(
                         page: 'catalog',
                         child: CatalogProductListScreen(
                           request: CatalogProductListRequest(
                             brandId: parsedBrandId,
+                            title: name.length <= 200 ? name : '',
                           ),
                         ),
                       );
@@ -336,8 +340,8 @@ GoRouter createAppRouter({
                         if (tagId == null) {
                           return const CommerceRouteDestination(
                             icon: Icons.sell_outlined,
-                            title: 'منتجات الوسم',
-                            description: 'لم يتم تحديد وسم صالح.',
+                            title: 'منتجات حسب النوع',
+                            description: 'لم يتم تحديد نوع منتج صالح.',
                           );
                         }
 

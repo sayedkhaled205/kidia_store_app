@@ -104,6 +104,89 @@ void main() {
     lateUpdates.dispose();
   });
 
+  testWidgets('guest fallback polls are spread between 27 and 33 seconds', (
+    tester,
+  ) async {
+    final early = _Store();
+    final late = _Store();
+    final earlyUpdates = StoreLiveUpdates(
+      transport: early,
+      configuredOrigin: _origin,
+      currentSessionToken: () => null,
+      guestPollInterval: const Duration(seconds: 30),
+      random: const _EdgeRandom(upper: false),
+    );
+    final lateUpdates = StoreLiveUpdates(
+      transport: late,
+      configuredOrigin: _origin,
+      currentSessionToken: () => null,
+      guestPollInterval: const Duration(seconds: 30),
+      random: const _EdgeRandom(upper: true),
+    );
+    addTearDown(earlyUpdates.dispose);
+    addTearDown(lateUpdates.dispose);
+
+    earlyUpdates.setActive(true);
+    lateUpdates.setActive(true);
+    await tester.pump();
+    expect(early.tokens, [null]);
+    expect(late.tokens, [null]);
+    await tester.pump(const Duration(milliseconds: 26999));
+    expect(early.tokens, hasLength(1));
+    expect(late.tokens, hasLength(1));
+    await tester.pump(const Duration(milliseconds: 1));
+    expect(early.tokens, hasLength(2));
+    expect(late.tokens, hasLength(1));
+    await tester.pump(const Duration(milliseconds: 5999));
+    expect(late.tokens, hasLength(1));
+    await tester.pump(const Duration(milliseconds: 1));
+    expect(late.tokens, hasLength(2));
+
+    earlyUpdates.dispose();
+    lateUpdates.dispose();
+  });
+
+  testWidgets('login and logout immediately switch the fallback interval', (
+    tester,
+  ) async {
+    final store = _Store();
+    String? token;
+    final updates = StoreLiveUpdates(
+      transport: store,
+      configuredOrigin: _origin,
+      currentSessionToken: () => token,
+      guestPollInterval: const Duration(seconds: 30),
+      random: const _EdgeRandom(upper: true),
+    );
+    addTearDown(updates.dispose);
+
+    updates.setActive(true);
+    await tester.pump(const Duration(seconds: 20));
+    expect(store.tokens, [null]);
+
+    token = 'account';
+    updates.sessionChanged();
+    await tester.pump();
+    expect(store.tokens, [null, 'account']);
+    expect(updates.sessionScope, 'scope-account');
+    await tester.pump(const Duration(milliseconds: 17999));
+    expect(store.tokens, [null, 'account']);
+    await tester.pump(const Duration(milliseconds: 1));
+    expect(store.tokens, [null, 'account', 'account']);
+
+    token = null;
+    updates.sessionChanged();
+    await tester.pump();
+    expect(store.tokens, [null, 'account', 'account', null]);
+    expect(updates.sessionScope, isNull);
+    await tester.pump(const Duration(milliseconds: 32999));
+    expect(store.tokens, hasLength(4));
+    await tester.pump(const Duration(milliseconds: 1));
+    expect(store.tokens, [null, 'account', 'account', null, null]);
+
+    updates.dispose();
+  });
+
   testWidgets('only cold guests defer their first revision read', (
     tester,
   ) async {
@@ -167,6 +250,7 @@ void main() {
       transport: store,
       configuredOrigin: _origin,
       currentSessionToken: () => token,
+      guestPollInterval: const Duration(seconds: 30),
       canDeferInitialGuestRead: () => cacheCheck.future,
       random: const _EdgeRandom(upper: true),
     );
@@ -204,28 +288,32 @@ void main() {
     updates.dispose();
   });
 
-  testWidgets('a stalled cache check cannot delay the first read further', (
-    tester,
-  ) async {
-    final store = _Store();
-    final cacheCheck = Completer<bool>();
-    final updates = StoreLiveUpdates(
-      transport: store,
-      configuredOrigin: _origin,
-      currentSessionToken: () => null,
-      canDeferInitialGuestRead: () => cacheCheck.future,
-      random: const _EdgeRandom(upper: true),
-    );
-    addTearDown(updates.dispose);
-    updates.setActive(true);
+  testWidgets(
+    'a stalled cache check stays within the guest fallback interval',
+    (tester) async {
+      final store = _Store();
+      final cacheCheck = Completer<bool>();
+      final updates = StoreLiveUpdates(
+        transport: store,
+        configuredOrigin: _origin,
+        currentSessionToken: () => null,
+        guestPollInterval: const Duration(seconds: 30),
+        canDeferInitialGuestRead: () => cacheCheck.future,
+        random: const _EdgeRandom(upper: true),
+      );
+      addTearDown(updates.dispose);
+      updates.setActive(true);
 
-    await tester.pump(const Duration(seconds: 18));
-    expect(store.tokens, [null]);
-    cacheCheck.complete(false);
-    await tester.pump();
-    expect(store.tokens, [null]);
-    updates.dispose();
-  });
+      await tester.pump(const Duration(milliseconds: 32999));
+      expect(store.tokens, isEmpty);
+      await tester.pump(const Duration(milliseconds: 1));
+      expect(store.tokens, [null]);
+      cacheCheck.complete(false);
+      await tester.pump();
+      expect(store.tokens, [null]);
+      updates.dispose();
+    },
+  );
 
   testWidgets('failed polls back off within the existing 60-second cap', (
     tester,
@@ -259,6 +347,38 @@ void main() {
     updates.dispose();
   });
 
+  testWidgets(
+    'guest recovery keeps the 60-second cap and resets to 30 seconds',
+    (tester) async {
+      final store = _Store()..failures = 2;
+      final updates = StoreLiveUpdates(
+        transport: store,
+        configuredOrigin: _origin,
+        currentSessionToken: () => null,
+        guestPollInterval: const Duration(seconds: 30),
+        random: const _EdgeRandom(upper: true),
+      );
+      addTearDown(updates.dispose);
+
+      updates.setActive(true);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 59999));
+      expect(store.tokens, hasLength(1));
+      await tester.pump(const Duration(milliseconds: 1));
+      expect(store.tokens, hasLength(2));
+      await tester.pump(const Duration(milliseconds: 59999));
+      expect(store.tokens, hasLength(2));
+      await tester.pump(const Duration(milliseconds: 1));
+      expect(store.tokens, hasLength(3));
+      await tester.pump(const Duration(milliseconds: 32999));
+      expect(store.tokens, hasLength(3));
+      await tester.pump(const Duration(milliseconds: 1));
+      expect(store.tokens, hasLength(4));
+
+      updates.dispose();
+    },
+  );
+
   testWidgets('valid push and foreground resume verify immediately', (
     tester,
   ) async {
@@ -267,6 +387,7 @@ void main() {
       transport: store,
       configuredOrigin: _origin,
       currentSessionToken: () => 'alice',
+      guestPollInterval: const Duration(seconds: 30),
       random: const _EdgeRandom(upper: true),
     );
     final changes = <Set<StoreChangeDomain>>[];

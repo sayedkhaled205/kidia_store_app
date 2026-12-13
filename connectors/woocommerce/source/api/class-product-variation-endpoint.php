@@ -83,7 +83,8 @@ final class MobiShop_Product_Variation_Endpoint {
 			return $product;
 		}
 
-		$variations       = array();
+		$visible          = array();
+		$image_ids        = array();
 		$attribute_matrix = $this->get_parent_attribute_matrix( $product );
 		$variation_ids    = $product->get_children();
 		if ( is_array( $variation_ids ) && count( $variation_ids ) > 1 ) {
@@ -101,6 +102,19 @@ final class MobiShop_Product_Variation_Endpoint {
 				continue;
 			}
 
+			// View context may inherit a photo showing another color.
+			$image_id  = (int) $variation->get_image_id( 'edit' );
+			$visible[] = array( $variation, $image_id );
+			if ( $image_id > 0 ) {
+				$image_ids[ $image_id ] = true;
+			}
+		}
+		if ( count( $image_ids ) > 1 ) {
+			_prime_post_caches( array_keys( $image_ids ), false, true );
+		}
+
+		$variations = array();
+		foreach ( $visible as list( $variation, $image_id ) ) {
 			$attributes = array();
 			foreach ( $variation->get_attributes() as $taxonomy => $value ) {
 				// Neither sanitize_key() nor sanitize_text_field() is safe here. The
@@ -134,7 +148,7 @@ final class MobiShop_Product_Variation_Endpoint {
 				'max_purchase_quantity' => is_callable( array( $variation, 'get_max_purchase_quantity' ) )
 					? (int) $variation->get_max_purchase_quantity() : -1,
 				'prices'         => $this->get_prices( $variation ),
-				'image'          => $this->get_image( $variation ),
+				'image'          => $this->get_image( $image_id ),
 			);
 		}
 
@@ -239,9 +253,7 @@ final class MobiShop_Product_Variation_Endpoint {
 	}
 
 	/** Return the variation image in the same shape as Store API. */
-	private function get_image( WC_Product_Variation $variation ): ?array {
-		// View context inherits the parent photo, which may show another color.
-		$image_id = $variation->get_image_id( 'edit' );
+	private function get_image( int $image_id ): ?array {
 		if ( $image_id <= 0 ) {
 			return null;
 		}

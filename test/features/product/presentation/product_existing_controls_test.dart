@@ -58,6 +58,58 @@ Future<void> pumpProduct(
 }
 
 void main() {
+  testWidgets('related products fill the section in four rows of two', (
+    tester,
+  ) async {
+    final repository = ProductFakeCatalogRepository()
+      ..relatedProducts = [
+        for (var id = 61; id <= 70; id++)
+          CatalogProduct(
+            id: id,
+            name: 'Related $id',
+            slug: 'related-$id',
+            type: 'simple',
+            prices: testMoney,
+          ),
+      ];
+    await pumpProduct(
+      tester,
+      repository,
+      productLayout('related_products', {
+        'columns': 2,
+        'gap': 8,
+        'outer_horizontal_padding': 0,
+        'top_spacing': 20,
+      }),
+    );
+    final title = find.byKey(const Key('related-products-button'));
+    final label = find.descendant(of: title, matching: find.byType(Text));
+    expect(tester.widget<Text>(label).style!.fontSize, closeTo(26 * .8, .01));
+    expect(repository.relatedQueries.single.perPage, 8);
+    final cards = find.byType(CatalogProductCard);
+    expect(cards, findsNWidgets(8));
+    for (final width in [320.0, 390.0, 430.0]) {
+      await tester.binding.setSurfaceSize(Size(width, 1400));
+      await tester.pumpAndSettle();
+      final section = tester.getRect(title);
+      for (var i = 0; i < 8; i += 2) {
+        final first = tester.getRect(cards.at(i));
+        final second = tester.getRect(cards.at(i + 1));
+        expect(first.left, closeTo(section.left, .01));
+        expect(second.right, closeTo(section.right, .01));
+        expect(second.left - first.right, closeTo(8, .01));
+        expect(first.top, closeTo(second.top, .01));
+        if (i != 0) {
+          expect(
+            first.top,
+            greaterThan(tester.getRect(cards.at(i - 2)).bottom),
+          );
+        }
+      }
+      expect(tester.takeException(), isNull);
+    }
+  });
+
   for (final geometry in [
     (columns: 2, gap: 0.0, sides: 0.0, top: 0.0),
     (columns: 2, gap: 2.0, sides: 16.0, top: 20.0),

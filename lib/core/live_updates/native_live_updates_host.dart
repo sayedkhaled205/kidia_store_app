@@ -50,6 +50,7 @@ final nativeStoreLiveUpdatesProvider = Provider<StoreLiveUpdates>((Ref ref) {
     transport: transport,
     configuredOrigin: transport.origin,
     currentSessionToken: currentToken,
+    guestPollInterval: const Duration(seconds: 30),
     canDeferInitialGuestRead: () async {
       final preferences = await SharedPreferences.getInstance();
       return !preferences.containsKey(
@@ -66,29 +67,40 @@ final nativeStoreLiveUpdatesProvider = Provider<StoreLiveUpdates>((Ref ref) {
       catalogBus.notifyCatalogChanged();
       final locale = ref.read(appLocaleProvider).toLanguageTag();
       final home = homeLayoutProvider(locale);
-      if (ref.exists(home)) {
+      final viewport = homeCatalogViewportProvider(locale);
+      bool deferHome() =>
+          ref.exists(viewport) && ref.read(viewport).deferIfHidden();
+
+      // A covered cold read may still return pre-change stock. Remember the
+      // change before inspecting loading state, without restarting the read.
+      if (ref.exists(home) && !deferHome()) {
         final state = ref.read(home);
         if (state.isLoading) {
           // Don't restart a cold load. If visible content is refreshing,
           // replay just one change once that read settles successfully.
           if (state.hasValue && queuedHomeRefreshes.add(locale)) {
             unawaited(
-              ref.read(home.future).then<void>(
-                (_) {
-                  queuedHomeRefreshes.remove(locale);
-                  if (ref.mounted &&
-                      ref.read(appLocaleProvider).toLanguageTag() == locale &&
-                      ref.exists(home)) {
-                    final current = ref.read(home);
-                    if (!current.isLoading && !current.hasError) {
-                      ref.invalidate(home);
-                    }
-                  }
-                },
-                onError: (Object _, StackTrace _) {
-                  queuedHomeRefreshes.remove(locale);
-                },
-              ),
+              ref
+                  .read(home.future)
+                  .then<void>(
+                    (_) {
+                      queuedHomeRefreshes.remove(locale);
+                      if (ref.mounted &&
+                          ref.read(appLocaleProvider).toLanguageTag() ==
+                              locale &&
+                          ref.exists(home)) {
+                        final current = ref.read(home);
+                        if (!current.isLoading &&
+                            !current.hasError &&
+                            !deferHome()) {
+                          ref.invalidate(home);
+                        }
+                      }
+                    },
+                    onError: (Object _, StackTrace _) {
+                      queuedHomeRefreshes.remove(locale);
+                    },
+                  ),
             );
           }
         } else if (!state.hasError ||
@@ -98,9 +110,23 @@ final nativeStoreLiveUpdatesProvider = Provider<StoreLiveUpdates>((Ref ref) {
       }
       // Only already loaded carts are refreshed. Reads use the normal customer
       // platform transport; mutations remain guarded by the existing controller.
-      if (ref.exists(cartControllerProvider) &&
-          ref.read(cartControllerProvider).hasValue) {
-        unawaited(ref.read(cartControllerProvider.notifier).refreshCart());
+      if (ref.exists(cartControllerProvider)) {
+        final state = ref.read(cartControllerProvider);
+        final cart = state.asData?.value;
+        // A stock-only notification cannot change an empty guest basket.
+        // Keep forced, signed-in and error-recovery reads on the normal path.
+        final emptyGuestStockOnly =
+            domains.length == 1 &&
+            domains.contains(StoreChangeDomain.stock) &&
+            currentToken() == null &&
+            cart != null &&
+            cart.cart.isEmpty &&
+            cart.cart.itemsCount == 0 &&
+            cart.cart.errors.isEmpty &&
+            cart.lastErrorMessage == null;
+        if (state.hasValue && !emptyGuestStockOnly) {
+          unawaited(ref.read(cartControllerProvider.notifier).refreshCart());
+        }
       }
     }
     if (currentToken() == null || updates.sessionScope == null) return;

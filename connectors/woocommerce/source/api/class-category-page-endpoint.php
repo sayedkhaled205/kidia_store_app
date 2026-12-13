@@ -76,12 +76,12 @@ final class MobiShop_Category_Page_Endpoint {
 		unset( $siblings );
 
 		$ordered = array();
-		$append  = function ( int $parent, bool $ancestor_hidden = false ) use ( &$append, &$ordered, $by_parent, $settings, $general ): void {
+		$append  = function ( int $parent, bool $ancestor_hidden = false ) use ( &$append, &$ordered, $by_parent, $settings ): void {
 			foreach ( $by_parent[ $parent ] ?? array() as $term ) {
 				$setting = is_array( $settings[ $term->term_id ] ?? null ) ? $settings[ $term->term_id ] : array();
 				$hidden  = $ancestor_hidden || ! empty( $setting['hidden'] );
 				if ( ! $hidden ) {
-					$ordered[] = $this->format_term( $term, $setting, $general );
+					$ordered[] = array( $term, $setting );
 				}
 				$append( (int) $term->term_id, $hidden );
 			}
@@ -92,7 +92,26 @@ final class MobiShop_Category_Page_Endpoint {
 		$per_page   = min( 100, max( 1, (int) $request->get_param( 'per_page' ) ) );
 		$total      = count( $ordered );
 		$total_page = 0 === $total ? 0 : (int) ceil( $total / $per_page );
-		$response   = new WP_REST_Response( array_slice( $ordered, ( $page - 1 ) * $per_page, $per_page ), 200 );
+		$page_terms = array_slice( $ordered, ( $page - 1 ) * $per_page, $per_page );
+		$image_ids  = array();
+		foreach ( $page_terms as $index => list( $term, $setting ) ) {
+			$image_id = absint( $setting['image_id'] ?? 0 );
+			if ( 0 === $image_id ) {
+				$image_id = absint( get_term_meta( $term->term_id, 'thumbnail_id', true ) );
+			}
+			$page_terms[ $index ][] = $image_id;
+			if ( $image_id > 0 ) {
+				$image_ids[ $image_id ] = true;
+			}
+		}
+		if ( count( $image_ids ) > 1 ) {
+			_prime_post_caches( array_keys( $image_ids ), false, true );
+		}
+		$items = array();
+		foreach ( $page_terms as list( $term, $setting, $image_id ) ) {
+			$items[] = $this->format_term( $term, $setting, $general, $image_id );
+		}
+		$response = new WP_REST_Response( $items, 200 );
 		$response->header( 'X-WP-Total', (string) $total );
 		$response->header( 'X-WP-TotalPages', (string) $total_page );
 		$response->header( 'Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0' );
@@ -100,11 +119,7 @@ final class MobiShop_Category_Page_Endpoint {
 		return $response;
 	}
 
-	private function format_term( WP_Term $term, array $setting, array $general ): array {
-		$image_id = absint( $setting['image_id'] ?? 0 );
-		if ( 0 === $image_id ) {
-			$image_id = absint( get_term_meta( $term->term_id, 'thumbnail_id', true ) );
-		}
+	private function format_term( WP_Term $term, array $setting, array $general, int $image_id ): array {
 		$image = null;
 		if ( $image_id ) {
 			$source    = wp_get_attachment_image_url( $image_id, 'full' );
