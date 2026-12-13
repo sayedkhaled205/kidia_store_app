@@ -98,6 +98,7 @@ Future<ProviderContainer> _showHome(
   AppDesignBundle58 Function()? readDesign,
   DateTime Function()? cacheClock,
   bool cacheReads = true,
+  ValueNotifier<bool>? tabActive,
 }) async {
   tester.view.physicalSize = const Size(390, 580);
   tester.view.devicePixelRatio = 1;
@@ -134,10 +135,17 @@ Future<ProviderContainer> _showHome(
   await tester.pumpWidget(
     UncontrolledProviderScope(
       container: container,
-      child: const MaterialApp(
-        locale: Locale('en'),
-        supportedLocales: [Locale('en')],
-        home: HomePage(),
+      child: MaterialApp(
+        locale: const Locale('en'),
+        supportedLocales: const [Locale('en')],
+        home: tabActive == null
+            ? const HomePage()
+            : ValueListenableBuilder<bool>(
+                valueListenable: tabActive,
+                builder: (_, visible, child) =>
+                    TickerMode(enabled: visible, child: child!),
+                child: const HomePage(),
+              ),
       ),
     ),
   );
@@ -154,19 +162,83 @@ Future<void> _frames(WidgetTester tester) async {
 ScrollController _homeScroll(WidgetTester tester) =>
     tester.widget<CustomScrollView>(find.byType(CustomScrollView)).controller!;
 
-Future<void> _closeHome(WidgetTester tester, ProviderContainer container) async {
+Future<void> _closeHome(
+  WidgetTester tester,
+  ProviderContainer container,
+) async {
   await tester.pumpWidget(const SizedBox.shrink());
   container.dispose();
   await tester.pump();
 }
 
 void main() {
+  testWidgets('retained tab catches up once when a hidden cold read ends', (
+    tester,
+  ) async {
+    final active = ValueNotifier(true);
+    addTearDown(active.dispose);
+    final network = _CountingStore()..hold[1] = Completer<void>();
+    final container = await _showHome(
+      tester,
+      network,
+      cacheReads: false,
+      tabActive: active,
+    );
+    expect(network.reads, [1]);
+    active.value = false;
+    await _frames(tester);
+    final viewport = container.read(homeCatalogViewportProvider('en'));
+    for (var i = 0; i < 5; i++) {
+      expect(viewport.deferIfHidden(), isTrue);
+    }
+    active.value = true;
+    await _frames(tester);
+    expect(network.reads, [1], reason: 'Keep the cold request in flight');
+    network.hold.remove(1)!.complete();
+    await _frames(tester);
+    expect(network.reads, [1, 1], reason: 'Replay only one stock change');
+    expect(viewport.needsRefresh, isFalse);
+    expect(find.text('Catalog item 1'), findsOneWidget);
+    await _closeHome(tester, container);
+  });
+
+  testWidgets('Home polling waits for the shopper to come back', (
+    tester,
+  ) async {
+    final network = _CountingStore();
+    final container = await _showHome(tester, network, cacheReads: false);
+    final navigator = Navigator.of(tester.element(find.byType(HomePage)));
+    unawaited(
+      navigator.push<void>(
+        MaterialPageRoute<void>(
+          builder: (_) => const Scaffold(body: Text('Product detail')),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(minutes: 2));
+    await _frames(tester);
+    expect(network.reads, [1], reason: 'No hidden Home catalog read');
+    navigator.pop();
+    await tester.pumpAndSettle();
+    await _frames(tester);
+    expect(network.reads, [1, 1], reason: 'Exactly one catch-up on Back');
+    await tester.pump(const Duration(minutes: 1));
+    await _frames(tester);
+    expect(network.reads, [1, 1, 1], reason: 'Visible polling continues');
+    await _closeHome(tester, container);
+  });
+
   testWidgets(
     'Woo Home starts only visible reads, then follows forward scroll',
     (tester) async {
       final network = _CountingStore();
       var clock = DateTime(2026);
-      final container = await _showHome(tester, network, cacheClock: () => clock);
+      final container = await _showHome(
+        tester,
+        network,
+        cacheClock: () => clock,
+      );
       expect(find.text('Saved heading'), findsOneWidget);
       expect(find.text('Catalog item 1'), findsOneWidget);
       expect(network.reads, [1]);

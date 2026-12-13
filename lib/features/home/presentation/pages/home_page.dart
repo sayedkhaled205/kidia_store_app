@@ -9,6 +9,7 @@ import 'package:mobishop_store_app/core/app_design/application_identity_provider
 import 'package:mobishop_store_app/core/app_design/app_design_providers58.dart';
 import 'package:mobishop_store_app/core/commerce/commerce_connection.dart';
 import 'package:mobishop_store_app/features/home/data/repositories/home_repository_impl.dart';
+import 'package:mobishop_store_app/features/home/data/home_read_session.dart';
 import 'package:mobishop_store_app/features/home/domain/entities/home_block.dart';
 import 'package:mobishop_store_app/features/home/domain/entities/home_layout.dart';
 import 'package:mobishop_store_app/features/home/presentation/providers/home_providers.dart';
@@ -123,7 +124,31 @@ class _HomePageState extends ConsumerState<HomePage> {
     }
 
     if (catalogDemand != null) {
+      catalogDemand.setVisible(
+        (ModalRoute.isCurrentOf(context) ?? true) &&
+            TickerMode.valuesOf(context).enabled,
+      );
+      void refreshOnReturn() {
+        if (!mounted ||
+            !identical(catalogDemand, _currentCatalogViewport) ||
+            !catalogDemand.needsRefresh) {
+          return;
+        }
+        final state = ref.read(homeProvider);
+        if (!state.isLoading &&
+            (!state.hasError || HomeReadSession.isTransient(state.error!))) {
+          ref.invalidate(homeProvider);
+        }
+      }
+
+      if (catalogDemand.needsRefresh) {
+        WidgetsBinding.instance.addPostFrameCallback((_) => refreshOnReturn());
+      }
       ref.listen(homeProvider, (_, next) {
+        if (!next.isLoading && catalogDemand.needsRefresh) {
+          scheduleMicrotask(refreshOnReturn);
+          return;
+        }
         if (!next.isLoading &&
             !next.hasError &&
             catalogDemand.hasPendingDemand) {

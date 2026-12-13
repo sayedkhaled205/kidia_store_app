@@ -124,7 +124,21 @@ final homeCatalogViewportProvider = Provider.autoDispose
 class HomeCatalogViewport {
   final _requested = <String>{};
   bool _newDemand = false;
+  bool _visible = true;
+  bool _deferredRefresh = false;
   int? _lastCatalogRevision;
+
+  // A retained tab or a covered Home route can receive many stock changes.
+  // Fold them into one fresh read when the shopper comes back.
+  void setVisible(bool visible) => _visible = visible;
+
+  bool deferIfHidden() {
+    if (_visible) return false;
+    _deferredRefresh = true;
+    return true;
+  }
+
+  bool get needsRefresh => _visible && _deferredRefresh;
 
   bool request(String blockId) {
     if (!_requested.add(blockId)) return false;
@@ -139,7 +153,11 @@ class HomeCatalogViewport {
   void forceRefresh() => _newDemand = false;
 
   bool takeScrollRead(int catalogRevision) {
-    final mayReuse = _newDemand && _lastCatalogRevision == catalogRevision;
+    final mayReuse =
+        !_deferredRefresh &&
+        _newDemand &&
+        _lastCatalogRevision == catalogRevision;
+    _deferredRefresh = false;
     _lastCatalogRevision = catalogRevision;
     _newDemand = false;
     return mayReuse;
@@ -182,7 +200,7 @@ final homeLayoutProvider = FutureProvider.autoDispose.family<HomeLayout, String>
           reuseCatalogFrom: reuse,
         ),
         usesCatalogDemand: requested != null,
-        beforePolling: requested?.forceRefresh,
+        viewport: requested,
       );
     }
     // Await the first real packet, rather than manufacturing a Future that
@@ -219,7 +237,7 @@ Future<HomeLayout> _readHomeWithRefresh(
   String locale,
   Future<HomeLayout> Function() read, {
   bool usesCatalogDemand = false,
-  VoidCallback? beforePolling,
+  HomeCatalogViewport? viewport,
 }) async {
   var active = true;
   Timer? refresh;
@@ -246,7 +264,8 @@ Future<HomeLayout> _readHomeWithRefresh(
     if (active && ref.mounted && pollAgain) {
       refresh = Timer(const Duration(minutes: 1), () {
         if (active && ref.mounted) {
-          beforePolling?.call();
+          if (viewport?.deferIfHidden() == true) return;
+          viewport?.forceRefresh();
           ref.invalidateSelf();
         }
       });
