@@ -1,13 +1,13 @@
 {
   "schema": 1,
   "slug": "mobi2app-connector",
-  "version": "1.46.143",
+  "version": "1.46.144",
   "files": {
     "SOURCE-BUILD.txt": {
       "source": "connectors/woocommerce/source/SOURCE-BUILD.txt",
       "newline": "lf",
-      "source_sha256": "448112bb63395c66830927a1560776c2133b114dc94c9afaf191cefa67892bf2",
-      "sha256": "448112bb63395c66830927a1560776c2133b114dc94c9afaf191cefa67892bf2"
+      "source_sha256": "cc1c09cd62a933804bb7980a7bdbbde1ade716e61cdcd61f2ed5381ed864c972",
+      "sha256": "cc1c09cd62a933804bb7980a7bdbbde1ade716e61cdcd61f2ed5381ed864c972"
     },
     "admin/assets/theme-previews/beauty.webp": {
       "source": "mobishop/admin/assets/theme-previews/beauty.webp",
@@ -2496,8 +2496,8 @@
     "api/class-native-checkout-safety50.php": {
       "source": "connectors/woocommerce/source/api/class-native-checkout-safety50.php",
       "newline": "lf",
-      "source_sha256": "dd7ad54259c52ee10dd58fc900a8979ca6191902da310232749deaa6f65e2eb5",
-      "sha256": "dd7ad54259c52ee10dd58fc900a8979ca6191902da310232749deaa6f65e2eb5"
+      "source_sha256": "a2d8ec8ba588b3edfa373f9a2a5892f32108028f0d186bf80fac2d6d33dec3b8",
+      "sha256": "a2d8ec8ba588b3edfa373f9a2a5892f32108028f0d186bf80fac2d6d33dec3b8"
     },
     "api/class-native-customer-auth-endpoint.php": {
       "source": "connectors/woocommerce/source/api/class-native-customer-auth-endpoint.php",
@@ -3066,8 +3066,8 @@
     "mobi2app-connector.php": {
       "source": "connectors/woocommerce/source/mobi2app-connector.php",
       "newline": "lf",
-      "source_sha256": "aebc955e0400d1ea6204bc0510a9d357defbc4fc0b74136ef6f026869e93a07e",
-      "sha256": "aebc955e0400d1ea6204bc0510a9d357defbc4fc0b74136ef6f026869e93a07e"
+      "source_sha256": "4a02582f0b9eb4bb90504ac62a6bb321590e4cce83027d2f144862f7adb6b298",
+      "sha256": "4a02582f0b9eb4bb90504ac62a6bb321590e4cce83027d2f144862f7adb6b298"
     },
     "public/assets/vendor/qrcode.LICENSE": {
       "source": "mobishop/public/assets/vendor/qrcode.LICENSE",
@@ -3138,8 +3138,8 @@
     "readme.txt": {
       "source": "connectors/woocommerce/source/readme.txt",
       "newline": "lf",
-      "source_sha256": "cbf09b357076848344413d5debff529d568497a740d0d97a6b207094f45cd839",
-      "sha256": "cbf09b357076848344413d5debff529d568497a740d0d97a6b207094f45cd839"
+      "source_sha256": "7b5c242c82f0756d5d73c53a6324dbc4daac7a8b4aa8939ddc813b6c286e12f4",
+      "sha256": "7b5c242c82f0756d5d73c53a6324dbc4daac7a8b4aa8939ddc813b6c286e12f4"
     },
     "admin/partials/page-builder-fields.php": {
       "source": "mobishop/admin/partials/page-builder-fields.php",

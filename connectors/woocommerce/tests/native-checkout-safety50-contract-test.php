@@ -13,6 +13,15 @@ namespace Automattic\WooCommerce\StoreApi\Exceptions {
 	class RouteException extends \RuntimeException {}
 }
 namespace Automattic\WooCommerce\StoreApi\Utilities {
+	class CartController {
+		public function validate_cart() { return $this->validate_cart_items(); }
+		private function validate_cart_items() { return $this->stock_exceptions_to_wp_errors(); }
+		private function stock_exceptions_to_wp_errors() {
+			$error = new \WP_Error();
+			$error->add( $GLOBALS['stock_code50'], 'PRIVATE-WOO-DIAGNOSTIC', array( 409, 'status' => 409, 'cart' => array( 'items' => array( array( 'quantity' => 1 ) ) ) ) );
+			return $error;
+		}
+	}
 	class CartTokenUtils {
 		public static function validate_cart_token( string $token ): bool { return isset( $GLOBALS['tokens50'][ $token ] ); }
 		public static function get_cart_token_payload( string $token ): array { return $GLOBALS['tokens50'][ $token ]; }
@@ -26,6 +35,26 @@ namespace Automattic\WooCommerce\StoreApi\Utilities {
 		}
 	}
 }
+namespace Automattic\WooCommerce\StoreApi\Routes\V1 {
+	/** Mirror the direct Store API validation path and the separate response-schema path. */
+	abstract class AbstractRoute {
+		protected function get_response_by_request_method() { return $this->get_route_post_response(); }
+	}
+	class Checkout extends AbstractRoute {
+		public function __construct( private \Closure $after, private bool $nested ) {}
+		public function get_response( $request ) { return $this->get_response_by_request_method(); }
+		protected function get_route_post_response() { return $this->process_order(); }
+		private function schema_error( $cart ) { return $cart->validate_cart(); }
+		private function process_order() {
+			++$GLOBALS['core_calls50'];
+			$cart = new \Automattic\WooCommerce\StoreApi\Utilities\CartController();
+			$error = $this->nested ? $this->schema_error( $cart ) : $cart->validate_cart();
+			$body = array( 'code' => $error->code, 'message' => $error->message, 'data' => $error->data );
+			( $this->after )( $body );
+			return new \WP_REST_Response( $body, 409 );
+		}
+	}
+}
 namespace {
 	define( 'ABSPATH', __DIR__ );
 	define( 'ARRAY_A', 'ARRAY_A' );
@@ -36,6 +65,12 @@ namespace {
 
 	class WP_Error {
 		public function __construct( public string $code = '', public string $message = '', public array $data = array() ) {}
+		public function add( $code, $message, $data ): void {
+			[ $this->code, $this->message, $this->data ] = array( $code, $message, $data );
+			do_action( 'wp_error_added', $code, $message, $data, $this );
+		}
+		public function get_error_code(): string { return $this->code; }
+		public function get_error_message(): string { return $this->message; }
 		public function get_error_codes(): array { return $this->code ? array( $this->code ) : array(); }
 		public function get_error_data() { return $this->data; }
 	}
@@ -123,7 +158,7 @@ namespace {
 	function apply_filters( string $name, $value, ...$args ) { $rows = $GLOBALS['hooks50'][ $name ] ?? array(); usort( $rows, fn( $a, $b ) => $a[1] <=> $b[1] ); foreach ( $rows as $row ) { $value = ( $row[0] )( $value, ...$args ); } return $value; }
 	function has_action( string $name, $callback ) { foreach ( $GLOBALS['hooks50'][ $name ] ?? array() as $row ) { if ( $row[0] === $callback ) { return $row[1]; } } return false; }
 	function do_action( string $name, ...$args ): void { foreach ( $GLOBALS['hooks50'][ $name ] ?? array() as $row ) { ( $row[0] )( ...$args ); } }
-	function did_action( string $name ): int { return 1; }
+	function did_action( string $name ): int { return 1 + ( $GLOBALS['action_count50'][ $name ] ?? 0 ); }
 	function register_rest_route( string $namespace, string $route, array $args ): void { $GLOBALS['routes50'][ $namespace . $route ] = $args; }
 	function woocommerce_store_api_register_endpoint_data( array $args ) { $GLOBALS['schema50'][] = $args; return $GLOBALS['registration50']; }
 	function is_wp_error( $value ): bool { return $value instanceof WP_Error; }
@@ -184,6 +219,7 @@ namespace {
 	}
 
 	function fixture50(): array {
+		$GLOBALS['action_count50'] = array();
 		$GLOBALS['hooks50'] = $GLOBALS['routes50'] = $GLOBALS['orders50'] = $GLOBALS['schema50'] = array();
 		$GLOBALS['registration50'] = true; $GLOBALS['user50'] = 7; $GLOBALS['https50'] = true; $GLOBALS['minor50'] = 2;
 		$GLOBALS['auth50'] = array( 'SESSION-A-DO-NOT-PERSIST' => 7, 'SESSION-B-DO-NOT-PERSIST' => 9 );
@@ -611,11 +647,102 @@ namespace {
 			if(str_contains($text,'SET order_id')) { $row=&$this->attempts[$args[1]][$args[2]]; if(!in_array($row['order_id'],array(0,$args[3]),true)||'in_progress'!==$row['state']) { return 0; } $row['order_id']=$args[0]; return 1; }
 			if(str_contains($text,'SET guard_passed')) { $row=&$this->attempts[$args[0]][$args[1]]; if('in_progress'!==$row['state']||$row['order_id']<=0) { return 0; } $row['guard_passed']=1; return 1; }
 			if(str_contains($text,'SET dispatch_finished')) { $row=&$this->attempts[$args[0]][$args[1]]; if('in_progress'!==$row['state']) { return 0; } $row['dispatch_finished']=1; return 1; }
+			if ( str_contains( $text, "SET state = 'rejected_before_payment'" ) ) {
+				check50( $this->transaction && 7 === count( $args ), 'Pre-draft settlement requires a transaction and complete identity.' );
+				foreach ( array( "state = 'in_progress'", 'cart_scope = %s AND customer_id = %d AND payload_hash = %s', 'order_id = 0', 'guard_passed = 0', 'dispatch_finished = 1', "payment_status = ''", 'AND EXISTS (SELECT 1 FROM', '_carts` WHERE cart_scope = %s AND buyer_scope = %s)' ) as $constraint ) {
+					check50( str_contains( $text, $constraint ), 'Missing stock claim predicate ' . $constraint );
+				}
+				[ $buyer, $key, $cart, $customer, $payload, $owner_cart, $owner ] = $args;
+				$row = &$this->attempts[ $buyer ][ $key ];
+				if ( 'in_progress' !== $row['state'] || $cart !== $row['cart_scope'] || $customer !== $row['customer_id'] || $payload !== $row['payload_hash']
+					|| $row['order_id'] || $row['guard_passed'] || ! $row['dispatch_finished'] || '' !== $row['payment_status']
+					|| $cart !== $owner_cart || $buyer !== $owner || ( $this->carts[ $cart ] ?? null ) !== $buyer ) {
+					return 0;
+				}
+				$row['state'] = 'rejected_before_payment';
+				return 1;
+			}
 			if(str_contains($text,'SET state')) { $row=&$this->attempts[$args[2]][$args[3]]; if('in_progress'!==$row['state']) { return 0; } $row['state']=$args[0]; $row['payment_status']=$args[1]; return 1; }
 			throw new RuntimeException('Unexpected SQL query shape.');
 		}
 	}
 	function sql_claim50( string $key='a', string $buyer='b', string $cart='c' ): array { return array('buyer_scope'=>str_repeat($buyer,64),'attempt_hash'=>str_repeat($key,64),'payload_hash'=>str_repeat('d',64),'cart_scope'=>str_repeat($cart,64),'customer_id'=>7); }
+	function early_stock50( string $code, string $case = '' ): array {
+		fixture50();
+		$GLOBALS['hooks50'] = array();
+		$GLOBALS['stock_code50'] = $code;
+		$GLOBALS['wc50']->session = new class {
+			public array $fields = array();
+			public function get_customer_id(): string { return $GLOBALS['cart_user50']; }
+			public function get( string $name ) { return $this->fields[ $name ] ?? null; }
+		};
+		$db = new Sql_Db50();
+		$db->sessions['7'] = array( 'session_expiry' => time() + 60, 'session_value' => serialize( array( 'customer' => array( 'id' => 7 ) ) ) );
+		$api = new MobiShop_Native_Checkout_Safety50( new MobiShop_Native_Checkout_Wpdb50( $db ) );
+		$api->register();
+		$api->register_routes();
+		$after = static function ( &$body ) use ( $case, $db ): void {
+			$buyer = array_key_first( $db->buyers );
+			$row = &$db->attempts[ $buyer ][ $db->buyers[ $buyer ] ];
+			switch ( $case ) {
+				case 'store_api_draft_order':
+				case 'order_awaiting_payment': WC()->session->fields[ $case ] = 34; break;
+				case 'order_touched': do_action( 'woocommerce_before_order_object_save', new WC_Order() ); break;
+				case 'gateway': $GLOBALS['action_count50']['woocommerce_rest_checkout_process_payment_with_context'] = 1; break;
+				case 'cart_user': $GLOBALS['cart_user50'] = '9'; break;
+				case 'cart_owner': $db->carts[ $row['cart_scope'] ] = str_repeat( 'z', 64 ); break;
+				case 'revoked': $GLOBALS['auth50'] = array(); break;
+				case 'extra': $body['additional_errors'] = array( 'gateway_failure' ); break;
+				case 'message': $body['message'] = 'Replaced'; break;
+				case 'status': $body['data']['status'] = 403; break;
+				case 'order_id':
+				case 'customer_id':
+				case 'guard_passed': $row[ $case ] = 1; break;
+				case 'payment_status': $row[ $case ] = 'unknown'; break;
+				case 'payload_hash':
+				case 'cart_scope': $row[ $case ] = str_repeat( 'f', 64 ); break;
+				case 'storage_error': $db->fail_statement = 'SET state'; break;
+				case 'release_error': $db->fail_statement = 'SET active_attempt = NULL'; break;
+				case 'commit_error': $db->commit_uncertain = true; break;
+			}
+		};
+		$handler = array( 'callback' => array( new \Automattic\WooCommerce\StoreApi\Routes\V1\Checkout( $after, 'nested' === $case ), 'get_response' ) );
+		$request = request50();
+		$response = $api->dispatch( null, $request, $request->get_route(), $handler );
+		check50( 1 === $GLOBALS['core_calls50'], 'Checkout executed once before testing stock outcome.' );
+		return array( $response, $api, $db );
+	}
+	test50( 'Woo pre-draft validation rejects unavailable and held stock only with direct trace proof', function () {
+		foreach ( array( 'woocommerce_rest_product_out_of_stock', 'woocommerce_rest_product_partially_out_of_stock' ) as $code ) {
+			[ $response, $api, $db ] = early_stock50( $code );
+			if ( ! function_exists( 'debug_backtrace' ) ) {
+				check50( 503 === status50( $response ) && reset( $db->buyers ), 'No trace means no definitive proof.' );
+				continue;
+			}
+			$attempts = reset( $db->attempts );
+			$row = reset( $attempts );
+			check50( 409 === status50( $response ) && 'stock_unavailable' === $response->get_data()['reason'] && ! $response->get_data()['automatic_replay'], 'Confirmed stock conflict.' );
+			check50( 'rejected_before_payment' === $row['state'] && ! $row['order_id'] && ! $row['guard_passed'] && $row['dispatch_finished'] && '' === $row['payment_status'], 'No draft or gateway fabricated.' );
+			check50( null === reset( $db->buyers ) && ! WC()->cart->is_empty(), 'Buyer released with cart preserved.' );
+			check50( 409 === status50( recover50( $api ) ) && 409 === status50( dispatch50( $api, request50(), core50( $api ) ) ) && 1 === $GLOBALS['core_calls50'], 'Recovery and same key never resubmit.' );
+		}
+	} );
+	test50( 'nested, altered or ambiguous stock responses cannot release checkout', function () {
+		foreach ( array( 'nested', 'store_api_draft_order', 'order_awaiting_payment', 'order_touched', 'gateway', 'cart_user', 'cart_owner', 'revoked', 'extra', 'message', 'status', 'wrong_code' ) as $case ) {
+			[ $response, , $db ] = early_stock50( 'wrong_code' === $case ? 'plugin_out_of_stock' : 'woocommerce_rest_product_out_of_stock', $case );
+			check50( 503 === status50( $response ) && reset( $db->buyers ), 'Unproven response stays blocked for ' . $case );
+		}
+	} );
+	test50( 'pre-draft SQL settlement must match the unchanged claim and commit successfully', function () {
+		foreach ( array( 'order_id', 'guard_passed', 'payment_status', 'customer_id', 'cart_scope', 'payload_hash', 'storage_error', 'release_error', 'commit_error' ) as $case ) {
+			[ $response, , $db ] = early_stock50( 'woocommerce_rest_product_out_of_stock', $case );
+			check50( 503 === status50( $response ) && ! $db->transaction, 'Cannot report a safe rejection on ' . $case );
+			if ( 'commit_error' !== $case ) {
+				$attempts = reset( $db->attempts );
+				check50( reset( $db->buyers ) && 'in_progress' === reset( $attempts )['state'], 'Recovery retained on ' . $case );
+			}
+		}
+	} );
 	test50( 'attempt lookups use the locked buyer row without locking other buyers’ insert gaps', function () {
 		foreach ( array( 'claim' => 'claimed', 'reject_before_dispatch' => 'rejected' ) as $operation => $expected ) {
 			$db = new Sql_Db50();
