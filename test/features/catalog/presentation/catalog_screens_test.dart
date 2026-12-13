@@ -1211,7 +1211,16 @@ void main() {
         reason: entry.key,
       );
       expect(find.text('Dresses'), findsOneWidget, reason: entry.key);
-      expect(find.text('Men'), findsOneWidget, reason: entry.key);
+      final sibling = find.text('Men');
+      final scrollable = find
+          .descendant(
+            of: find.byKey(Key('category-layout-${entry.key}')),
+            matching: find.byType(Scrollable),
+          )
+          .first;
+      await tester.scrollUntilVisible(sibling, 140, scrollable: scrollable);
+      await tester.pumpAndSettle();
+      expect(sibling, findsOneWidget, reason: entry.key);
       await tester.pumpWidget(const SizedBox.shrink());
     }
 
