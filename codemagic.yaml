@@ -1,4 +1,22 @@
 workflows:
+  kidia-testflight-existing-386:
+    name: Kidia 386 existing Apple build verification
+    instance_type: mac_mini_m2
+    max_build_duration: 8
+    integrations:
+      app_store_connect: Kidia TestFlight Build
+    environment:
+      xcode: 26.5
+    scripts:
+      - name: Verify existing TestFlight build and internal group
+        script: |
+          set -euo pipefail
+          python3 -B tool/test_lookup_existing386.py
+          python3 -B tool/test_run_lookup386.py
+          export KIDIA_LOOKUP_HEAD="$(git rev-parse HEAD)"
+          python3 -B tool/run_lookup386.py
+    artifacts:
+      - build/lookup386/lookup-result.json
   kidia-testflight-existing-ipa-386:
     name: Kidia 386 verified existing IPA upload
     instance_type: mac_mini_m2
