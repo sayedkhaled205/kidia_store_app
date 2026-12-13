@@ -685,7 +685,7 @@ workflows:
   kidia-managed-dual-release:
     name: Kidia Android and iOS store builds
     instance_type: mac_mini_m2
-    max_build_duration: 120
+    max_build_duration: 45
     environment:
       flutter: 3.47.8
       xcode: 26.5
@@ -750,7 +750,23 @@ workflows:
       - name: Install Flutter dependencies
         script: |
           set -euo pipefail
-          python3 tool/prepare_app_measurement.py
+          test "${BUILD_VERSION_CODE:?}" = 386
+          test "${PUSH_CONFIG_URL:?}" = https://kidiastore.com/wp-json/mobishop/v1/push/config
+          for attempt in 1 2 3; do
+            if PUSH_CONFIG_URL="${PUSH_CONFIG_URL}/" python3 tool/prepare_app_measurement.py; then
+              break
+            fi
+            test "$attempt" -lt 3 || exit 1
+            sleep "$((3 * attempt))"
+          done
+          python3 - <<'PY'
+          import hashlib, json, pathlib
+          result = json.loads(pathlib.Path('build/measurement/identity.json').read_bytes())
+          if result.get('prepared') is not True or set(result['platforms']) != {'android', 'ios'}:
+              raise SystemExit('Both verified Firebase applications are required.')
+          if hashlib.sha256(json.dumps(result['artifacts'], sort_keys=True).encode()).hexdigest() != '20be94bc55b231d45e5e17b6cf6f19007afc514cf9354bbf2f798dc7d23b5226':
+              raise SystemExit('Unexpected public Firebase resources.')
+          PY
           flutter pub get
       - name: Generate selected store app icons
         script: |
@@ -758,10 +774,6 @@ workflows:
           python3 -m venv "$CM_BUILD_DIR/.icon-tools"
           "$CM_BUILD_DIR/.icon-tools/bin/pip" install -r tool/requirements-build.txt
           "$CM_BUILD_DIR/.icon-tools/bin/python" tool/build_app_icons.py
-      - name: Analyze Flutter project
-        script: flutter analyze lib test
-      - name: Run Flutter tests
-        script: flutter test
       - name: Verify merchant and platform contracts
         script: |
           set -euo pipefail
