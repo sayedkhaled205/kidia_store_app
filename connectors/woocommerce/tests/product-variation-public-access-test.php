@@ -51,7 +51,10 @@ class WC_Product_Variation {
 	public int $image = 0;
 	public function get_image_id( $context = 'view' ) { return $this->image ?: ( 'view' === $context ? 900 : 0 ); }
 }
-function wp_get_attachment_image_url( $id, $size ) { return 'https://example.com/' . $id . '-' . $size . '.jpg'; }
+function wp_get_attachment_image_url( $id, $size ) {
+	$GLOBALS['image_reads'][] = array( 'image', $id, $size );
+	return 'https://example.com/' . $id . '-' . $size . '.jpg';
+}
 function get_the_title( $id ) { return 'Photo ' . $id; }
 function get_post_meta( $id, $key, $single ) { return 'Photo'; }
 function register_rest_route( $namespace, $path, $route ) { $GLOBALS['route'] = $route; }
@@ -62,8 +65,12 @@ function wc_get_product( $id ) {
 	$GLOBALS['data_reads'][] = array( 'load-product', $id );
 	return $GLOBALS['products'][$id] ?? false;
 }
-function _prime_post_caches( $ids ) {
-	$GLOBALS['data_reads'][] = array( 'prime-products', $ids );
+function _prime_post_caches( $ids, $update_term_cache = true, $update_meta_cache = true ) {
+	if ( ! $update_term_cache ) {
+		$GLOBALS['image_reads'][] = array( 'prime-images', $ids, $update_meta_cache );
+	} else {
+		$GLOBALS['data_reads'][] = array( 'prime-products', $ids );
+	}
 }
 function get_post_field( $field, $id, $context ) { return $GLOBALS['passwords'][$id] ?? ''; }
 function get_option( $name ) { return $GLOBALS['hide_stock'] ? 'yes' : 'no'; }
@@ -101,6 +108,7 @@ $GLOBALS['passwords'] = array();
 $GLOBALS['hide_stock'] = false;
 $GLOBALS['public_visibility'] = true;
 $GLOBALS['data_reads'] = array();
+$GLOBALS['image_reads'] = array();
 $one->image = 901;
 $image_rows = $endpoint->get_variations( $request );
 check( array(
@@ -176,6 +184,32 @@ $GLOBALS['tax_factor'] = 1.2;
 $rows = $endpoint->get_variations( $request );
 check( '12000' === $rows[0]['prices']['price'], 'Variation matches shop tax-inclusive display.' );
 check( 'no-store, private' === $rows->headers['Cache-Control'], 'Contextual variation response must not be cached.' );
+$two->stock = true;
+$two->image = 902;
+$duplicate_photo = new WC_Product_Variation( 5803, array( 'pa_' => '27' ) );
+$duplicate_photo->image = 901;
+$private_photo = new WC_Product_Variation( 5804, array( 'pa_' => '27' ) );
+$private_photo->status = 'private';
+$private_photo->image = 903;
+$parent->children = array( 5801, 5804, 5803, 5802 );
+$GLOBALS['products'][5803] = $duplicate_photo;
+$GLOBALS['products'][5804] = $private_photo;
+$GLOBALS['image_reads'] = array();
+$batched = $endpoint->get_variations( $request );
+check( array( 5801, 5803, 5802 ) === array_column( $batched->getArrayCopy(), 'id' ), 'Keep Woo child order and omit the private child.' );
+check( $batched[0]['image'] === $batched[1]['image'] && $batched[1]['image'] !== $batched[2]['image'], 'Preserve explicit shared and unique photos.' );
+check(
+	array(
+		array( 'prime-images', array( 901, 902 ), true ),
+		array( 'image', 901, 'full' ),
+		array( 'image', 901, 'woocommerce_thumbnail' ),
+		array( 'image', 901, 'full' ),
+		array( 'image', 901, 'woocommerce_thumbnail' ),
+		array( 'image', 902, 'full' ),
+		array( 'image', 902, 'woocommerce_thumbnail' ),
+	) === $GLOBALS['image_reads'],
+	'Prime visible distinct explicit images and metadata once, before formatting. Do not read private or inherited images.'
+);
 unset( $GLOBALS['products'][58] ); $deny( 'Missing product uses the same 404.' );
 $GLOBALS['products'][58] = new stdClass(); $deny( 'Non-variable product uses the same 404.' );
 echo 'PASS: ' . $GLOBALS['checks'] . " public variation access assertions.\n";
