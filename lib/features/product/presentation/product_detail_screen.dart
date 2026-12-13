@@ -1209,6 +1209,7 @@ class _RelatedProductsSection extends StatefulWidget {
 }
 
 class _RelatedProductsSectionState extends State<_RelatedProductsSection> {
+  static const _productCount = 8;
   late Future<List<CatalogProduct>> _products;
 
   @override
@@ -1230,7 +1231,7 @@ class _RelatedProductsSectionState extends State<_RelatedProductsSection> {
     final page = await widget.repository
         .getProducts(
           CatalogProductQuery(
-            perPage: 4,
+            perPage: _productCount,
             categoryIds: widget.product.categories.map(
               (category) => category.id,
             ),
@@ -1239,7 +1240,7 @@ class _RelatedProductsSectionState extends State<_RelatedProductsSection> {
           ),
         )
         .timeout(const Duration(seconds: 8));
-    return page.items;
+    return page.items.take(_productCount).toList(growable: false);
   }
 
   void _retry() {
@@ -1272,7 +1273,7 @@ class _RelatedProductsSectionState extends State<_RelatedProductsSection> {
                       const ['You may also like', 'قد يعجبك أيضًا'],
                     ),
                     style: const TextStyle(
-                      fontSize: 26,
+                      fontSize: 20.8,
                       fontWeight: FontWeight.w900,
                     ),
                   ),

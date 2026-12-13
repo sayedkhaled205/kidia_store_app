@@ -1103,7 +1103,7 @@ void main() {
     expect(repository.relatedQueries.single.excludeIds, <int>[
       simpleProduct.id,
     ]);
-    expect(repository.relatedQueries.single.perPage, 4);
+    expect(repository.relatedQueries.single.perPage, 8);
     expect(
       tester
           .widget<CatalogProductCard>(find.byType(CatalogProductCard))
