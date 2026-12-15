@@ -1,13 +1,13 @@
 {
   "schema": 1,
   "slug": "mobi2app-connector",
-  "version": "1.46.141",
+  "version": "1.46.146",
   "files": {
     "SOURCE-BUILD.txt": {
       "source": "connectors/woocommerce/source/SOURCE-BUILD.txt",
       "newline": "lf",
-      "source_sha256": "5c4707ab0003cfb2a1f9fdf6c5ee62696cdc91594c2c7fbdebdd0015910e0b7e",
-      "sha256": "5c4707ab0003cfb2a1f9fdf6c5ee62696cdc91594c2c7fbdebdd0015910e0b7e"
+      "source_sha256": "0dc179f182e88cdaac6b003739b8dc03aa6decf01347326fc86cc81bb402299f",
+      "sha256": "0dc179f182e88cdaac6b003739b8dc03aa6decf01347326fc86cc81bb402299f"
     },
     "admin/assets/theme-previews/beauty.webp": {
       "source": "mobishop/admin/assets/theme-previews/beauty.webp",
@@ -2406,8 +2406,8 @@
     "api/class-category-page-endpoint.php": {
       "source": "connectors/woocommerce/source/api/class-category-page-endpoint.php",
       "newline": "lf",
-      "source_sha256": "eb574760b2b1c95e2fbbb87cd9127c90fe76ebe5f3d514c6138b579b9cbc3dc8",
-      "sha256": "eb574760b2b1c95e2fbbb87cd9127c90fe76ebe5f3d514c6138b579b9cbc3dc8"
+      "source_sha256": "83b7be49bf611c85444bf4685513395071b1582d1184298c858790ff056d8bb5",
+      "sha256": "83b7be49bf611c85444bf4685513395071b1582d1184298c858790ff056d8bb5"
     },
     "api/class-checkout-config-endpoint.php": {
       "source": "connectors/woocommerce/source/api/class-checkout-config-endpoint.php",
@@ -2472,8 +2472,8 @@
     "api/class-discount-rules-catalogue-query.php": {
       "source": "connectors/woocommerce/source/api/class-discount-rules-catalogue-query.php",
       "newline": "lf",
-      "source_sha256": "0ca521c504c901e522ffa43e39f23a97b89690bc9287d1a64e9aacc4c0cff3bd",
-      "sha256": "0ca521c504c901e522ffa43e39f23a97b89690bc9287d1a64e9aacc4c0cff3bd"
+      "source_sha256": "73da07683edbb6086b234075f749616b77a525cbfba311c6ee05eb7d92effb61",
+      "sha256": "73da07683edbb6086b234075f749616b77a525cbfba311c6ee05eb7d92effb61"
     },
     "api/class-discount-rules-prices.php": {
       "source": "connectors/woocommerce/source/api/class-discount-rules-prices.php",
@@ -2496,8 +2496,8 @@
     "api/class-native-checkout-safety50.php": {
       "source": "connectors/woocommerce/source/api/class-native-checkout-safety50.php",
       "newline": "lf",
-      "source_sha256": "bf874bdf9413b12d6c9d673707deecd28b4017b2818e061eaae1d206027ed8d9",
-      "sha256": "bf874bdf9413b12d6c9d673707deecd28b4017b2818e061eaae1d206027ed8d9"
+      "source_sha256": "a2d8ec8ba588b3edfa373f9a2a5892f32108028f0d186bf80fac2d6d33dec3b8",
+      "sha256": "a2d8ec8ba588b3edfa373f9a2a5892f32108028f0d186bf80fac2d6d33dec3b8"
     },
     "api/class-native-customer-auth-endpoint.php": {
       "source": "connectors/woocommerce/source/api/class-native-customer-auth-endpoint.php",
@@ -2538,14 +2538,20 @@
     "api/class-product-variation-endpoint.php": {
       "source": "connectors/woocommerce/source/api/class-product-variation-endpoint.php",
       "newline": "lf",
-      "source_sha256": "92fae3eb9a7d10a5af559cff9340424805ff44e654f3516e387d91aa62cd146a",
-      "sha256": "92fae3eb9a7d10a5af559cff9340424805ff44e654f3516e387d91aa62cd146a"
+      "source_sha256": "ad20788b09019e2afb92fbd3607a7cba8f371e9ee7ce9bee0b743842c23ca120",
+      "sha256": "ad20788b09019e2afb92fbd3607a7cba8f371e9ee7ce9bee0b743842c23ca120"
     },
     "api/class-splash-screen-endpoint.php": {
       "source": "connectors/woocommerce/source/api/class-splash-screen-endpoint.php",
       "newline": "lf",
       "source_sha256": "9a88a1ceb0941ed847d852f7607561280a32e0571dfda19946232b3a096d4916",
       "sha256": "9a88a1ceb0941ed847d852f7607561280a32e0571dfda19946232b3a096d4916"
+    },
+    "api/class-store-api-home-cards.php": {
+      "source": "connectors/woocommerce/source/api/class-store-api-home-cards.php",
+      "newline": "lf",
+      "source_sha256": "63c6986bc01b65445926e56c2639f4d1c87c86e866d61ac1a9ad45d63b580179",
+      "sha256": "63c6986bc01b65445926e56c2639f4d1c87c86e866d61ac1a9ad45d63b580179"
     },
     "api/class-store-api-price-compatibility.php": {
       "source": "connectors/woocommerce/source/api/class-store-api-price-compatibility.php",
@@ -2922,8 +2928,8 @@
     "includes/class-mobishop.php": {
       "source": "connectors/woocommerce/source/includes/class-mobishop.php",
       "newline": "lf",
-      "source_sha256": "5dd195244fdc3747ee183c22f28f1859534daf9e09a998e831bc3d49b71b8f23",
-      "sha256": "5dd195244fdc3747ee183c22f28f1859534daf9e09a998e831bc3d49b71b8f23"
+      "source_sha256": "a1ca90ed20f312d766233524efcb83d954365fbe7b40cad7cb92f9ace1b586ed",
+      "sha256": "a1ca90ed20f312d766233524efcb83d954365fbe7b40cad7cb92f9ace1b586ed"
     },
     "includes/class-native-checkout-bootstrap50.php": {
       "source": "connectors/woocommerce/source/includes/class-native-checkout-bootstrap50.php",
@@ -3060,8 +3066,8 @@
     "mobi2app-connector.php": {
       "source": "connectors/woocommerce/source/mobi2app-connector.php",
       "newline": "lf",
-      "source_sha256": "c9bfe7af71cfe9f37b2fdb5062c00084c89d2f8519bd977445bc8e03016a078a",
-      "sha256": "c9bfe7af71cfe9f37b2fdb5062c00084c89d2f8519bd977445bc8e03016a078a"
+      "source_sha256": "1396d4b71574eae7c38c019e161e400af0f0fa5f24f975d8b5c3047045dcbbbd",
+      "sha256": "1396d4b71574eae7c38c019e161e400af0f0fa5f24f975d8b5c3047045dcbbbd"
     },
     "public/assets/vendor/qrcode.LICENSE": {
       "source": "mobishop/public/assets/vendor/qrcode.LICENSE",
@@ -3132,8 +3138,8 @@
     "readme.txt": {
       "source": "connectors/woocommerce/source/readme.txt",
       "newline": "lf",
-      "source_sha256": "647b30d52f762acbe87134fa74e5604a64a002d376b2da0b8d6fac3dfaefcaf6",
-      "sha256": "647b30d52f762acbe87134fa74e5604a64a002d376b2da0b8d6fac3dfaefcaf6"
+      "source_sha256": "c977363704f0a22902be03d04d8f09ae8f94bdd0276966990617c43aba4f7551",
+      "sha256": "c977363704f0a22902be03d04d8f09ae8f94bdd0276966990617c43aba4f7551"
     },
     "admin/partials/page-builder-fields.php": {
       "source": "mobishop/admin/partials/page-builder-fields.php",

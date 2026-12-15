@@ -27,6 +27,20 @@ class ConnectorPackagingTests(unittest.TestCase):
             self.assertEqual(release['version'], self.manifest['version'])
             self.assertEqual(release['files'], len(self.files))
 
+    def test_catalog_modules_and_card_registration_must_ship(self):
+        for path in ['api/class-store-api-home-cards.php', 'api/class-category-page-endpoint.php',
+                     'api/class-product-variation-endpoint.php', 'api/class-discount-rules-catalogue-query.php']:
+            with self.subTest(path=path):
+                files = dict(self.files)
+                del files[path]
+                with self.assertRaisesRegex(ValueError, 'Required connector module missing'):
+                    builder.verify_features(files, self.manifest)
+        files = dict(self.files)
+        loader = 'includes/class-mobishop.php'
+        files[loader] = files[loader].replace(b'api/class-store-api-home-cards.php', b'missing.php')
+        with self.assertRaisesRegex(ValueError, 'registration missing'):
+            builder.verify_features(files, self.manifest)
+
     def test_missing_bridge_fails_even_if_inventory_were_updated(self):
         files = dict(self.files)
         del files['api/class-website-auth-endpoint.php']

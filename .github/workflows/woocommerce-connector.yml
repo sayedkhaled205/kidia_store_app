@@ -47,6 +47,8 @@ jobs:
           MOBISHOP_CONNECTOR_TEST_ROOT: ${{ github.workspace }}/build/woocommerce/mobi2app-connector
         run: |
           php connectors/woocommerce/tests/product-variation-public-access-test.php
+          php connectors/woocommerce/tests/category-page-endpoint-contract-test.php
+          php connectors/woocommerce/tests/store-api-home-cards-test.php
           php connectors/woocommerce/tests/native-auth-contract-test.php
           php connectors/woocommerce/tests/native-auth-legacy-gate-test.php
           php connectors/woocommerce/tests/native-social-name-test.php

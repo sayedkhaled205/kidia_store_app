@@ -87,11 +87,32 @@ namespace {
 	}
 	$GLOBALS['wpdb'] = new class {
 		public $posts = 'posts';
+		public $postmeta = 'postmeta';
+		public $last_error = '';
+		public array $skus = array();
+		public array $sku_rows = array();
+		public function prepare( $sql, $values ) {
+			if ( substr_count( $sql, '%s' ) !== count( $values ) ) { throw new RuntimeException( 'Unbound SKU' ); }
+			$this->skus = $values;
+			return $sql;
+		}
+		public function get_col( $sql ) {
+			if ( ! str_contains( $sql, "meta_key = '_sku'" ) ) { throw new RuntimeException( 'Unexpected query' ); }
+			return $this->sku_rows;
+		}
 		public function get_results( $sql ) {
 			preg_match('/IN \(([^)]+)\)/', $sql, $match);
 			return array_map(static fn($id)=>(object)['ID'=>(int)$id,'post_parent'=>$GLOBALS['test_parent_of'][(int)$id]??0], explode(',', $match[1]));
 		}
 	};
+
+	function is_serialized( $value ) { return str_starts_with( $value, 'a:' ); }
+	final class WC_Data_Store {
+		public static array $stores = array( 'product' => 'WC_Product_Data_Store_CPT', 'product-variation' => 'WC_Product_Variation_Data_Store_CPT' );
+		public static function load( $type ) { return new self( self::$stores[ $type ] ); }
+		private function __construct( private string $store ) {}
+		public function get_current_class_name() { return $this->store; }
+	}
 
 	final class WP_Query {
 		public array $query_vars = array();
@@ -196,6 +217,8 @@ namespace {
 			$this->filters = $filters;
 			$this->rule    = (object) array( 'additional' => json_encode( array( 'mobishop_channel' => $channel ) ) );
 		}
+		public string $discount_type = 'wdr_simple_discount';
+		public function getRuleDiscountType() { return $this->discount_type; }
 		public function getFilter() {
 			return $this->filters;
 		}
@@ -727,6 +750,62 @@ namespace {
 	$checks['child-only excluded term does not exclude direct variation'] = $targets->invoke(null,[22])===[22];
 	$GLOBALS['test_term_members']['product_tag'][88]=[20];
 	$checks['parent excluded term applies to direct variation'] = $targets->invoke(null,[22])===[];
+	// An exact SKU may be duplicated, quoted via its parent or inherited by a child.
+	reset_fixture();
+	$filter = (object) array( 'type' => 'product_sku', 'method' => 'in_list', 'value' => array( 'A-15', '001' ) );
+	$rule = new FakeRule( array( $filter ) );
+	\Wdr\App\Controllers\ManageDiscount::$rules = array( $rule );
+	$GLOBALS['test_parent_of'] = array( 11 => 1, 22 => 2, 23 => 2 );
+	$wpdb->sku_rows = array( 1, 22, 23, 9 );
+	$baseline = array( 1, 11, 2, 3 );
+	$lookup = static function () use ( $targets, $baseline ) {
+		$ids = $targets->invoke( null, $baseline );
+		sort( $ids );
+		return $ids;
+	};
+	add_filter( 'woocommerce_data_stores', static fn( $stores ) => $stores );
+	$checks['SKU joins preserve variants and original value strings'] = array( 1, 2, 11 ) === $lookup() && $wpdb->skus === $filter->value;
+	$wpdb->sku_rows = array();
+	$checks['valid unmatched SKU'] = array() === $lookup();
+	$wpdb->last_error = 'read failed';
+	$checks['SKU SQL failure keeps every candidate'] = array( 1, 2, 3, 11 ) === $lookup();
+	$wpdb->last_error = '';
+	$wpdb->sku_rows = array( 22 );
+	$broad = array( 1, 2, 3, 11 );
+	WC_Data_Store::$stores['product-variation'] = 'ExternalVariationStore';
+	$checks['custom variation store falls back'] = $broad === $lookup();
+	WC_Data_Store::$stores['product-variation'] = 'WC_Product_Variation_Data_Store_CPT';
+	foreach ( array( 'advanced_woo_discount_rules_check_sku_filter', 'woocommerce_product_class', 'woocommerce_product_variation_get_sku', 'woocommerce_get_sku', 'woocommerce_product-variation_data_store' ) as $hook ) {
+		add_filter( $hook, static fn( $v ) => $v );
+		$checks[ 'SKU fallback for ' . $hook ] = $broad === $lookup();
+		unset( $GLOBALS['hooks'][ $hook ] );
+	}
+	foreach ( array( 'get_post_metadata', 'woocommerce_product_get_sku' ) as $hook ) {
+		$GLOBALS['wp_filter'][ $hook ] = (object) array( 'callbacks' => array( array( array( 'function' => static fn() => 'custom' ) ) ) );
+		$checks[ 'SKU fallback for ' . $hook ] = $broad === $lookup();
+		unset( $GLOBALS['wp_filter'][ $hook ] );
+	}
+	$rule->discount_type = 'wdr_buy_x_get_y_discount';
+	$checks['gift rule does not limit SKU candidates'] = $broad === $lookup();
+	$rule->discount_type = 'wdr_simple_discount';
+	$filter->product_variants = array( 11 );
+	$checks['mixed SKU variant criteria keep all candidates'] = $broad === $lookup();
+	unset( $filter->product_variants );
+	foreach ( array( array(), array( 1 ), array( '' ), array( array() ), array( 'a:0:{}' ), array_fill( 0, 1001, '1' ) ) as $index => $bad ) {
+		$filter->value = $bad;
+		$checks[ 'malformed or oversized SKU list ' . $index ] = $broad === $lookup();
+	}
+
+	// The narrowed lookup only chooses candidates. FlyCart still decides the actual price.
+	$filter->value = array( 'A-15' );
+	$GLOBALS['test_all_product_ids'] = array( 1, 2, 3 );
+	$GLOBALS['test_quote_calls'] = array();
+	foreach ( $GLOBALS['test_all_product_ids'] as $id ) {
+		$GLOBALS['test_products'][ $id ] = new FakeProduct( $id, 'simple', '20', '20' );
+	}
+	install_flycart( array( 2 => 0.0 ) );
+	$out = MobiShop_Discount_Rules_Catalogue_Query::dispatch( null, $make_request(), '/wc/store/v1/products', make_handler( fn( $r ) => run_products_handler( $r ) ) );
+	$checks['only the matching SKU parent needs a quote, including a zero price'] = array( 2 ) === $out['results'] && array( 2 ) === $GLOBALS['test_quote_calls'];
 	foreach ( $checks as $label => $passed ) {
 		if ( ! $passed ) {
 			$fail( $label );

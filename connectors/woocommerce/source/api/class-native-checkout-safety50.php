@@ -196,7 +196,9 @@ final class MobiShop_Native_Checkout_Wpdb50 implements MobiShop_Native_Checkout_
 				$this->query( 'ROLLBACK' );
 				return array( 'result' => 'blocked' );
 			}
-			$orphan = $this->db->get_row( $this->db->prepare( "SELECT attempt_hash FROM `{$this->tables['attempts']}` WHERE buyer_scope = %s AND state = 'in_progress' LIMIT 1 FOR UPDATE", $buyer ), ARRAY_A );
+			// The exact buyer row already serializes changes to this buyer's attempt state.
+			// A locking range read across missing attempts can deadlock unrelated buyers' inserts.
+			$orphan = $this->db->get_row( $this->db->prepare( "SELECT attempt_hash FROM `{$this->tables['attempts']}` WHERE buyer_scope = %s AND state = 'in_progress' LIMIT 1", $buyer ), ARRAY_A );
 			if ( ! empty( $this->db->last_error ) ) {
 				throw new RuntimeException( 'Unresolved attempt lookup unavailable.' );
 			}
@@ -256,7 +258,7 @@ final class MobiShop_Native_Checkout_Wpdb50 implements MobiShop_Native_Checkout_
 				$this->query( 'ROLLBACK' );
 				return array( 'result' => 'blocked' );
 			}
-			$orphan = $this->db->get_row( $this->db->prepare( "SELECT attempt_hash FROM `{$this->tables['attempts']}` WHERE buyer_scope = %s AND state = 'in_progress' LIMIT 1 FOR UPDATE", $buyer ), ARRAY_A );
+			$orphan = $this->db->get_row( $this->db->prepare( "SELECT attempt_hash FROM `{$this->tables['attempts']}` WHERE buyer_scope = %s AND state = 'in_progress' LIMIT 1", $buyer ), ARRAY_A );
 			if ( ! empty( $this->db->last_error ) ) {
 				throw new RuntimeException( 'Unresolved rejection lookup unavailable.' );
 			}
@@ -297,6 +299,15 @@ final class MobiShop_Native_Checkout_Wpdb50 implements MobiShop_Native_Checkout_
 
 	/** Only exact pre-payment rejection or authoritative created order resolves. */
 	public function settle( string $buyer, string $attempt, string $state, string $payment ): bool {
+		return $this->settle_attempt( $buyer, $attempt, $state, $payment );
+	}
+
+	/** An observed pre-draft stock error can release only its own unchanged claim. */
+	public function reject_before_draft( string $buyer, string $attempt, string $cart, int $customer, string $payload ): bool {
+		return $this->settle_attempt( $buyer, $attempt, 'rejected_before_payment', '', compact( 'cart', 'customer', 'payload' ) );
+	}
+
+	private function settle_attempt( string $buyer, string $attempt, string $state, string $payment, ?array $early = null ): bool {
 		if ( ! in_array( $state, array( 'rejected_before_payment', 'order_created' ), true ) || ! in_array( $payment, array( '', 'success', 'unknown', 'pending' ), true ) || ( 'pending' === $payment && 'order_created' !== $state ) ) {
 			return false;
 		}
@@ -309,7 +320,21 @@ final class MobiShop_Native_Checkout_Wpdb50 implements MobiShop_Native_Checkout_
 			if ( ! is_array( $owner ) || ! $row || 'in_progress' !== $row['state'] || 1 !== (int) $row['dispatch_finished'] || ( $owner['active_attempt'] ?? null ) !== $attempt || ( 'order_created' === $state && ( (int) $row['order_id'] <= 0 || 1 !== (int) $row['guard_passed'] ) ) ) {
 				throw new RuntimeException( 'Attempt settlement unavailable.' );
 			}
-			$this->query( $this->db->prepare( "UPDATE `{$this->tables['attempts']}` SET state = %s, payment_status = %s WHERE buyer_scope = %s AND attempt_hash = %s AND state = 'in_progress'", $state, $payment, $buyer, $attempt ) );
+			if ( $early ) {
+				$count = $this->db->query( $this->db->prepare(
+					"UPDATE `{$this->tables['attempts']}` SET state = 'rejected_before_payment'
+					WHERE buyer_scope = %s AND attempt_hash = %s AND state = 'in_progress'
+					AND cart_scope = %s AND customer_id = %d AND payload_hash = %s
+					AND order_id = 0 AND guard_passed = 0 AND dispatch_finished = 1 AND payment_status = ''
+					AND EXISTS (SELECT 1 FROM `{$this->tables['carts']}` WHERE cart_scope = %s AND buyer_scope = %s)",
+					$buyer, $attempt, $early['cart'], $early['customer'], $early['payload'], $early['cart'], $buyer
+				) );
+				if ( 1 !== $count ) {
+					throw new RuntimeException( 'The pre-draft claim changed.' );
+				}
+			} else {
+				$this->query( $this->db->prepare( "UPDATE `{$this->tables['attempts']}` SET state = %s, payment_status = %s WHERE buyer_scope = %s AND attempt_hash = %s AND state = 'in_progress'", $state, $payment, $buyer, $attempt ) );
+			}
 			$this->query( $this->db->prepare( "UPDATE `{$this->tables['buyers']}` SET active_attempt = NULL WHERE buyer_scope = %s AND active_attempt = %s", $buyer, $attempt ) );
 			$this->query( 'COMMIT' );
 			return true;
@@ -354,7 +379,9 @@ final class MobiShop_Native_Checkout_Safety50 {
 		add_filter( 'rest_post_dispatch', array( $this, 'private_headers' ), 1000, 3 );
 		add_action( 'woocommerce_before_order_object_save', array( $this, 'before_save' ), 0, 2 );
 		add_action( 'woocommerce_after_order_object_save', array( $this, 'after_save' ), 0, 2 );
+		add_action( 'wp_error_added', array( $this, 'observe_cart_stock_error' ), PHP_INT_MAX, 4 );
 		add_action( 'woocommerce_checkout_validate_order_before_payment', array( $this, 'validate_final' ), PHP_INT_MAX, 2 );
+		add_filter( 'woocommerce_order_hold_stock_minutes', array( $this, 'observe_stock_reservation' ), PHP_INT_MAX, 2 );
 		add_action( 'woocommerce_store_api_checkout_order_processed', array( $this, 'validate_before_gateway' ), PHP_INT_MAX, 1 );
 		if ( did_action( 'woocommerce_blocks_loaded' ) ) {
 			$this->register_extension();
@@ -539,7 +566,8 @@ final class MobiShop_Native_Checkout_Safety50 {
 			$buyer = $this->digest( 'buyer', (string) $customer );
 			$attempt = $this->digest( 'attempt', $key );
 			$cart = $this->digest( 'cart', $cart_user );
-			$claim = $this->store->claim( array( 'buyer_scope' => $buyer, 'attempt_hash' => $attempt, 'cart_scope' => $cart, 'payload_hash' => $this->digest( 'payload', $cart . '|' . $canonical ), 'customer_id' => $customer ) );
+			$payload_hash = $this->digest( 'payload', $cart . '|' . $canonical );
+			$claim = $this->store->claim( array( 'buyer_scope' => $buyer, 'attempt_hash' => $attempt, 'cart_scope' => $cart, 'payload_hash' => $payload_hash, 'customer_id' => $customer ) );
 			if ( isset( $claim['attempt'] ) && 'rejected_before_dispatch' === $claim['attempt']['state'] ) {
 				return $this->pre_rejection_response( $claim['attempt'], $customer, $key );
 			}
@@ -549,7 +577,14 @@ final class MobiShop_Native_Checkout_Safety50 {
 			if ( 'claimed' !== $claim['result'] ) {
 				return $this->error( 'unavailable' === $claim['result'] ? 'storage_unavailable' : 'attempt_conflict', 'unavailable' === $claim['result'] ? 503 : 409 );
 			}
-			$this->active = array( 'buyer' => $buyer, 'attempt' => $attempt, 'cart' => $cart, 'cart_user' => $cart_user, 'customer' => $customer, 'request' => $request, 'confirmed' => $confirmed, 'order_id' => 0, 'conflict' => false, 'passed' => false, 'safe_rejection' => false, 'after_stock' => false, 'purchased_cart' => null );
+			$this->active = array( 'buyer' => $buyer, 'attempt' => $attempt, 'cart' => $cart, 'cart_user' => $cart_user, 'customer' => $customer, 'request' => $request, 'confirmed' => $confirmed, 'order_id' => 0, 'conflict' => false, 'passed' => false, 'safe_rejection' => false, 'stock_reservation_started' => false, 'after_stock' => false, 'purchased_cart' => null );
+			$this->active['payload_hash'] = $payload_hash;
+			$this->active['order_touched'] = false;
+			$this->active['draft_checkout'] = is_array( $handler['callback'] )
+				&& is_object( $handler['callback'][0] ?? null )
+				&& get_class( $handler['callback'][0] ) === \Automattic\WooCommerce\StoreApi\Routes\V1\Checkout::class
+				&& 'get_response' === ( $handler['callback'][1] ?? null );
+			$this->active['gateway_count'] = did_action( self::PAYMENT_HOOK );
 			$wc = WC();
 			$countries = $wc->countries ?? null;
 			$native_countries = null;
@@ -591,6 +626,9 @@ final class MobiShop_Native_Checkout_Safety50 {
 	/** Metadata only: exceptions from WC_Order::save are not a safe rejection. */
 	public function before_save( $order, $data_store = null ): void {
 		unset( $data_store );
+		if ( $this->active ) {
+			$this->active['order_touched'] = true;
+		}
 		if ( ! $this->active || ! $order instanceof WC_Order || 'shop_order' !== $order->get_type() || 'store-api' !== $order->get_created_via() ) {
 			return;
 		}
@@ -616,6 +654,9 @@ final class MobiShop_Native_Checkout_Safety50 {
 
 	public function after_save( $order, $data_store = null ): void {
 		unset( $data_store );
+		if ( $this->active ) {
+			$this->active['order_touched'] = true;
+		}
 		if ( ! $this->active || ! $order instanceof WC_Order || (int) $order->get_id() <= 0 || (string) $order->get_meta( '_mobishop_native_attempt50', true ) !== $this->active['attempt'] ) {
 			return;
 		}
@@ -665,6 +706,23 @@ final class MobiShop_Native_Checkout_Safety50 {
 		} catch ( Throwable $error ) {
 			throw new \Automattic\WooCommerce\StoreApi\Exceptions\RouteException( 'mobishop_native_checkout50_outcome_unknown', 'Checkout safety could not be established. Recover this attempt before retrying.', 503 );
 		}
+	}
+
+	/** Observe Woo's hold step for the exact draft without changing its configuration. */
+	public function observe_stock_reservation( $minutes, $order ) {
+		if ( $this->active && $this->active['passed'] && ! $this->active['conflict'] && ! $this->active['after_stock']
+			&& (int) $minutes > 0 && $order instanceof WC_Order && $this->is_active_draft( $order ) ) {
+			$this->active['stock_reservation_started'] = true;
+		}
+		return $minutes;
+	}
+
+	private function is_active_draft( WC_Order $order ): bool {
+		return (int) $order->get_id() > 0 && (int) $order->get_id() === $this->active['order_id']
+			&& (int) $order->get_customer_id() === $this->active['customer'] && 'shop_order' === $order->get_type()
+			&& 'store-api' === $order->get_created_via() && 'checkout-draft' === $order->get_status( 'edit' )
+			&& $order->get_meta( '_mobishop_native_attempt50', true ) === $this->active['attempt']
+			&& $order->get_meta( '_mobishop_native_buyer50', true ) === $this->active['buyer'];
 	}
 
 	/** Detect normal order-processed extensions changing money after validation. */
@@ -775,6 +833,18 @@ final class MobiShop_Native_Checkout_Safety50 {
 			return $this->store->settle( $this->active['buyer'], $this->active['attempt'], 'rejected_before_payment', '' ) ? $this->error( 'confirmed_total_mismatch', 409 ) : $this->error( 'outcome_unknown', 503 );
 		}
 		$response = rest_ensure_response( $response );
+		if ( $this->is_proven_pre_draft_stock_error( $response ) ) {
+			$a = $this->active;
+			return $this->store instanceof MobiShop_Native_Checkout_Wpdb50
+				&& $this->store->reject_before_draft( $a['buyer'], $a['attempt'], $a['cart'], $a['customer'], $a['payload_hash'] )
+				? $this->rejected_payment_response( 'stock_unavailable' )
+				: $this->error( 'outcome_unknown', 503 );
+		}
+		if ( $this->is_proven_stock_rejection( $response ) ) {
+			return $this->store->settle( $this->active['buyer'], $this->active['attempt'], 'rejected_before_payment', '' )
+				? $this->rejected_payment_response( 'stock_unavailable' )
+				: $this->error( 'outcome_unknown', 503 );
+		}
 		$data = $response instanceof WP_REST_Response ? $response->get_data() : null;
 		$payment = is_array( $data ) ? ( $data['payment_result']['payment_status'] ?? '' ) : '';
 		if ( ! $this->active['passed'] || ! is_string( $this->active['purchased_cart'] ) || ! is_array( $data ) || (int) ( $data['order_id'] ?? 0 ) !== $this->active['order_id'] || 200 !== $response->get_status() || 'success' !== $payment ) {
@@ -817,6 +887,114 @@ final class MobiShop_Native_Checkout_Safety50 {
 		// Do not label gateway hand-off as captured payment or expose an
 		// arbitrary gateway URL. The owned order endpoint supplies continuation.
 		return $awaiting_payment ? $recovered : $this->no_store( $response );
+	}
+
+	/**
+	 * Only Woo's own validation, before a draft exists, can supply this proof.
+	 * The cart schema runs the same checks again while rendering unrelated
+	 * failures. Do not treat a nested check or a matching error code as proof.
+	 */
+	public function observe_cart_stock_error( $code, $message, $data, $error ): void {
+		if ( ! $this->active || ! $this->active['draft_checkout'] || $this->active['order_touched'] || ! $error instanceof WP_Error
+			|| ! function_exists( 'debug_backtrace' )
+			|| ! in_array( $code, array( 'woocommerce_rest_product_out_of_stock', 'woocommerce_rest_product_partially_out_of_stock' ), true ) ) {
+			return;
+		}
+		$cart = \Automattic\WooCommerce\StoreApi\Utilities\CartController::class;
+		$checkout = \Automattic\WooCommerce\StoreApi\Routes\V1\Checkout::class;
+		$expected = array(
+			array( WP_Error::class, 'add' ),
+			array( $cart, 'stock_exceptions_to_wp_errors' ),
+			array( $cart, 'validate_cart_items' ),
+			array( $cart, 'validate_cart' ),
+			array( $checkout, 'process_order' ),
+			array( $checkout, 'get_route_post_response' ),
+			array( \Automattic\WooCommerce\StoreApi\Routes\V1\AbstractRoute::class, 'get_response_by_request_method' ),
+			array( $checkout, 'get_response' ),
+			array( self::class, 'dispatch' ),
+		);
+		// No request arguments, callback objects or user data in the trace.
+		$trace = debug_backtrace( DEBUG_BACKTRACE_IGNORE_ARGS, 16 );
+		$start = array_search( 'add', array_column( $trace, 'function' ), true );
+		if ( false === $start ) {
+			return;
+		}
+		foreach ( $expected as $offset => $frame ) {
+			$entry = $trace[ $start + $offset ] ?? array();
+			if ( $frame !== array( $entry['class'] ?? '', $entry['function'] ?? '' ) ) {
+				return;
+			}
+		}
+		$this->active['cart_error'] = $error;
+	}
+
+	private function is_proven_pre_draft_stock_error( $response ): bool {
+		$a = $this->active;
+		$error = $a['cart_error'] ?? null;
+		if ( ! $error instanceof WP_Error || ! $response instanceof WP_REST_Response || 409 !== $response->get_status()
+			|| $a['order_touched'] || $a['order_id'] || $a['passed'] || $a['conflict'] || $a['safe_rejection']
+			|| $a['stock_reservation_started'] || $a['after_stock'] || null !== $a['purchased_cart']
+			|| null !== $this->deferred_payment_hook || $a['gateway_count'] !== did_action( self::PAYMENT_HOOK ) ) {
+			return false;
+		}
+		$data = $response->get_data();
+		$code = $error->get_error_code();
+		if ( ! is_array( $data ) || array( $code ) !== $error->get_error_codes()
+			|| ! in_array( $code, array( 'woocommerce_rest_product_out_of_stock', 'woocommerce_rest_product_partially_out_of_stock' ), true )
+			|| ( $data['code'] ?? null ) !== $code || ( $data['message'] ?? null ) !== $error->get_error_message()
+			|| ( $data['data'] ?? null ) !== $error->get_error_data()
+			|| 409 !== ( $data['data']['status'] ?? null ) || empty( $data['data']['cart']['items'] )
+			|| array_diff( array_keys( $data ), array( 'code', 'message', 'data' ) )
+			// InvalidCartException casts its third argument (409) to an array on Woo 11.3.
+			|| ( array_key_exists( 0, $data['data'] ) && 409 !== $data['data'][0] )
+			|| array_diff( array_keys( $data['data'] ), array( 0, 'cart', 'status' ) ) ) {
+			return false;
+		}
+		$wc = WC();
+		$current = $this->identity( $a['request'] );
+		return $current === $a['customer'] && $wc && $wc->customer && (int) $wc->customer->get_id() === $current
+			&& $this->cart_identity( $a['request'], $current ) === $a['cart_user'] && $wc->session
+			&& (string) $wc->session->get_customer_id() === $a['cart_user'] && $wc->cart && ! $wc->cart->is_empty()
+			&& ! $wc->session->get( 'store_api_draft_order' ) && ! $wc->session->get( 'order_awaiting_payment' )
+			&& $this->store->owns_cart( $a['cart'], $a['buyer'] );
+	}
+
+	/** Resolve only a core reservation rejection before Woo reaches its gateway. */
+	private function is_proven_stock_rejection( $response ): bool {
+		if ( ! $this->active['stock_reservation_started'] || ! $this->active['passed'] || $this->active['conflict']
+			|| $this->active['after_stock'] || null !== $this->deferred_payment_hook
+			|| ! $response instanceof WP_REST_Response || 403 !== $response->get_status() ) {
+			return false;
+		}
+		$data = $response->get_data();
+		if ( ! is_array( $data ) || ! in_array( $data['code'] ?? null, array( 'woocommerce_product_not_enough_stock', 'woocommerce_product_out_of_stock' ), true )
+			|| 403 !== ( $data['data']['status'] ?? null ) ) {
+			return false;
+		}
+
+		$active = $this->active;
+		$current = $this->identity( $active['request'] );
+		$row = $this->store->find( $active['buyer'], $active['attempt'] );
+		$order = wc_get_order( $active['order_id'] );
+		return $current === $active['customer']
+			&& $this->cart_identity( $active['request'], $current, false ) === $active['cart_user']
+			&& $this->store->owns_cart( $active['cart'], $active['buyer'] )
+			&& is_array( $row ) && 'in_progress' === $row['state']
+			&& (int) $row['customer_id'] === $current && (int) $row['order_id'] === $active['order_id']
+			&& $row['cart_scope'] === $active['cart'] && $row['buyer_scope'] === $active['buyer'] && $row['attempt_hash'] === $active['attempt']
+			&& 1 === (int) $row['guard_passed'] && 1 === (int) $row['dispatch_finished'] && '' === $row['payment_status']
+			&& $order instanceof WC_Order && $this->is_active_draft( $order ) && ! $order->is_paid()
+			&& null === $order->get_date_paid( 'edit' ) && '' === $order->get_transaction_id( 'edit' )
+			&& false === $order->get_data_store()->get_stock_reduced( $order->get_id() );
+	}
+
+	private function rejected_payment_response( ?string $reason = null ): WP_REST_Response {
+		$data = array( 'state' => 'rejected_before_payment', 'code' => 'mobishop_native_checkout50_rejected_before_payment', 'automatic_replay' => false );
+		if ( null !== $reason ) {
+			$data['reason'] = $reason;
+			$data['message'] = 'Stock changed. Review the items in your cart before confirming again.';
+		}
+		return $this->response( $data, 409 );
 	}
 
 	/** Request-local purchased items only; never serialize product objects or PII. */
@@ -891,7 +1069,7 @@ final class MobiShop_Native_Checkout_Safety50 {
 			return $this->pre_rejection_response( $row, $customer, $key );
 		}
 		if ( 'rejected_before_payment' === $row['state'] ) {
-			return $this->response( array( 'state' => 'rejected_before_payment', 'code' => 'mobishop_native_checkout50_rejected_before_payment', 'automatic_replay' => false ), 409 );
+			return $this->rejected_payment_response();
 		}
 		$order = (int) $row['order_id'] > 0 ? wc_get_order( (int) $row['order_id'] ) : false;
 		if ( ! $order instanceof WC_Order || (int) $order->get_customer_id() !== $customer || (string) $order->get_meta( '_mobishop_native_attempt50', true ) !== $row['attempt_hash'] || (string) $order->get_meta( '_mobishop_native_buyer50', true ) !== $row['buyer_scope'] || 1 !== (int) $row['guard_passed'] ) {

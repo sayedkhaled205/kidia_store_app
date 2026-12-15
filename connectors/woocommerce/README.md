@@ -4,6 +4,23 @@ This is the canonical source of **Mobi2App Connector for WooCommerce** distribut
 to new WooMobile stores. The `mobishop/` directory and `mobishop.zip` are the older
 CMS plugin; do not use those packages as replacements for this connector.
 
+Version 1.46.146 brings the checkout and catalog changes to the shared
+WooCommerce package. Install or update the connector on each store. Publishing
+a download leaves existing installations unchanged.
+
+- Checkout requests serialize per buyer. A verified stock shortage releases
+  the affected attempt before payment. Ambiguous outcomes still require recovery.
+- Variation details and paginated category lists batch their image lookups.
+  On WooCommerce 11.3.2 the exact mobile product card request skips unused
+  descriptions and attributes. Other schemas use the original Woo route.
+  Prices, availability and product extensions are evaluated for each request.
+- Simple FlyCart rules with explicit SKU lists may use a narrower candidate set.
+  The pricing engine still quotes each eligible product. Unsupported rules,
+  nonstandard SKU data sources and lookup failures use the broader candidate set.
+
+The package excludes store-specific MU modules and synthetic load-test settings.
+Unit and packaging tests do not establish production traffic capacity.
+
 Version 1.46.118 adds a publishable product selector style with variation photos
 and compact rectangular sizes. Existing chip and dropdown styles are retained.
 
@@ -37,7 +54,7 @@ Build and verify:
 ```sh
 python3 tool/build_woocommerce_connector.py
 python3 -m unittest discover -s tool -p test_build_woocommerce_connector.py
-unzip -q build/woocommerce/mobi2app-connector-1.46.91.zip -d build/woocommerce
+unzip -q build/woocommerce/mobi2app-connector-1.46.146.zip -d build/woocommerce
 MOBISHOP_CONNECTOR_TEST_ROOT="$PWD/build/woocommerce/mobi2app-connector" \
   php connectors/woocommerce/tests/website-auth-contract-test.php
 MOBISHOP_CONNECTOR_TEST_ROOT="$PWD/build/woocommerce/mobi2app-connector" \

@@ -172,11 +172,13 @@ final class MobiShop_Discount_Rules_Catalogue_Query {
 		foreach ( $candidates as $id ) {
 			$product = wc_get_product( $id );
 			if ( $product && $product->is_type( 'variable' ) ) {
-				$child_ids = array_merge( $child_ids, $product->get_visible_children() );
+				foreach ( $product->get_visible_children() as $child ) {
+					$child_ids[ $child ] = $child;
+				}
 			}
 		}
 		if ( $child_ids ) {
-			_prime_post_caches( array_values( array_unique( $child_ids ) ), true, true );
+			_prime_post_caches( array_values( $child_ids ), true, true );
 		}
 	}
 
@@ -184,7 +186,7 @@ final class MobiShop_Discount_Rules_Catalogue_Query {
 	 * Narrows the quote-eligible candidate set to products a currently active, channel-allowed
 	 * rule could plausibly target. Any rule shape, filter type or method this cannot confidently
 	 * interpret broadens back to the full baseline set rather than risk dropping an eligible
-	 * product; only a recognised, positive (`in_list`) products/category/tag/custom-taxonomy
+	 * product; only a recognised, positive (`in_list`) products/SKU/category/tag/custom-taxonomy
 	 * filter narrows.
 	 */
 	private static function conservative_targets( array $q_ids ): array {
@@ -230,7 +232,14 @@ final class MobiShop_Discount_Rules_Catalogue_Query {
 				$has_positive = true;
 				$variants = is_object( $filter ) ? ( $filter->product_variants ?? array() ) : ( $filter['product_variants'] ?? array() );
 				if ( is_array( $variants ) ) { $values = array_merge( $values, $variants ); }
-				if ( 'products' === $type ) {
+				if ( 'product_sku' === $type ) {
+					if ( ! is_array( $variants ) || $variants || ! self::standard_sku_lookup( $rule ) ) {
+						return $q_ids;
+					}
+					$matched = self::sku_filter_targets( $values, $q_lookup );
+					if ( null === $matched ) { return $q_ids; }
+					$rule_union = array_merge( $rule_union, $matched );
+				} elseif ( 'products' === $type ) {
 					$rule_union = array_merge( $rule_union, self::product_filter_targets( $values, $q_lookup ) );
 				} elseif ( 'product_category' === $type ) {
 					$rule_union = array_merge( $rule_union, self::term_filter_targets( $values, 'product_cat', $q_lookup ) );
@@ -269,6 +278,70 @@ final class MobiShop_Discount_Rules_Catalogue_Query {
 			if ( has_filter( $hook ) ) { return false; }
 		}
 		return true;
+	}
+
+	/** The SKU index is a superset only for Woo's stock SKU getters and exact filters. */
+	private static function standard_sku_lookup( $rule ): bool {
+		if ( ! self::can_narrow_taxonomy_exclusion( 'product_tags', $rule )
+			|| ! is_callable( array( $rule, 'getRuleDiscountType' ) )
+			|| 'wdr_simple_discount' !== $rule->getRuleDiscountType() ) { return false; }
+		foreach ( array( 'woocommerce_product_variation_get_sku', 'woocommerce_get_sku', 'advanced_woo_discount_rules_check_sku_filter',
+			'woocommerce_product_class', 'woocommerce_product_data_store', 'woocommerce_product-variation_data_store',
+			'woocommerce_product_variation_data_store' ) as $hook ) {
+			if ( has_filter( $hook ) ) { return false; }
+		}
+		// Woo registers unrelated stores through this hook. Check only the two backing SKU reads.
+		if ( has_filter( 'woocommerce_data_stores' ) ) {
+			try {
+				if ( WC_Product_Data_Store_CPT::class !== WC_Data_Store::load( 'product' )->get_current_class_name()
+					|| WC_Product_Variation_Data_Store_CPT::class !== WC_Data_Store::load( 'product-variation' )->get_current_class_name() ) {
+					return false;
+				}
+			} catch ( Throwable $error ) {
+				return false;
+			}
+		}
+		global $wp_filter;
+		foreach ( ( $wp_filter['get_post_metadata']->callbacks ?? array() ) as $callbacks ) {
+			foreach ( $callbacks as $entry ) {
+				$fn = $entry['function'];
+				// Yoast's primary term compatibility does not affect _sku metadata.
+				if ( ! is_array( $fn ) || ! is_object( $fn[0] )
+					|| 'Yoast\WP\SEO\Initializers\Post_Meta_Rest_Fields' !== get_class( $fn[0] )
+					|| 'normalize_primary_term_meta' !== $fn[1] ) { return false; }
+			}
+		}
+		foreach ( ( $wp_filter['woocommerce_product_get_sku']->callbacks ?? array() ) as $callbacks ) {
+			foreach ( $callbacks as $entry ) {
+				$fn = $entry['function'];
+				// This Woo proxy can only change a SKU via woocommerce_get_sku, guarded above.
+				if ( ! is_array( $fn ) || ! ( $fn[0] instanceof WC_Deprecated_Filter_Hooks )
+					|| 'maybe_handle_deprecated_hook' !== $fn[1] ) { return false; }
+			}
+		}
+		return true;
+	}
+
+	/** Match every duplicate SKU and either end of a variable product relationship.
+	 * SQL collation may widen the results. FlyCart still decides all sale prices.
+	 */
+	private static function sku_filter_targets( array $values, array $q_lookup ): ?array {
+		global $wpdb;
+		if ( ! $values || count( $values ) > 1000 ) { return null; }
+		foreach ( $values as $value ) {
+			if ( ! is_string( $value ) || '' === trim( $value ) || strlen( $value ) > 255
+				|| is_serialized( $value ) ) { return null; }
+		}
+		$slots = implode( ',', array_fill( 0, count( $values ), '%s' ) );
+		$sql = $wpdb->prepare(
+			"SELECT DISTINCT post_id FROM {$wpdb->postmeta} WHERE meta_key = '_sku' AND meta_value IN ($slots)",
+			array_values( $values )
+		);
+		if ( ! $sql ) { return null; }
+		$ids = $wpdb->get_col( $sql );
+		if ( $wpdb->last_error || ! is_array( $ids ) ) { return null; }
+		$targets = self::product_filter_targets( $ids, $q_lookup );
+		return $wpdb->last_error ? null : $targets;
 	}
 
 	private static function product_filter_targets( array $values, array $q_lookup ): array {
