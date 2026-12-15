@@ -322,14 +322,11 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
     return CustomScrollView(
       slivers: [
         SliverToBoxAdapter(
-          child: CmsElementFrame(
-            component: gallery,
-            child: _ProductGallery(
-              key: _galleryKey,
-              images: images,
-              productName: '',
-              settings: gallery,
-            ),
+          child: _ProductGallery(
+            key: _galleryKey,
+            images: images,
+            productName: '',
+            settings: gallery,
           ),
         ),
         SliverToBoxAdapter(
@@ -615,14 +612,11 @@ class _ProductContentState extends State<_ProductContent> {
       slivers: <Widget>[
         if (gallerySettings.enabled)
           SliverToBoxAdapter(
-            child: CmsElementFrame(
-              component: gallerySettings,
-              child: _ProductGallery(
-                key: widget.galleryKey,
-                images: images,
-                productName: product.name,
-                settings: gallerySettings,
-              ),
+            child: _ProductGallery(
+              key: widget.galleryKey,
+              images: images,
+              productName: product.name,
+              settings: gallerySettings,
             ),
           ),
         if (summaryBeforeTabs && summarySettings.enabled)
@@ -1578,6 +1572,28 @@ class _ProductGalleryState extends State<_ProductGallery> {
 
   @override
   Widget build(BuildContext context) {
+    // Leave ordinary galleries flush with the header during and after loading.
+    // Only a merchant's explicit offsets or padding need a layout frame.
+    final gallery = _buildGallery(context);
+    const spacing = [
+      'margin_top',
+      'margin_bottom',
+      'padding_horizontal',
+      'padding_vertical',
+      'space_up',
+      'space_down',
+    ];
+    if (spacing.any((key) => widget.settings.number(key, 0) > 0)) {
+      return CmsElementFrame(component: widget.settings, child: gallery);
+    }
+    return PreviewEditRegion(
+      page: 'product',
+      target: widget.settings.id,
+      child: gallery,
+    );
+  }
+
+  Widget _buildGallery(BuildContext context) {
     if (widget.images.isEmpty) {
       return AspectRatio(
         aspectRatio: widget.settings.number('aspect_ratio', 1).clamp(0.6, 1.8),

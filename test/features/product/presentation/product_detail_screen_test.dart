@@ -729,6 +729,12 @@ void main() {
       final main = tester.widget<AppNetworkImage>(
         find.byKey(const Key('product-image-0')),
       );
+      final defaultGalleryFrame = find.byWidgetPredicate(
+        (widget) =>
+            widget is CmsElementFrame &&
+            widget.component.type == 'image_gallery',
+      );
+      expect(defaultGalleryFrame, findsNothing);
       expect(main.imageUrl, 'https://example.com/original-41.png');
       expect(main.decodeAtDisplaySize, isFalse);
       expect(
@@ -741,6 +747,7 @@ void main() {
       repository.pending.complete(simpleProduct);
       await tester.pumpAndSettle();
       expect(find.text(simpleProduct.name), findsOneWidget);
+      expect(defaultGalleryFrame, findsNothing);
       expect(find.byKey(const Key('product-image-0')), findsNothing);
       expect(find.byKey(const Key('add-to-cart-button')), findsOneWidget);
     },

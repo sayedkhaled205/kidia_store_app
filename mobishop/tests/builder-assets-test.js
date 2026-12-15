@@ -7,6 +7,7 @@ const { JSDOM } = require("jsdom");
 const createJQuery = require("jquery");
 
 const pluginRoot = path.resolve(__dirname, "..");
+const recommendationSource = fs.readFileSync(path.join(pluginRoot, "..", "lib", "features", "catalog", "presentation", "widgets", "catalog_recommendations.dart"), "utf8");
 
 function readAsset(name) {
   return fs.readFileSync(path.join(pluginRoot, "admin", "assets", name), "utf8");
@@ -645,7 +646,9 @@ function runMergeControlsContractTest() {
 	assert.match(productScreenSource, /_naturalAspectRatio[\s\S]*info\.image\.width[\s\S]*info\.image\.height[\s\S]*AnimatedSize/, "Product Gallery height must adapt to the loaded image dimensions.");
 	assert.match(appRouterSource, /path:\s*'\/wishlist'[\s\S]*ref\.watch\(wishlistAccessProvider\)[\s\S]*WishlistScreen[\s\S]*requiresSignIn:\s*access\.requiresSignIn/, "Wishlist routing must use the shared CMS and platform access rule.");
 	assert.match(wishlistButtonSource, /ref\.read\(wishlistAccessProvider\)[\s\S]*access\.requiresSignIn && !access\.signedIn[\s\S]*context\.push(?:<bool>)?\('\/auth'\)/, "Product Wishlist buttons must use the same access rule as the Wishlist page.");
-	assert.match(wishlistScreenSource, /wishlist-sign-in-required[\s\S]*Sign in to view your wishlist[\s\S]*wishlist-sign-in-button[\s\S]*You may also like/, "The signed-out Wishlist mode must render the dedicated in-page sign-in state.");
+	assert.match(wishlistScreenSource, /wishlist-sign-in-required[\s\S]*state: 'sign_in'[\s\S]*Sign in to view your wishlist[\s\S]*wishlist-sign-in-button/, "The signed-out Wishlist mode must render the dedicated in-page sign-in state.");
+	assert.match(wishlistScreenSource, /component\.type\.endsWith\('_recommendations'\)[\s\S]*child: CatalogRecommendations\([\s\S]*settings: settings,/, "Wishlist must pass its recommendation settings to the shared catalog widget.");
+	assert.match(recommendationSource, /'sign_in_recommendations'[\s\S]*widget\.settings\.string\('title', ''\)[\s\S]*'قد يعجبك أيضًا'[\s\S]*'You may also like'/, "The shared recommendation heading must retain both localized defaults.");
 	assert.match(wishlistScreenSource, /final String action = settings\.string\([\s\S]*'button_action'[\s\S]*action == 'sign_in'[\s\S]*onSignIn[\s\S]*onContinueShopping/, "Wishlist message elements must execute exactly the selected Sign in or Continue shopping action.");
 	assert.doesNotMatch(settingsSections, /element\.dataset\.element === "product_grid"[^\n]+section = "general"/, "Catalog Product Grid must not be forced back into its obsolete single General Settings bucket.");
 	assert.match(settingsSections, /\^pagination_\|\^products_per_page\$[\s\S]*section = "pagination"/, "Catalog pagination must remain a dedicated section while reusing the Home Product Grid component.");
@@ -1086,7 +1089,8 @@ function runPageBuilderTest() {
   assert.match(wishlistSource, /settings\s*\.number\('columns', 2\)/, "Wishlist columns must be consumed by the mobile grid.");
   assert.match(wishlistSource, /settings\.string\(\s*'title',[\s\S]{0,120}copy\.emptyTitle/, "Wishlist empty-state copy must be consumed by the shared state renderer.");
   assert.match(wishlistSource, /wishlist_preview_state[\s\S]*_buildSignInState[\s\S]*_buildEmptyState[\s\S]*_buildProductState/, "The Flutter preview must independently render all three Wishlist states.");
-  assert.match(wishlistSource, /widget\.repository[\s\S]*getProducts\([\s\S]*Duration\(seconds: 8\)[\s\S]*onPressed: _retry/, "Wishlist recommendations must use the connected catalog and a bounded retryable request in every renderer.");
+  assert.match(wishlistSource, /child: CatalogRecommendations\([\s\S]*repository: catalogRepository,/, "Wishlist must pass the connected catalog to recommendations.");
+  assert.match(recommendationSource, /widget\s*\.repository\s*\.getProducts\([\s\S]*\.timeout\(const Duration\(seconds: 8\)\)[\s\S]*onPressed: _retry/, "Shared recommendations must bound requests and expose a retry action.");
   assert.doesNotMatch(wishlistSource, /_previewWishlistProducts/, "The preview must not restore invented wishlist recommendations.");
   assert.match(wishlistSource, /settings\.boolean\('quick_add_enabled', true\)/, "Wishlist must consume its own Quick Add setting.");
   assert.match(wishlistSource, /quick_add_icon_variant/, "Wishlist must consume Quick Add appearance settings.");

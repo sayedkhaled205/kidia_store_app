@@ -363,7 +363,9 @@ assert.match(previewMain, /'splash' => '\/cms-preview\/splash'[\s\S]*path: '\/cm
 assert.match(fs.readFileSync(path.join(root, "..", "lib/features/splash/presentation/cms_splash_preview.dart"), "utf8"), /CmsPreviewLayoutBridge\.splashSettings[\s\S]*StreamBuilder[\s\S]*SplashConfig\.fromJson\(settings\)[\s\S]*SplashScreen\(config: config\)/, "The Splash preview must render every posted snapshot through the actual application screen.");
 assert.match(previewCatalog, /CmsPreviewLayoutBridge\.demoCatalog/, "The theme-demo catalog must read the selected theme payload.");
 assert.match(previewCatalog, /CmsPreviewLayoutBridge\.fetchCatalogPage[\s\S]*if \(_usesLiveCatalog\)/, "The live editor must obtain merchant data through the authenticated bridge.");
-assert.doesNotMatch(previewCatalog, /import[^\n]*(?:dio|store_api)|apiBaseUrl|wc_/, "The preview catalog must not bypass the authenticated parent bridge with direct store requests.");
+// StoreApiFailureKind describes missing product data and has no HTTP client.
+const previewTransportSource = previewCatalog.replace("import 'package:mobishop_store_app/core/network/store_api_exception.dart';", "");
+assert.doesNotMatch(previewTransportSource, /import[^\n]*(?:dio|store_api)|apiBaseUrl|wc_/, "The preview catalog must not bypass the authenticated parent bridge with direct store requests.");
 assert.match(previewBridge, /demo_catalog[\s\S]*_demoCatalogReady/, "The preview bridge must deliver the bundled demo catalog before product pages render.");
 assert.match(wizardScript, /mobishop-theme-modal__select/, "Full preview must allow selecting the previewed complete theme.");
 assert.match(wizardScript, /document\.querySelector\('\.mobishop-setup-hero'\)/, "Wizard navigation must keep the Setup & Themes hero visible.");
