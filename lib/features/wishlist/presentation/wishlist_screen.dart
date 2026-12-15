@@ -10,12 +10,10 @@ import 'package:go_router/go_router.dart';
 import 'package:mobishop_store_app/core/push/app_page_link.dart';
 import 'package:mobishop_store_app/core/config/app_config.dart';
 import 'package:mobishop_store_app/features/catalog/domain/entities/catalog_money.dart';
-import 'package:mobishop_store_app/features/catalog/domain/entities/catalog_page.dart';
+import 'package:mobishop_store_app/features/catalog/presentation/widgets/catalog_recommendations.dart';
 import 'package:mobishop_store_app/features/catalog/domain/entities/catalog_product.dart';
 import 'package:mobishop_store_app/features/catalog/presentation/widgets/catalog_product_card.dart';
 import 'package:mobishop_store_app/features/catalog/domain/repositories/catalog_repository.dart';
-import 'package:mobishop_store_app/features/catalog/domain/queries/catalog_product_query.dart';
-import 'package:mobishop_store_app/features/catalog/presentation/catalog_copy.dart';
 import 'package:mobishop_store_app/features/wishlist/application/wishlist_controller.dart';
 import 'package:mobishop_store_app/features/wishlist/domain/repositories/wishlist_repository.dart';
 import 'package:mobishop_store_app/features/page_builder/domain/cms_page_layout.dart';
@@ -133,6 +131,9 @@ class WishlistScreen extends StatefulWidget {
   final bool signedIn;
   final bool requiresSignIn;
 
+  bool get _canReadSavedItems =>
+      AppConfig.isCmsPreview || !requiresSignIn || signedIn;
+
   @override
   State<WishlistScreen> createState() => _WishlistScreenState();
 }
@@ -153,7 +154,7 @@ class _WishlistScreenState extends State<WishlistScreen>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) {
+    if (state == AppLifecycleState.resumed && widget._canReadSavedItems) {
       unawaited(_controller.load(background: true));
     }
   }
@@ -161,7 +162,8 @@ class _WishlistScreenState extends State<WishlistScreen>
   @override
   void didUpdateWidget(WishlistScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (!identical(oldWidget.repository, widget.repository) ||
+    if (oldWidget._canReadSavedItems != widget._canReadSavedItems ||
+        !identical(oldWidget.repository, widget.repository) ||
         !identical(oldWidget.catalogRepository, widget.catalogRepository)) {
       _controller.removeListener(_onControllerChanged);
       _controller.dispose();
@@ -174,7 +176,11 @@ class _WishlistScreenState extends State<WishlistScreen>
     _controller = WishlistController(
       repository: widget.repository,
       catalogRepository: widget.catalogRepository,
+      listenForChanges: widget._canReadSavedItems,
     )..addListener(_onControllerChanged);
+    // The sign-in page loads its own public recommendations. Do not hydrate
+    // hidden device favorites in parallel or in response to other cards.
+    if (!widget._canReadSavedItems) return;
     _controller.load();
     final repository = widget.repository;
     if (repository is GuestWishlistImporter) {
@@ -510,18 +516,24 @@ class _WishlistStatePage extends StatelessWidget {
       );
     }
     if (component.type.endsWith('_recommendations')) {
+      final settings = wishlistRecommendationAppearance(component, layout);
       return CmsElementFrame(
         component: component,
-        child: _WishlistRecommendations(
+        child: CatalogRecommendations(
           key: ValueKey<String>(component.id),
           repository: catalogRepository,
-          settings: wishlistRecommendationAppearance(component, layout),
+          settings: settings,
           horizontalPadding: cmsContentHorizontalPadding(
             layout,
             component: component,
             componentKey: 'section_padding',
           ),
-          onProductTap: onProductTap,
+          cardBuilder: (product, fitImageRatio) => _WishlistRecommendationCard(
+            product: product,
+            settings: settings,
+            fitImageRatio: fitImageRatio,
+            onTap: onProductTap == null ? null : () => onProductTap!(product),
+          ),
         ),
       );
     }
@@ -613,7 +625,7 @@ class _WishlistMessage extends StatelessWidget {
                   .number('title_size', 18)
                   .clamp(12, 36)
                   .toDouble(),
-              fontWeight: _wishlistFontWeight(
+              fontWeight: cmsTextWeight(
                 settings.string('title_weight', '700'),
               ),
               height: 1.2,
@@ -710,332 +722,6 @@ class _WishlistMessage extends StatelessWidget {
   }
 }
 
-class _WishlistRecommendations extends ConsumerStatefulWidget {
-  const _WishlistRecommendations({
-    super.key,
-    required this.repository,
-    required this.settings,
-    required this.horizontalPadding,
-    this.onProductTap,
-  });
-
-  final CatalogRepository repository;
-  final CmsPageComponent settings;
-  final double horizontalPadding;
-  final ValueChanged<CatalogProduct>? onProductTap;
-
-  @override
-  ConsumerState<_WishlistRecommendations> createState() =>
-      _WishlistRecommendationsState();
-}
-
-class _WishlistRecommendationsState
-    extends ConsumerState<_WishlistRecommendations> {
-  static const int _maximumPageSize = 12;
-  late Future<CatalogPage<CatalogProduct>> _firstPage;
-  final List<CatalogProduct> _additionalProducts = [];
-  CatalogPage<CatalogProduct>? _lastPage;
-  bool _loadingMore = false;
-  bool _loadMoreFailed = false;
-  bool _paginationStalled = false;
-
-  static int? _limitFor(CmsPageComponent settings) {
-    if (settings.string('limit', '').toLowerCase() == 'all') return null;
-    final double value = settings.number('limit', 4);
-    final int limit = value.isFinite ? value.round() : 4;
-    return limit > 0 ? limit : 4;
-  }
-
-  int get _pageSize {
-    final int? limit = _limitFor(widget.settings);
-    return limit == null || limit > _maximumPageSize ? _maximumPageSize : limit;
-  }
-
-  @override
-  void initState() {
-    super.initState();
-    _firstPage = _loadPage(1);
-  }
-
-  @override
-  void didUpdateWidget(_WishlistRecommendations oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (!identical(oldWidget.repository, widget.repository) ||
-        _limitFor(oldWidget.settings) != _limitFor(widget.settings)) {
-      _restart();
-    }
-  }
-
-  Future<CatalogPage<CatalogProduct>> _loadPage(int page) async => widget
-      .repository
-      .getProducts(
-        CatalogProductQuery(
-          page: page,
-          perPage: _pageSize,
-          sort: CatalogSort.popularity,
-        ),
-      )
-      .timeout(const Duration(seconds: 8));
-
-  void _restart() {
-    _additionalProducts.clear();
-    _lastPage = null;
-    _loadingMore = false;
-    _loadMoreFailed = false;
-    _paginationStalled = false;
-    _firstPage = _loadPage(1);
-  }
-
-  void _retry() => setState(_restart);
-
-  Future<void> _loadMore(
-    CatalogPage<CatalogProduct> currentPage,
-    List<CatalogProduct> displayedProducts,
-  ) async {
-    if (_loadingMore) return;
-    final firstPage = _firstPage;
-    final int? limit = _limitFor(widget.settings);
-    setState(() {
-      _loadingMore = true;
-      _loadMoreFailed = false;
-    });
-
-    try {
-      final nextPage = await _loadPage(currentPage.page + 1);
-      if (!mounted || !identical(firstPage, _firstPage)) return;
-      final seen = displayedProducts.map((product) => product.id).toSet();
-      final nextProducts = nextPage.items.where(
-        (product) => seen.add(product.id),
-      );
-      setState(() {
-        _loadingMore = false;
-        if (nextPage.page <= currentPage.page) {
-          _paginationStalled = true;
-          return;
-        }
-        _lastPage = nextPage;
-        _additionalProducts.addAll(
-          limit == null
-              ? nextProducts
-              : nextProducts.take(limit - displayedProducts.length),
-        );
-      });
-    } catch (_) {
-      if (!mounted || !identical(firstPage, _firstPage)) return;
-      setState(() {
-        _loadingMore = false;
-        _loadMoreFailed = true;
-      });
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final double padding = widget.horizontalPadding;
-    final shared = ref.watch(sharedProductCardProvider);
-    return Padding(
-      padding: EdgeInsets.fromLTRB(padding, 14, padding, 26),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Text(
-            cmsFooterLabel(
-              widget.settings.string('title', ''),
-              _WishlistCopy.of(context).recommendations,
-              const ['You may also like', 'قد يعجبك أيضًا'],
-            ),
-            style: TextStyle(
-              fontSize: widget.settings
-                  .number('title_size', 20)
-                  .clamp(14, 36)
-                  .toDouble(),
-              fontWeight: _wishlistFontWeight(
-                widget.settings.string('title_weight', '700'),
-              ),
-              height: 1.2,
-            ),
-          ),
-          SizedBox(
-            height: widget.settings
-                .number('title_bottom_spacing', 18)
-                .clamp(0, 48)
-                .toDouble(),
-          ),
-          FutureBuilder<CatalogPage<CatalogProduct>>(
-            future: _firstPage,
-            builder: (context, snapshot) {
-              final copy = CatalogCopy.of(context);
-              if (snapshot.connectionState == ConnectionState.waiting) {
-                return const SizedBox(
-                  height: 160,
-                  child: Center(child: CircularProgressIndicator()),
-                );
-              }
-              if (snapshot.hasError) {
-                return SizedBox(
-                  height: 92,
-                  child: Center(
-                    child: TextButton.icon(
-                      onPressed: _retry,
-                      icon: const Icon(Icons.refresh_rounded),
-                      label: Text(copy.retry),
-                    ),
-                  ),
-                );
-              }
-              final firstPage = snapshot.data;
-              if (firstPage == null) return const SizedBox.shrink();
-              final products = [
-                ...firstPage.items.take(_pageSize),
-                ..._additionalProducts,
-              ];
-              final currentPage = _lastPage ?? firstPage;
-              final limit = _limitFor(widget.settings);
-              final hasMore =
-                  !_paginationStalled &&
-                  currentPage.hasNextPage &&
-                  (limit == null || products.length < limit);
-              if (products.isEmpty && !hasMore) return const SizedBox.shrink();
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  if (products.isNotEmpty)
-                    _buildProducts(products, shared != null),
-                  if (hasMore)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 12),
-                      child: Center(
-                        child: _loadingMore
-                            ? SizedBox.square(
-                                dimension: 22,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                  semanticsLabel: copy.loadingMore,
-                                ),
-                              )
-                            : OutlinedButton(
-                                key: const Key(
-                                  'wishlist-recommendations-load-more',
-                                ),
-                                onPressed: () =>
-                                    _loadMore(currentPage, products),
-                                child: Text(
-                                  _loadMoreFailed
-                                      ? '${copy.loadMoreFailed} · ${copy.retry}'
-                                      : copy.loadMore,
-                                ),
-                              ),
-                      ),
-                    ),
-                ],
-              );
-            },
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildProducts(List<CatalogProduct> products, bool shared) {
-    final String layoutStyle = widget.settings.string('layout_style', 'grid');
-    final int columns = widget.settings
-        .number('columns', 2)
-        .round()
-        .clamp(1, 3)
-        .toInt();
-    final double gap = widget.settings.number('gap', 8).clamp(0, 24).toDouble();
-    if (shared) {
-      Widget card(CatalogProduct product, double width) => SizedBox(
-        width: width,
-        child: _WishlistRecommendationCard(
-          product: product,
-          settings: widget.settings,
-          fitImageRatio: true,
-          onTap: widget.onProductTap == null
-              ? null
-              : () => widget.onProductTap!(product),
-        ),
-      );
-      if (layoutStyle == 'carousel') {
-        return SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              for (var index = 0; index < products.length; index++) ...[
-                if (index > 0) SizedBox(width: gap),
-                card(products[index], 168),
-              ],
-            ],
-          ),
-        );
-      }
-      return LayoutBuilder(
-        builder: (context, constraints) {
-          final count = layoutStyle == 'compact'
-              ? (columns + 1).clamp(2, 3)
-              : columns;
-          final width = (constraints.maxWidth - gap * (count - 1)) / count;
-          return Wrap(
-            spacing: gap,
-            runSpacing: gap,
-            children: products.map((product) => card(product, width)).toList(),
-          );
-        },
-      );
-    }
-    if (layoutStyle == 'carousel') {
-      return SizedBox(
-        height: 250,
-        child: ListView.separated(
-          scrollDirection: Axis.horizontal,
-          itemCount: products.length,
-          separatorBuilder: (_, _) => SizedBox(width: gap),
-          itemBuilder: (BuildContext context, int index) => SizedBox(
-            width: 168,
-            child: _WishlistRecommendationCard(
-              product: products[index],
-              settings: widget.settings,
-              onTap: widget.onProductTap == null
-                  ? null
-                  : () => widget.onProductTap!(products[index]),
-            ),
-          ),
-        ),
-      );
-    }
-    return GridView.builder(
-      key: const Key('wishlist-recommendations-grid'),
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: layoutStyle == 'compact'
-            ? (columns + 1).clamp(2, 3).toInt()
-            : columns,
-        mainAxisSpacing: gap,
-        crossAxisSpacing: gap,
-        childAspectRatio:
-            widget.settings
-                .number('image_ratio', .82)
-                .clamp(.6, 1.8)
-                .toDouble() *
-            (widget.settings.boolean('show_price', true) ? .78 : 1),
-      ),
-      itemCount: products.length,
-      itemBuilder: (BuildContext context, int index) {
-        final CatalogProduct product = products[index];
-        return _WishlistRecommendationCard(
-          product: product,
-          settings: widget.settings,
-          onTap: widget.onProductTap == null
-              ? null
-              : () => widget.onProductTap!(product),
-        );
-      },
-    );
-  }
-}
-
 /// Recommendations inherit missing card appearance from the saved-products
 /// grid; their own title, navigation and explicit overrides remain independent.
 
@@ -1087,7 +773,7 @@ class _WishlistRecommendationCard extends StatelessWidget {
     required this.product,
     required this.settings,
     this.onTap,
-    this.fitImageRatio = false,
+    required this.fitImageRatio,
   });
 
   final CatalogProduct product;
@@ -1181,21 +867,6 @@ class _WishlistBagPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _WishlistBagPainter oldDelegate) => false;
-}
-
-FontWeight _wishlistFontWeight(String value) {
-  switch (int.tryParse(value) ?? 700) {
-    case 400:
-      return FontWeight.w400;
-    case 500:
-      return FontWeight.w500;
-    case 600:
-      return FontWeight.w600;
-    case 800:
-      return FontWeight.w800;
-    default:
-      return FontWeight.w700;
-  }
 }
 
 class _MutationErrorNotice extends StatelessWidget {
@@ -1296,6 +967,7 @@ class _WishlistGrid extends ConsumerWidget {
                           product: StoreProductCardData.catalog(
                             product,
                             shared: true,
+                            preferCompactCover: true,
                           ),
                           settings: cardSettings,
                           fitImageRatio: true,
@@ -1918,7 +1590,6 @@ class _WishlistCopy {
   String get signInTitle =>
       arabic ? 'سجّل الدخول لعرض المفضلة' : 'Sign in to view your wishlist';
   String get signIn => arabic ? 'تسجيل الدخول' : 'Sign In';
-  String get recommendations => arabic ? 'قد يعجبك أيضًا' : 'You may also like';
   String get emptyBody => arabic
       ? 'اضغط على القلب بجوار أي منتج لحفظه هنا.'
       : 'Tap the heart on any product to save it here.';

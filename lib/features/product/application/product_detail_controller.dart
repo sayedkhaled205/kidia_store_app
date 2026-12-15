@@ -3,6 +3,7 @@ import 'dart:collection';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
+import 'package:mobishop_store_app/core/network/store_api_exception.dart';
 import 'package:mobishop_store_app/features/catalog/domain/entities/catalog_attribute.dart';
 import 'package:mobishop_store_app/features/catalog/domain/entities/catalog_image.dart';
 import 'package:mobishop_store_app/features/catalog/domain/entities/catalog_money.dart';
@@ -68,9 +69,12 @@ class ProductDetailController extends ChangeNotifier {
     if (repository is CatalogChangeSource) {
       _catalogSubscription = (repository as CatalogChangeSource).catalogChanges
           .listen((_) {
-            if (!_isDisposed && !_isAdding) {
-              unawaited(load(preserveSelection: true, preserveAddError: true));
+            if (_isDisposed) return;
+            if (_isAdding) {
+              _reloadAfterAdd = true;
+              return;
             }
+            unawaited(load(preserveSelection: true, preserveAddError: true));
           });
     }
   }
@@ -82,18 +86,37 @@ class ProductDetailController extends ChangeNotifier {
   CatalogProduct? _product;
   List<CatalogVariation> _variations = const <CatalogVariation>[];
   Map<String, String> _selectedAttributes = const <String, String>{};
+  // Reuse immutable option data until product or variation enrichment changes.
+  List<ProductOptionGroup>? _optionGroups;
+  final _attributeKeys = Map<CatalogVariationAttribute, String>.identity();
+  CatalogVariation? _matchedVariation;
+  bool _matchResolved = false;
+
+  void _replaceVariations(List<CatalogVariation> variations) {
+    _variations = variations;
+    _optionGroups = null;
+    _attributeKeys.clear();
+    _matchedVariation = null;
+    _matchResolved = false;
+  }
+
+  // Quantity selectors listen to the controller. Page sections only need
+  // changes to product data, selection, purchase state or errors.
+  final _detailRevision = ValueNotifier<int>(0);
+  Listenable get detailChanges => _detailRevision;
+
   int _quantity = 1;
   String? _loadError;
   String? _addError;
   bool _isAdding = false;
+  bool _reloadAfterAdd = false;
   bool _isDisposed = false;
   int _requestSerial = 0;
   StreamSubscription<int>? _catalogSubscription;
 
   ProductDetailStatus get status => _status;
   CatalogProduct? get product => _product;
-  List<CatalogVariation> get variations =>
-      List<CatalogVariation>.unmodifiable(_variations);
+  List<CatalogVariation> get variations => _variations;
   Map<String, String> get selectedAttributes =>
       UnmodifiableMapView<String, String>(_selectedAttributes);
 
@@ -153,7 +176,8 @@ class ProductDetailController extends ChangeNotifier {
   String? get addError => _addError;
   bool get isAdding => _isAdding;
 
-  List<ProductOptionGroup> get optionGroups => _buildOptionGroups();
+  List<ProductOptionGroup> get optionGroups =>
+      _optionGroups ??= _buildOptionGroups();
 
   bool get selectionComplete => optionGroups.every(
     (ProductOptionGroup group) =>
@@ -161,6 +185,14 @@ class ProductDetailController extends ChangeNotifier {
   );
 
   CatalogVariation? get selectedVariation {
+    if (!_matchResolved) {
+      _matchedVariation = _findSelectedVariation();
+      _matchResolved = true;
+    }
+    return _matchedVariation;
+  }
+
+  CatalogVariation? _findSelectedVariation() {
     final CatalogProduct? currentProduct = _product;
     if (currentProduct == null || !currentProduct.hasVariations) {
       return null;
@@ -246,11 +278,7 @@ class ProductDetailController extends ChangeNotifier {
   }) async {
     final int serial = ++_requestSerial;
     if (productId <= 0) {
-      _status = ProductDetailStatus.empty;
-      _product = null;
-      _variations = const <CatalogVariation>[];
-      _loadError = null;
-      _notify();
+      _commitUnavailable(serial);
       return;
     }
 
@@ -273,8 +301,8 @@ class ProductDetailController extends ChangeNotifier {
       final Map<String, String> selectionToKeep = _selectedAttributes;
       final int quantityToKeep = _quantity;
       _product = loadedProduct;
-      _variations = List<CatalogVariation>.unmodifiable(
-        loadedProduct.variations,
+      _replaceVariations(
+        List<CatalogVariation>.unmodifiable(loadedProduct.variations),
       );
       _selectedAttributes = preserveSelection
           ? Map<String, String>.unmodifiable({
@@ -300,6 +328,13 @@ class ProductDetailController extends ChangeNotifier {
         _loadDetailedVariations(serial);
       }
     } on CatalogRepositoryException catch (error) {
+      // A confirmed removal or channel restriction must also close an
+      // already visible item. Only transient refresh failures keep it usable.
+      if (error.kind == StoreApiFailureKind.notFound ||
+          error.kind == StoreApiFailureKind.unauthorized) {
+        _commitUnavailable(serial);
+        return;
+      }
       _commitFailure(serial, error.message, preserveProduct: background);
     } catch (_) {
       _commitFailure(
@@ -317,9 +352,7 @@ class ProductDetailController extends ChangeNotifier {
       if (!_canCommit(serial) || detailedVariations.isEmpty) {
         return;
       }
-      _variations = List<CatalogVariation>.unmodifiable(
-        _mergeDetailedVariations(detailedVariations),
-      );
+      _replaceVariations(_mergeDetailedVariations(detailedVariations));
       _quantity = _quantity.clamp(1, _quantityLimit);
       _notify();
     } catch (_) {
@@ -353,6 +386,7 @@ class ProductDetailController extends ChangeNotifier {
       return;
     }
     _selectedAttributes = Map<String, String>.unmodifiable(next);
+    _matchResolved = false;
     _quantity = _quantity.clamp(1, _quantityLimit);
     _addError = null;
     _notify();
@@ -395,8 +429,9 @@ class ProductDetailController extends ChangeNotifier {
       return;
     }
     _quantity = next;
+    final clearedError = _addError != null;
     _addError = null;
-    _notify();
+    _notify(quantityOnly: !clearedError);
   }
 
   Future<bool> addToCart(ProductAddToCartCallback? callback) async {
@@ -417,17 +452,20 @@ class ProductDetailController extends ChangeNotifier {
           selectedAttributes: _selectedAttributes,
         ),
       );
-      _isAdding = false;
-      _notify();
       return true;
     } catch (error) {
-      _isAdding = false;
       final String message = _cleanActionError(error);
       _addError = message.isEmpty
           ? 'Unable to add this item to the cart.'
           : message;
-      _notify();
       return false;
+    } finally {
+      _isAdding = false;
+      _notify();
+      if (_reloadAfterAdd && !_isDisposed) {
+        _reloadAfterAdd = false;
+        unawaited(load(preserveSelection: true, preserveAddError: true));
+      }
     }
   }
 
@@ -449,6 +487,18 @@ class ProductDetailController extends ChangeNotifier {
     _notify();
   }
 
+  void _commitUnavailable(int serial) {
+    if (!_canCommit(serial)) return;
+    _product = null;
+    _status = ProductDetailStatus.empty;
+    _replaceVariations(const <CatalogVariation>[]);
+    _selectedAttributes = const <String, String>{};
+    _quantity = 1;
+    _loadError = null;
+    _addError = null;
+    _notify();
+  }
+
   void _commitFailure(
     int serial,
     String message, {
@@ -459,7 +509,7 @@ class ProductDetailController extends ChangeNotifier {
     }
     if (!preserveProduct) {
       _product = null;
-      _variations = const <CatalogVariation>[];
+      _replaceVariations(const <CatalogVariation>[]);
       _selectedAttributes = const <String, String>{};
     }
     _loadError = message.trim().isEmpty
@@ -668,7 +718,10 @@ class ProductDetailController extends ChangeNotifier {
         : _canonicalAttributeKey(attribute.name);
   }
 
-  String _variationAttributeKey(CatalogVariationAttribute attribute) {
+  String _variationAttributeKey(CatalogVariationAttribute attribute) =>
+      _attributeKeys[attribute] ??= _resolveVariationKey(attribute);
+
+  String _resolveVariationKey(CatalogVariationAttribute attribute) {
     final String taxonomy = _canonicalAttributeKey(attribute.taxonomy);
     final String name = _canonicalAttributeKey(attribute.name);
     final CatalogProduct? currentProduct = _product;
@@ -739,8 +792,9 @@ class ProductDetailController extends ChangeNotifier {
 
   bool _canCommit(int serial) => !_isDisposed && serial == _requestSerial;
 
-  void _notify() {
+  void _notify({bool quantityOnly = false}) {
     if (!_isDisposed) {
+      if (!quantityOnly) _detailRevision.value++;
       notifyListeners();
     }
   }
@@ -750,6 +804,7 @@ class ProductDetailController extends ChangeNotifier {
     _isDisposed = true;
     _requestSerial++;
     _catalogSubscription?.cancel();
+    _detailRevision.dispose();
     super.dispose();
   }
 }
@@ -758,14 +813,12 @@ class _MutableOptionGroup {
   _MutableOptionGroup({required this.label});
 
   final String label;
+  final Set<String> _seen = <String>{};
   final LinkedHashMap<String, String> values = LinkedHashMap<String, String>();
 
   void add(String value, String label) {
     final String normalized = value.trim().toLowerCase();
-    if (normalized.isEmpty ||
-        values.keys.any(
-          (String item) => item.trim().toLowerCase() == normalized,
-        )) {
+    if (normalized.isEmpty || !_seen.add(normalized)) {
       return;
     }
     values[value] = label;

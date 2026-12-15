@@ -1,4 +1,6 @@
 import 'dart:async';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mobishop_store_app/core/network/public_catalog_cache.dart';
@@ -32,6 +34,149 @@ void main() {
   );
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
+  const deals = <String, dynamic>{
+    'page': 1,
+    'per_page': 20,
+    'on_sale': true,
+    'orderby': 'date',
+    'order': 'desc',
+  };
+  const popular = <String, dynamic>{
+    'page': 1,
+    'per_page': 12,
+    'orderby': 'popularity',
+    'order': 'desc',
+  };
+
+  test('only a live and unused promotion can warm its leading pair', () async {
+    final reader = Reader();
+    final cache = PublicCatalogCache(reader, store: 'store');
+    const promo = {'page': 1, 'per_page': 12, 'search': 'coats'};
+    final seen = <int>[];
+    void onRows(List<dynamic> rows) => seen.addAll(rows.cast<int>());
+    final held = Completer<StoreApiResponse>();
+    reader.read = () => held.future;
+    final pending = cache.prepareList(
+      promo,
+      fromPromotion: true,
+      onRows: onRows,
+    );
+    await Future<void>.delayed(Duration.zero);
+    cache.invalidate();
+    held.complete(const StoreApiResponse(data: [1, 2, 3], statusCode: 200));
+    await pending;
+    expect(seen, isEmpty);
+    await cache.prepareList(promo, fromPromotion: true, onRows: onRows);
+    expect(seen, [1, 2]);
+    expect((await cache.get(path, queryParameters: promo)).data, [1, 2, 3]);
+    await cache.prepareList(deals, onRows: onRows);
+    expect(seen, [1, 2]);
+  });
+  test(
+    'the configured discount page can reuse the exact 12-row request',
+    () async {
+      final reader = Reader();
+      final cache = PublicCatalogCache(reader, store: 'store');
+      final twelve = {...deals, 'per_page': 12};
+      await cache.prepareList(twelve);
+      expect(reader.calls, 1);
+      await cache.get(path, queryParameters: twelve);
+      expect(reader.calls, 1);
+      await cache.get(path, queryParameters: deals);
+      expect(reader.calls, 2);
+    },
+  );
+  test('only approved public navigation shapes can be prepared', () async {
+    final reader = Reader();
+    final cache = PublicCatalogCache(reader, store: 'store');
+    const promo = {'page': 1, 'per_page': 12, 'search': 'summer'};
+    const category = {
+      'page': 1,
+      'per_page': 12,
+      'category': '72',
+      'orderby': 'date',
+      'order': 'desc',
+    };
+    await cache.prepareList(promo);
+    await cache.prepareList(category);
+    await cache.prepareList({...promo, 'per_page': 90}, fromPromotion: true);
+    await cache.prepareList({...promo, 'email': 'foo'}, fromPromotion: true);
+    await cache.prepareList({
+      ...category,
+      'category': '1,2',
+    }, fromPromotion: true);
+    await cache.prepareList({...category, 'page': 2}, fromPromotion: true);
+    expect(reader.calls, 0);
+    await cache.prepareList(promo, fromPromotion: true);
+    await cache.prepareList(category, fromPromotion: true);
+    expect(reader.calls, 2);
+    await cache.get(path, queryParameters: category);
+    expect(reader.calls, 2);
+    cache.discardPreparedLists();
+    await cache.get(path, queryParameters: promo);
+    expect(reader.calls, 3);
+  });
+  test(
+    'a prepared public list stays off disk and joins one matching read',
+    () async {
+      final reader = Reader();
+      final cache = PublicCatalogCache(reader, store: 'store');
+      final held = Completer<StoreApiResponse>();
+      reader.read = () => held.future;
+      final prepare = cache.prepareList(deals);
+      await cache.prepareList(deals);
+      expect(reader.calls, 1);
+      expect((await SharedPreferences.getInstance()).getKeys(), isEmpty);
+      final read = cache.get(path, queryParameters: deals);
+      await Future<void>.delayed(Duration.zero);
+      expect(reader.calls, 1);
+      held.complete(
+        const StoreApiResponse(
+          data: [
+            {'id': 17},
+          ],
+          statusCode: 200,
+        ),
+      );
+      await prepare;
+      expect((await read).fromSnapshot, false);
+      await cache.prepareList(deals);
+      expect(reader.calls, 1);
+    },
+  );
+  test(
+    'preparation ignores searches, extra fields, other pages and other queries',
+    () async {
+      final reader = Reader();
+      final cache = PublicCatalogCache(reader, store: 'store');
+      await cache.prepareList({...popular, 'search': 'hat'});
+      await cache.prepareList({...popular, 'customer': 1});
+      await cache.prepareList({...popular, 'page': 2});
+      expect(reader.calls, 0);
+      await cache.prepareList(popular);
+      expect((await SharedPreferences.getInstance()).getKeys(), isEmpty);
+      await cache.get(path, queryParameters: deals);
+      expect(reader.calls, 2);
+      await cache.get(path, queryParameters: popular);
+      expect(reader.calls, 2);
+    },
+  );
+  for (final cause in ['publish', 'pause', 'elapsed', 'failure']) {
+    test('fresh read replaces prepared response after $cause', () async {
+      var now = DateTime(2026);
+      final reader = Reader();
+      final cache = PublicCatalogCache(reader, store: 'store', now: () => now);
+      final original = reader.read;
+      if (cause == 'failure') reader.read = () async => throw offline;
+      await cache.prepareList(deals);
+      reader.read = original;
+      if (cause == 'publish') cache.invalidate();
+      if (cause == 'pause') cache.discardPreparedLists();
+      if (cause == 'elapsed') now = now.add(const Duration(seconds: 12));
+      await cache.get(path, queryParameters: deals);
+      expect(reader.calls, 2);
+    });
+  }
   test(
     'tag retries share a pending read but never cache settled results',
     () async {
@@ -55,8 +200,10 @@ void main() {
       expect(reader.calls, 1);
       held.complete(const StoreApiResponse(data: []));
       await Future.wait([first, retry]);
+      reader.read = () => SynchronousFuture(const StoreApiResponse(data: []));
       await cache.get(tags, queryParameters: {'page': 1, 'search': 'a'});
-      expect(reader.calls, 2);
+      await cache.get(tags, queryParameters: {'page': 1, 'search': 'a'});
+      expect(reader.calls, 3);
     },
   );
 
@@ -74,13 +221,85 @@ void main() {
       final old = held;
       held = Completer<StoreApiResponse>();
       final second = cache.get(tags);
+      final shared = cache.get(tags);
+      expect(reader.calls, 1);
       old.completeError(offline);
       await firstFailure;
-      final shared = cache.get(tags);
+      await Future<void>.delayed(Duration.zero);
       expect(reader.calls, 2);
       held.complete(const StoreApiResponse(data: []));
       await Future.wait([second, shared]);
       await cache.get(tags);
+      expect(reader.calls, 3);
+    },
+  );
+
+  test(
+    'repeated invalidations queue one latest read behind each in-flight read',
+    () async {
+      final reader = Reader();
+      final reads = List.generate(3, (_) => Completer<StoreApiResponse>());
+      reader.read = () => reads[reader.calls - 1].future;
+      final cache = PublicCatalogCache(reader, store: 'store');
+      final original = cache.get(path);
+      await Future<void>.delayed(Duration.zero);
+      expect(reader.calls, 1);
+
+      cache.invalidate();
+      final followUp = cache.get(path);
+      await Future<void>.delayed(Duration.zero);
+      expect(reader.calls, 1);
+      cache.invalidate();
+      final shared = cache.get(path);
+      await Future<void>.delayed(Duration.zero);
+      expect(reader.calls, 1);
+
+      const originalResponse = StoreApiResponse(
+        data: [
+          {'id': 7},
+        ],
+      );
+      reads[0].complete(originalResponse);
+      expect(await original, same(originalResponse));
+      await Future<void>.delayed(Duration.zero);
+      expect(reader.calls, 2);
+
+      // This caller belongs to the generation that actually started after both
+      // invalidations, so it shares the active read, not an extra follow-up.
+      final current = cache.get(path);
+      await Future<void>.delayed(Duration.zero);
+      cache.invalidate();
+      final newest = cache.get(path);
+      final newestShared = cache.get(path);
+      await Future<void>.delayed(Duration.zero);
+      expect(reader.calls, 2);
+
+      const followUpResponse = StoreApiResponse(
+        data: [
+          {'id': 8},
+        ],
+      );
+      reads[1].complete(followUpResponse);
+      expect(
+        await Future.wait([followUp, shared, current]),
+        everyElement(same(followUpResponse)),
+      );
+      expect(reader.calls, 3);
+      final preferences = await SharedPreferences.getInstance();
+      final key = PublicCatalogCache.snapshotPreferenceKey('store');
+      expect(preferences.containsKey(key), isFalse);
+
+      const newestResponse = StoreApiResponse(
+        data: [
+          {'id': 9},
+        ],
+      );
+      reads[2].complete(newestResponse);
+      expect(
+        await Future.wait([newest, newestShared]),
+        everyElement(same(newestResponse)),
+      );
+      expect((await cache.get(path)).data, newestResponse.data);
       expect(reader.calls, 3);
     },
   );

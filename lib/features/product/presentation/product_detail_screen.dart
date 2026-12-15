@@ -9,6 +9,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:mobishop_store_app/shared/widgets/common/image_page_scroll_physics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mobishop_store_app/core/analytics/mobile_analytics.dart';
@@ -93,7 +94,7 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.productId != widget.productId ||
         !identical(oldWidget.repository, widget.repository)) {
-      _controller.removeListener(_onControllerChanged);
+      _controller.detailChanges.removeListener(_onControllerChanged);
       _controller.dispose();
       _createController();
     }
@@ -117,7 +118,8 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
     _controller = ProductDetailController(
       repository: widget.repository,
       productId: widget.productId,
-    )..addListener(_onControllerChanged);
+    );
+    _controller.detailChanges.addListener(_onControllerChanged);
     _controller.load();
   }
 
@@ -142,7 +144,7 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
 
   @override
   void dispose() {
-    _controller.removeListener(_onControllerChanged);
+    _controller.detailChanges.removeListener(_onControllerChanged);
     _controller.dispose();
     super.dispose();
   }
@@ -438,6 +440,49 @@ class _ProductContentState extends State<_ProductContent> {
   final GlobalKey reviewsKey = GlobalKey();
   final GlobalKey recommendKey = GlobalKey();
 
+  // Never walk the whole gallery or download every variant. Bring forward
+  // at most two distinct likely images, using the exact full-screen cache key.
+  final _warmed = <Uri>{};
+
+  void _warmGallery(
+    List<CatalogImage> images,
+    List<ProductOptionGroup> groups,
+  ) {
+    if (images.isEmpty || _warmed.length >= 2) return;
+    final current = images.first.source;
+    final candidates = <Uri>{};
+    for (final group in groups.where((g) => g.isColor)) {
+      for (final option in group.values.take(3)) {
+        final image = widget.controller.imageForOption(group.key, option.value);
+        if (image != null && image.source != current) {
+          candidates.add(image.source);
+          break;
+        }
+      }
+      break;
+    }
+    if (images.length > 1) candidates.add(images[1].source);
+    for (final url in candidates) {
+      if (_warmed.length >= 2) break;
+      if (url.scheme != 'https' || !_warmed.add(url)) continue;
+      final productId = widget.product.id;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted ||
+            widget.product.id != productId ||
+            !TickerMode.getValuesNotifier(context).value.enabled) {
+          return;
+        }
+        unawaited(
+          precacheImage(
+            CachedNetworkImageProvider(url.toString()),
+            context,
+            onError: (_, _) {},
+          ),
+        );
+      });
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final controller = widget.controller;
@@ -457,6 +502,9 @@ class _ProductContentState extends State<_ProductContent> {
     final CmsPageComponent tabsSettings = pageLayout.element('product_tabs');
     final CmsPageComponent variationSettings = pageLayout.element('variations');
     final List<ProductOptionGroup> optionGroups = controller.optionGroups;
+    if (pageLayout.element('image_gallery').enabled && !AppConfig.isCmsPreview) {
+      _warmGallery(images, optionGroups);
+    }
     final bool quantityBelowOptions = showsQuantityBelowOptions(
       variationSettings,
     );
@@ -504,7 +552,7 @@ class _ProductContentState extends State<_ProductContent> {
       if (destination != null) {
         Scrollable.ensureVisible(
           destination,
-          duration: const Duration(milliseconds: 320),
+          duration: const Duration(milliseconds: 110),
           curve: Curves.easeOutCubic,
           alignment: .08,
         );
@@ -1316,8 +1364,14 @@ class _RelatedProductsSectionState extends State<_RelatedProductsSection> {
                                 fitImageRatio: true,
                                 settings: cardSettings,
                                 sharedStyleOverrides: cardOverrides,
-                                onTap: () =>
-                                    context.push('/product/${product.id}'),
+                                onTap: () {
+                                  final source = widget.repository;
+                                  if (source is CatalogProductOpenSource) {
+                                    (source as CatalogProductOpenSource)
+                                        .beginProductOpen(product.id);
+                                  }
+                                  context.push('/product/${product.id}');
+                                },
                               ),
                             ),
                           )
@@ -1492,6 +1546,7 @@ class _ProductGalleryState extends State<_ProductGallery> {
       child: AspectRatio(
         aspectRatio: aspectRatio,
         child: PageView.builder(
+          physics: const ImagePageScrollPhysics(),
           scrollBehavior: const MaterialScrollBehavior().copyWith(
             dragDevices: {
               PointerDeviceKind.touch,
@@ -1531,7 +1586,7 @@ class _ProductGalleryState extends State<_ProductGallery> {
                     minScale: 1,
                     maxScale: 4,
                     clipBehavior: Clip.hardEdge,
-                    child: imageWidget,
+                    child: RepaintBoundary(child: imageWidget),
                   )
                 : imageWidget;
             return GestureDetector(
@@ -1865,7 +1920,7 @@ class _ProductOptionsSheet extends ConsumerWidget {
         ?.value
         .element('variations');
     return AnimatedBuilder(
-      animation: controller,
+      animation: controller.detailChanges,
       builder: (BuildContext context, Widget? child) {
         final bool invalidSelection =
             controller.selectionComplete &&
@@ -2013,6 +2068,10 @@ class _DetailsSection extends StatelessWidget {
       );
     }
     return ExpansionTile(
+      expansionAnimationStyle: const AnimationStyle(
+        duration: Duration(milliseconds: 70),
+        reverseDuration: Duration(milliseconds: 70),
+      ),
       key: const Key('product-description-section'),
       tilePadding: EdgeInsets.zero,
       childrenPadding: const EdgeInsets.only(bottom: 12),

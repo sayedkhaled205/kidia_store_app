@@ -62,8 +62,21 @@ class CatalogCategoryModel extends CatalogCategory {
       throw const FormatException('A catalog category must have a valid id.');
     }
 
-    final Map<String, dynamic> presentation =
-        CatalogJson.object(json['presentation']) ?? <String, dynamic>{};
+    final presentation = CatalogJson.object(json['presentation']);
+    // Product responses embed many plain category and brand references.
+    // With no CMS settings the entity defaults already match the parser.
+    if (presentation == null || presentation.isEmpty) {
+      return CatalogCategoryModel(
+        id: id,
+        name: CatalogJson.string(json['name'], fallback: 'Category $id'),
+        slug: CatalogJson.string(json['slug'], fallback: id.toString()),
+        parentId: CatalogJson.integer(json['parent']),
+        description: CatalogJson.string(json['description']),
+        count: _nonNegativeCount(json['count']),
+        image: CatalogImageModel.tryParse(json['image']),
+        permalink: CatalogJson.webUri(json['permalink'] ?? json['link']),
+      );
+    }
     return CatalogCategoryModel(
       id: id,
       name: CatalogJson.string(json['name'], fallback: 'Category $id'),

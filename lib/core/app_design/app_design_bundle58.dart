@@ -1,9 +1,8 @@
+import 'dart:collection';
 import 'dart:convert';
 import '../../features/home/data/home_image_prefetch.dart';
 
 import '../../features/catalog/domain/repositories/catalog_repository.dart';
-import '../../features/home/data/models/home_block_model.dart';
-import '../../features/home/data/models/home_layout_model.dart';
 import '../../features/home/domain/entities/home_layout.dart';
 import '../../features/page_builder/domain/cms_page_layout.dart';
 import '../../features/splash/domain/splash_config.dart';
@@ -15,7 +14,8 @@ import 'category_overrides83.dart';
 /// not encryption or authentication: no credentials or commerce records belong
 /// here. There is deliberately no guessed remote design endpoint or fallback.
 class AppDesignBundle58 {
-  AppDesignBundle58._(this._json, this.platform, this.storeOrigin);
+  AppDesignBundle58._(this._json, this.platform, this.storeOrigin)
+    : _home = SavedHomeTemplates58(_json['home'] as Map<String, dynamic>);
   static const pages = <String>{
     'home',
     'category',
@@ -27,12 +27,19 @@ class AppDesignBundle58 {
   };
   static const _maximumBytes = 1024 * 1024;
   final Map<String, dynamic> _json;
+  final SavedHomeTemplates58 _home;
   final CommercePlatform platform;
   final Uri storeOrigin;
 
   Map<String, dynamic> get identity =>
       _json['identity'] as Map<String, dynamic>;
   SplashConfig get splash => SplashConfig.fromJson(_map(_json['splash']));
+  bool pageEnabled(String page) {
+    if (!pages.contains(page)) throw _invalid();
+    // _validatePages checks every switch before publishing a frozen bundle.
+    return _json['pages'][page]['enabled'] as bool;
+  }
+
   CmsPageLayout pageLayout(String page) {
     if (!pages.contains(page)) throw _invalid();
     return CmsPageLayout.fromJson(_map(_map(_json['pages'])[page]));
@@ -42,6 +49,21 @@ class AppDesignBundle58 {
 
   Iterable<String> get staticHomeImages =>
       staticHomeImageUrls(_map(_json['home']));
+
+  Set<String> get staticQuickLinks => {
+    for (final block in _json['home']['blocks'] as List)
+      if (block['enabled'] == true &&
+          block['type'] == 'quick_links' &&
+          !block.containsKey('catalog_query'))
+        for (final item in block['data']['items'] as List)
+          item['image_url'] as String,
+  };
+
+  Future<List<String>> firstHomeCovers(
+    CatalogRepository repository,
+    void Function(String) onFirstPage,
+  ) =>
+      firstHomeCovers58(_home.saved, repository, onFirstPage, templates: _home);
 
   factory AppDesignBundle58.fromEncoded(
     String encoded, {
@@ -60,7 +82,9 @@ class AppDesignBundle58 {
       }
       final bytes = base64Decode(encoded);
       if (bytes.length > _maximumBytes) throw _invalid();
-      final json = _map(jsonDecode(utf8.decode(bytes)));
+      // Decode directly from bytes. The VM can skip the intermediate
+      // full-length UTF-16 string while still rejecting malformed UTF-8.
+      final json = _map(utf8.decoder.fuse(const JsonDecoder()).convert(bytes));
       final origin = CommerceConnection(
         platform: platform,
         storeOrigin: storeOrigin,
@@ -85,12 +109,12 @@ class AppDesignBundle58 {
               origin) {
         throw _invalid();
       }
-      _scanPublic(json);
-      _validateIdentity(_map(json['identity']));
-      _validateSplash(_map(json['splash']));
-      _validateHome(_map(json['home']), platform);
-      _validatePages(_map(json['pages']), platform);
-      return AppDesignBundle58._(_freeze(json), platform, origin);
+      final saved = _scanPublic(json, freezeDecoded: true);
+      _validateIdentity(_map(saved['identity']));
+      _validateSplash(_map(saved['splash']));
+      _validateHome(_map(saved['home']), platform);
+      _validatePages(_map(saved['pages']), platform);
+      return AppDesignBundle58._(saved, platform, origin);
     } catch (_) {
       // Never place raw JSON, a supplied secret, URL credentials, or parser
       // details in logs/customer error screens.
@@ -103,12 +127,20 @@ class AppDesignBundle58 {
     required String locale,
     void Function(HomeLayout)? onProgress,
     bool Function()? isActive,
+    bool Function(String blockId)? hasCatalogDemand,
+    HomeDemandBatch? demandBatch,
+    HomeLayout? reuseCatalogFrom,
   }) => hydrateSavedHome58(
-    _map(_json['home']),
+    _home.saved,
     repository,
+    templates: _home,
     locale: locale,
     onProgress: onProgress,
     isActive: isActive,
+    hasCatalogDemand: hasCatalogDemand,
+    demandBatch: demandBatch,
+    catalogDesignIdentity: this,
+    reuseCatalogFrom: reuseCatalogFrom,
   );
 
   static void _validateIdentity(Map<String, dynamic> value) {
@@ -259,11 +291,8 @@ class AppDesignBundle58 {
         if (data['items'] is! List || (data['items'] as List).isNotEmpty) {
           throw _invalid();
         }
-        validateCatalogQuery58(
-          _map(block['catalog_query']),
-          categories: type == 'category_grid',
-        );
         final query = _map(block['catalog_query']);
+        validateCatalogQuery58(query, categories: type == 'category_grid');
         if (platform != CommercePlatform.wooCommerce &&
             {
               'featured',
@@ -290,11 +319,10 @@ class AppDesignBundle58 {
       } else if (block.containsKey('catalog_query')) {
         throw _invalid();
       }
-      // Unlike HomeLayoutModel's forward-compatible skip behavior, packaged
-      // saved design must validate each block so none silently disappears.
-      HomeBlockModel.fromJson(block);
     }
-    HomeLayoutModel.fromJson(value);
+    // SavedHomeTemplates58 parses every original block strictly before
+    // applying translations. It also checks normalized IDs and keeps that
+    // immutable source for the lifetime of this validated design.
   }
 
   static void _validatePages(
@@ -476,6 +504,9 @@ FormatException _invalid() => const FormatException(
 );
 
 Map<String, dynamic> _map(Object? value) {
+  // Decoded JSON and frozen design maps already have checked String keys.
+  // Callers only read these maps. Packaging edits explicitly use _copy.
+  if (value is Map<String, dynamic>) return value;
   if (value is! Map || value.keys.any((key) => key is! String)) {
     throw _invalid();
   }
@@ -497,7 +528,7 @@ void _text(Object? value, int maximum) {
   if (value is! String ||
       value.trim().isEmpty ||
       value.length > maximum ||
-      value.contains(RegExp(r'[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]'))) {
+      value.contains(_controlCharacters)) {
     throw _invalid();
   }
 }
@@ -505,17 +536,15 @@ void _text(Object? value, int maximum) {
 Map<String, dynamic> _copy(Map<String, dynamic> map) =>
     _map(jsonDecode(jsonEncode(map)));
 
-dynamic _freezeValue(dynamic value) => switch (value) {
-  Map map => Map<String, dynamic>.unmodifiable({
-    for (final entry in map.entries)
-      entry.key as String: _freezeValue(entry.value),
-  }),
-  List list => List<dynamic>.unmodifiable(list.map(_freezeValue)),
-  _ => value,
-};
-Map<String, dynamic> _freeze(Map<String, dynamic> value) =>
-    _freezeValue(value) as Map<String, dynamic>;
-
+final _controlCharacters = RegExp(r'[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]');
+final _credentialPrefix = RegExp(
+  r'^(Bearer\s|shpat_|shpca_|shpss_|shpua_|-----BEGIN .*PRIVATE KEY)',
+  caseSensitive: false,
+);
+final _uriPrefix = RegExp(
+  r'^[a-zA-Z][a-zA-Z0-9+.-]*://|^(?:javascript|data|file|vbscript):',
+  caseSensitive: false,
+);
 final _secretKey = RegExp(
   r'password|secret|credential|token|csrf|session|authorization|api_?key|consumer_?key',
   caseSensitive: false,
@@ -553,53 +582,81 @@ const _recordKeys = {
   'payments',
 };
 
-void _scanPublic(Object? value, [int depth = 0]) {
-  if (depth > 32) throw _invalid();
-  if (value is Map) {
-    if (value.length > 500) throw _invalid();
-    for (final entry in value.entries) {
-      if (entry.key is! String) throw _invalid();
-      final key = (entry.key as String).toLowerCase();
-      if (_secretKey.hasMatch(key) || _recordKeys.contains(key)) {
-        throw _invalid();
-      }
-      if ((key.endsWith('_url') || key.endsWith('_uri')) &&
-          entry.value is String &&
-          (entry.value as String).isNotEmpty) {
-        _assetUrl(entry.value as String);
-      }
-      if (key.endsWith('_json') && entry.value is String) {
-        _scanPublic(jsonDecode(entry.value as String), depth + 1);
-      }
-      _scanPublic(entry.value, depth + 1);
-    }
-  } else if (value is List) {
-    if (value.length > 500) throw _invalid();
-    for (final item in value) {
-      _scanPublic(item, depth + 1);
-    }
-  } else if (value is String) {
-    if (value.length > 100000 ||
-        value.contains(RegExp(r'[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]')) ||
-        value.contains(
-          RegExp(
-            r'^(Bearer\s|shpat_|shpca_|shpss_|shpua_|-----BEGIN .*PRIVATE KEY)',
-            caseSensitive: false,
-          ),
-        )) {
+// Only a freshly decoded tree can be wrapped in place. During packaging
+// the maps belong to the caller and must remain completely untouched.
+Map<String, dynamic> _scanPublic(
+  Map<String, dynamic> root, {
+  bool freezeDecoded = false,
+}) {
+  // Scope all reuse to this scan. Identical strings can appear under ordinary
+  // keys, URL keys and serialized JSON keys, each with different requirements.
+  final keys = <String, ({bool url, bool json})>{};
+  final strings = <String>{};
+  final urls = <String>{};
+
+  ({bool url, bool json}) classify(String raw) {
+    final key = raw.toLowerCase();
+    if (_secretKey.hasMatch(key) || _recordKeys.contains(key)) {
       throw _invalid();
     }
-    if (RegExp(
-      r'^[a-zA-Z][a-zA-Z0-9+.-]*://|^(?:javascript|data|file|vbscript):',
-      caseSensitive: false,
-    ).hasMatch(value)) {
-      _assetUrl(value);
-    }
-  } else if (value is num) {
-    if (!value.isFinite) throw _invalid();
-  } else if (value != null && value is! bool) {
-    throw _invalid();
+    return (
+      url: key.endsWith('_url') || key.endsWith('_uri'),
+      json: key.endsWith('_json'),
+    );
   }
+
+  void checkUrl(String value) {
+    if (urls.add(value)) _assetUrl(value);
+  }
+
+  Object? scan(Object? value, int depth, bool freeze) {
+    if (depth > 32) throw _invalid();
+    if (value is Map) {
+      if (value.length > 500) throw _invalid();
+      final owned = freeze ? value as Map<String, dynamic> : null;
+      value.forEach((raw, child) {
+        if (raw is! String) throw _invalid();
+        final kind = keys[raw] ??= classify(raw);
+        if (child is String) {
+          if (kind.url && child.isNotEmpty) checkUrl(child);
+          if (kind.json) {
+            // Recheck at the actual depth, even if the same text was
+            // already encountered elsewhere in the design.
+            scan(jsonDecode(child), depth + 1, false);
+          }
+        }
+        final checked = scan(child, depth + 1, freeze);
+        if (owned != null && !identical(child, checked)) {
+          owned[raw] = checked;
+        }
+      });
+      if (owned != null) return UnmodifiableMapView<String, dynamic>(owned);
+    } else if (value is List) {
+      if (value.length > 500) throw _invalid();
+      for (var i = 0; i < value.length; i++) {
+        final child = value[i];
+        final checked = scan(child, depth + 1, freeze);
+        if (freeze && !identical(child, checked)) value[i] = checked;
+      }
+      if (freeze) return UnmodifiableListView<dynamic>(value);
+    } else if (value is String) {
+      if (strings.add(value)) {
+        if (value.length > 100000 ||
+            value.contains(_controlCharacters) ||
+            value.contains(_credentialPrefix)) {
+          throw _invalid();
+        }
+        if (_uriPrefix.hasMatch(value)) checkUrl(value);
+      }
+    } else if (value is num) {
+      if (!value.isFinite) throw _invalid();
+    } else if (value != null && value is! bool) {
+      throw _invalid();
+    }
+    return value;
+  }
+
+  return scan(root, 0, freezeDecoded) as Map<String, dynamic>;
 }
 
 void _assetUrl(String value) {

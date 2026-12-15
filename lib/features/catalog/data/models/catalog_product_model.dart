@@ -88,7 +88,7 @@ class CatalogProductModel extends CatalogProduct {
       prices: CatalogMoneyModel.fromJson(json['prices']),
       images: _parseImages(json['images']),
       categories: _parseCategories(json['categories']),
-      brands: _parseCategories(_brandPayload(json)),
+      brands: _parseBrands(json),
       tags: _parseTags(json['tags']),
       attributes: _parseAttributes(json['attributes']),
       variations: _parseVariations(json['variations']),
@@ -107,10 +107,10 @@ class CatalogProductModel extends CatalogProduct {
     );
   }
 
-  static dynamic _brandPayload(Map<String, dynamic> json) {
+  static List<CatalogCategory> _parseBrands(Map<String, dynamic> json) {
     final List<CatalogCategory> nativeBrands = _parseCategories(json['brands']);
     if (nativeBrands.isNotEmpty) {
-      return json['brands'];
+      return nativeBrands;
     }
     final Map<String, dynamic>? extensions = CatalogJson.object(
       json['extensions'],
@@ -118,7 +118,7 @@ class CatalogProductModel extends CatalogProduct {
     final Map<String, dynamic>? bridge = CatalogJson.object(
       extensions?['mobishop_cms'],
     );
-    return bridge?['brands'];
+    return _parseCategories(bridge?['brands']);
   }
 
   CatalogProduct toEntity() {

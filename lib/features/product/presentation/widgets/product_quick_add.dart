@@ -15,9 +15,10 @@ import 'package:mobishop_store_app/features/cart/presentation/adapters/product_p
     as cart_selection;
 import 'package:mobishop_store_app/features/cart/presentation/providers/cart_state_providers.dart';
 import 'package:mobishop_store_app/features/catalog/domain/entities/catalog_product.dart';
+import 'package:mobishop_store_app/features/catalog/domain/repositories/catalog_repository.dart';
 import 'package:mobishop_store_app/features/catalog/presentation/providers/catalog_providers.dart';
 import 'package:mobishop_store_app/features/product/application/product_detail_controller.dart';
-import 'package:mobishop_store_app/shared/widgets/common/app_network_image.dart';
+import 'package:mobishop_store_app/shared/widgets/product/product_image_swiper.dart';
 import 'package:mobishop_store_app/shared/widgets/product/product_quick_add_appearance.dart';
 
 class ProductQuickAddButton extends StatelessWidget {
@@ -93,14 +94,25 @@ class ProductQuickAddButton extends StatelessWidget {
           tooltip: Localizations.localeOf(context).languageCode == 'ar'
               ? 'إضافة سريعة للسلة'
               : 'Quick add to cart',
-          onPressed: () => showModalBottomSheet<void>(
-            context: context,
-            isScrollControlled: true,
-            useSafeArea: true,
-            backgroundColor: Colors.transparent,
-            builder: (BuildContext context) =>
-                _ProductQuickAddSheet(productId: productId),
-          ),
+          onPressed: () {
+            final source = ProviderScope.containerOf(context, listen: false)
+                .read(catalogRepositoryProvider);
+            if (source is CatalogProductOpenSource) {
+              (source as CatalogProductOpenSource).beginProductOpen(productId);
+            }
+            showModalBottomSheet<void>(
+              context: context,
+              isScrollControlled: true,
+              useSafeArea: true,
+              sheetAnimationStyle: const AnimationStyle(
+                duration: Duration(milliseconds: 145),
+                reverseDuration: Duration(milliseconds: 125),
+              ),
+              backgroundColor: Colors.transparent,
+              builder: (BuildContext context) =>
+                  _ProductQuickAddSheet(productId: productId),
+            );
+          },
           iconSize: (appearance?.iconSize ?? iconSize).clamp(10, 36).toDouble(),
           color:
               appearance?.iconColor ??
@@ -178,7 +190,7 @@ class _ProductQuickAddSheetState extends ConsumerState<_ProductQuickAddSheet> {
       child: SafeArea(
         top: false,
         child: AnimatedBuilder(
-          animation: _controller,
+          animation: _controller.detailChanges,
           builder: (BuildContext context, Widget? child) {
             if (_controller.status == ProductDetailStatus.loading ||
                 _controller.status == ProductDetailStatus.initial) {
@@ -193,7 +205,11 @@ class _ProductQuickAddSheetState extends ConsumerState<_ProductQuickAddSheet> {
                 height: 260,
                 child: Center(
                   child: Text(
-                    _controller.loadError ?? 'تعذر تحميل المنتج.',
+                    _controller.status == ProductDetailStatus.empty
+                        ? (Localizations.localeOf(context).languageCode == 'ar'
+                              ? 'هذا المنتج غير متاح حالياً.'
+                              : 'This product is no longer available.')
+                        : _controller.loadError ?? 'تعذر تحميل المنتج.',
                     textAlign: TextAlign.center,
                   ),
                 ),
@@ -245,12 +261,21 @@ class _ProductQuickAddSheetState extends ConsumerState<_ProductQuickAddSheet> {
                         itemCount: product.images.length,
                         separatorBuilder: (_, _) => const SizedBox(width: 12),
                         itemBuilder: (BuildContext context, int index) =>
-                            AppNetworkImage(
-                              imageUrl: product.images[index].source.toString(),
+                            SizedBox(
                               width: 150,
-                              height: 190,
-                              fit: BoxFit.cover,
-                              borderRadius: BorderRadius.circular(16),
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(16),
+                                child: ProductImageSwiper(
+                                  imageUrls: [
+                                    product.images[index].source.toString(),
+                                  ],
+                                  compactCoverUrl: product
+                                      .images[index]
+                                      .compactVariant
+                                      ?.toString(),
+                                  semanticLabel: product.name,
+                                ),
+                              ),
                             ),
                       ),
                     ),

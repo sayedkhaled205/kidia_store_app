@@ -15,30 +15,144 @@ class PublicCatalogCache implements StoreApiClient {
     this.network, {
     required String store,
     DateTime Function()? now,
-  }) : _key = 'public_catalog_v1:${Uri.encodeComponent(store)}',
+  }) : _key = snapshotPreferenceKey(store),
        _now = now ?? DateTime.now;
 
   final StoreApiClient network;
   final String _key;
   final DateTime Function() _now;
-  final _entries = <String, Map<String, dynamic>>{};
+  // Reuse the exact JSON needed for the size check on every future save.
+  // Keep decoded copies only for hot pages, not the full 8 MiB snapshot.
+  final _entries = <String, String>{};
+  final _recent = <String, Map<String, dynamic>>{};
+
+  void _remember(String key, Map<String, dynamic> value) {
+    _recent.remove(key);
+    _recent[key] = value;
+    if (_recent.length > 8) _recent.remove(_recent.keys.first);
+  }
+
+  static String _listKey(String path, Map<String, dynamic>? query) =>
+      '$path?${jsonEncode(SplayTreeMap<String, dynamic>.from({...?query}..remove('_mobile_cache_bust')))}';
+
+  static const _lookahead = Duration(seconds: 12);
+  final _prepared = <String, ({DateTime at, Future<StoreApiResponse> read})>{};
+
+  int _preparationEpoch = 0;
+  void discardPreparedLists() {
+    _preparationEpoch++;
+    _prepared.clear();
+  }
+
+  /// At most two first pages of public cards. An unused reply never reaches
+  /// preferences or the product/detail cache. Only a matching read can use it.
+  Future<void> prepareList(
+    Map<String, dynamic> parameters, {
+    bool fromPromotion = false,
+    void Function(List<dynamic>)? onRows,
+  }) async {
+    const path = '/wp-json/wc/store/v1/products';
+    final query = Map<String, dynamic>.unmodifiable(parameters);
+    final count = query['per_page'];
+    if (query['page'] != 1 || count is! int || count < 1 || count > 24) return;
+    final recent = query['orderby'] == 'date' && query['order'] == 'desc';
+    if (fromPromotion) {
+      // Only a public, store-configured Home action can opt in here. Typed
+      // searches, multi-category routes, filters and page two never speculate.
+      final phrase = query['search'];
+      final category = query['category'];
+      final searchAction =
+          query.length == 3 &&
+          phrase is String &&
+          phrase.trim().isNotEmpty &&
+          phrase.length <= 80;
+      final categoryAction =
+          query.length == 5 &&
+          recent &&
+          category is String &&
+          RegExp(r'^[1-9][0-9]{0,17}$').hasMatch(category);
+      if (!searchAction && !categoryAction) return;
+    } else {
+      final popular =
+          query.length == 4 &&
+          query['orderby'] == 'popularity' &&
+          query['order'] == 'desc';
+      final discounts = query.length == 5 && recent && query['on_sale'] == true;
+      if (!popular && !discounts) return;
+    }
+    final epoch = _preparationEpoch;
+    await (_loaded ??= _load());
+    final key = _listKey(path, query);
+    final now = _now();
+    _prepared.removeWhere((_, item) => now.difference(item.at) >= _lookahead);
+    if (_preparationEpoch != epoch ||
+        _prepared.containsKey(key) ||
+        _pending.containsKey(key) ||
+        _queuedRefreshes.containsKey(key) ||
+        _entries.containsKey(key) && !_invalidated.contains(key)) {
+      return;
+    }
+    if (_prepared.length >= 2) {
+      // A newly selected tab takes priority over unvisited Home destinations.
+      if (fromPromotion) return;
+      _prepared.remove(_prepared.keys.first);
+    }
+    final read = Future<StoreApiResponse>.sync(
+      () => network.get(path, queryParameters: query),
+    );
+    _prepared[key] = (at: now, read: read);
+    void forget() {
+      if (identical(_prepared[key]?.read, read)) _prepared.remove(key);
+    }
+
+    try {
+      final response = await read;
+      final rows = response.data;
+      if (rows is! List || response.statusCode != 200) {
+        forget();
+      } else if (fromPromotion &&
+          onRows != null &&
+          _preparationEpoch == epoch &&
+          identical(_prepared[key]?.read, read) &&
+          _now().difference(now) < _lookahead) {
+        // An abandoned, superseded or consumed page must not initiate media.
+        // The immutable slice prevents a media consumer changing the list.
+        try {
+          onRows(List<dynamic>.unmodifiable(rows.take(2)));
+        } catch (_) {
+          // Optional artwork cannot invalidate a successful listing.
+        }
+      }
+    } catch (_) {
+      forget();
+    }
+  }
+
   final _invalidated = <String>{};
   int _generation = 0;
   void invalidate() {
     _generation++;
+    discardPreparedLists();
     _invalidated.addAll(_entries.keys);
-    _pending.clear();
     _checked.clear();
   }
 
-  final _pending = <String, Future<StoreApiResponse>>{};
+  final _pending =
+      <String, ({int generation, Future<StoreApiResponse> future})>{};
+  final _queuedRefreshes = <String, Future<StoreApiResponse>>{};
   final _checked = <String, DateTime>{};
   Future<void>? _loaded;
   Future<void> _writing = Future.value();
   Future<void>? _queuedSave;
   static const maxAge = Duration(days: 7);
   static const refreshInterval = Duration(minutes: 1);
+  static final _detail = RegExp(
+    r'^/wp-json/(?:wc/store/v1/products/\d+|mobishop/v1/products/\d+/variations)$',
+  );
   static const maxBytes = 8 * 1024 * 1024;
+
+  static String snapshotPreferenceKey(String store) =>
+      'public_catalog_v1:${Uri.encodeComponent(store)}';
 
   static bool supports(String path) => RegExp(
     r'^/wp-json/(wc/store/v1/products(?:/\d+|/categories|/collection-data|/attributes(?:/\d+/terms)?)?|mobishop/v1/(?:category-page|products/\d+/variations))$',
@@ -48,17 +162,8 @@ class PublicCatalogCache implements StoreApiClient {
     try {
       final raw = (await SharedPreferences.getInstance()).getString(_key);
       if (raw == null || raw.length > maxBytes) return;
-      final decoded = await decodeCatalogSnapshot(raw, maxBytes);
-      final values = jsonDecode(decoded) as Map<String, dynamic>;
-      for (final entry in values.entries.take(96)) {
-        final value = Map<String, dynamic>.from(entry.value as Map);
-        if (value['saved'] is int &&
-            value['headers'] is Map &&
-            value.containsKey('data')) {
-          _entries[entry.key] = value;
-          if (_generation > 0) _invalidated.add(entry.key);
-        }
-      }
+      _entries.addAll(await readCatalogEntries(raw, maxBytes));
+      if (_generation > 0) _invalidated.addAll(_entries.keys);
     } catch (_) {
       /* A corrupt/full cache must never break catalog reads. */
     }
@@ -66,6 +171,7 @@ class PublicCatalogCache implements StoreApiClient {
 
   void _discard(String key) {
     _entries.remove(key);
+    _recent.remove(key);
     _checked.remove(key);
     _invalidated.remove(key);
   }
@@ -76,12 +182,26 @@ class PublicCatalogCache implements StoreApiClient {
     _writing = _writing.then((_) async {
       _queuedSave = null;
       try {
-        var raw = jsonEncode(_entries);
-        while (raw.length > maxBytes && _entries.isNotEmpty) {
-          _discard(_entries.keys.first);
-          raw = jsonEncode(_entries);
+        // Measure escaped keys, colons and delimiters before joining. Evict
+        // oldest pages in one pass, freezing this write before any await.
+        final labels = {for (final key in _entries.keys) key: jsonEncode(key)};
+        var length = 2; // Braces.
+        for (final entry in _entries.entries) {
+          if (length > 2) length++; // Comma.
+          length += labels[entry.key]!.length + 1 + entry.value.length;
         }
-        final encoded = await encodeCatalogSnapshot(raw);
+        while (length > maxBytes && _entries.isNotEmpty) {
+          final key = _entries.keys.first;
+          length -= labels[key]!.length + 2 + _entries[key]!.length;
+          _discard(key);
+        }
+        final parts = <String>['{'];
+        for (final entry in _entries.entries) {
+          if (parts.length > 1) parts.add(',');
+          parts.addAll([labels[entry.key]!, ':', entry.value]);
+        }
+        parts.add('}');
+        final encoded = await writeCatalogEntries(parts);
         await (await SharedPreferences.getInstance()).setString(_key, encoded);
       } catch (_) {
         /* Browsing remains available if local storage is full. */
@@ -100,38 +220,77 @@ class PublicCatalogCache implements StoreApiClient {
       // Tags still have no settled/disk cache; each later visit reads the store.
       final key =
           '$path?${jsonEncode(SplayTreeMap<String, dynamic>.from({...?queryParameters}))}';
-      final generation = _generation;
-      return _pending[key] ??= (() async {
-        try {
-          return await network.get(path, queryParameters: queryParameters);
-        } finally {
-          if (generation == _generation) _pending.remove(key);
-        }
-      })();
+      return _readOnce(
+        key,
+        (_) => network.get(path, queryParameters: queryParameters),
+      );
     }
     if (!supports(path)) {
       return network.get(path, queryParameters: queryParameters);
     }
-    await (_loaded ??= _load());
-    final key =
-        '$path?${jsonEncode(SplayTreeMap<String, dynamic>.from({...?queryParameters}..remove('_mobile_cache_bust')))}';
-    final saved = _entries[key];
+    // The first public card page always needs a network read (even a disk
+    // hit is revalidated). Start the transport alongside the initial snapshot.
+    // Only _refresh may commit it, after restore and the generation check.
+    final generation = _generation;
+    // A restored detail always needs a fresh validation too. Start only
+    // the first transport early so concurrent readers still join _readOnce.
+    final startRead =
+        _loaded == null &&
+        (_detail.hasMatch(path) ||
+            (path == '/wp-json/wc/store/v1/products' &&
+                queryParameters?['page'] == 1 &&
+                queryParameters?['_fields'] is String));
+    final loaded = _loaded ??= _load();
+    final early = startRead
+        ? Future<StoreApiResponse>.sync(
+            () => network.get(path, queryParameters: queryParameters),
+          )
+        : null;
+    // Observe early failures even if publication supersedes the request.
+    early?.ignore();
+    await loaded;
+    final key = _listKey(path, queryParameters);
+    final prepared = _prepared.remove(key);
+    final elapsed = prepared == null ? null : _now().difference(prepared.at);
+    final ready = elapsed != null && !elapsed.isNegative && elapsed < _lookahead
+        ? prepared?.read
+        : null;
+    Future<StoreApiResponse> refresh() => _refresh(
+      key,
+      path,
+      queryParameters,
+      generation == _generation ? early ?? ready : null,
+    );
+    final entry = _entries[key];
+    final saved = entry == null
+        ? null
+        : _recent[key] ?? (jsonDecode(entry) as Map<String, dynamic>);
     if (saved != null &&
         _now().difference(
               DateTime.fromMillisecondsSinceEpoch(saved['saved'] as int),
             ) <
             maxAge) {
       try {
+        _remember(key, saved);
         final response = StoreApiResponse(
           data: saved['data'],
+          fromSnapshot: true,
           statusCode: 200,
           headers: (saved['headers'] as Map).map(
             (k, v) => MapEntry('$k', (v as List).cast<String>()),
           ),
         );
-        if (_invalidated.contains(key)) {
+        // A list can render immediately and update on the next visit. On the
+        // detail screen the controller keeps this result, so join its refresh
+        // rather than silently writing updated charts and stock to disk only.
+        final checked = _checked[key];
+        final detail = _detail.hasMatch(path);
+        final needsRefresh =
+            checked == null || _now().difference(checked) >= refreshInterval;
+        if (_invalidated.contains(key) ||
+            (detail && (needsRefresh || _pending.containsKey(key)))) {
           try {
-            return await _refresh(key, path, queryParameters);
+            return await refresh();
           } on StoreApiException catch (error) {
             if (!{
               StoreApiFailureKind.connection,
@@ -140,42 +299,71 @@ class PublicCatalogCache implements StoreApiClient {
             }.contains(error.kind)) {
               rethrow;
             }
+            if (detail) _invalidated.add(key);
             return response;
           }
         }
-        final checked = _checked[key];
-        if (checked == null || _now().difference(checked) >= refreshInterval) {
+        if (needsRefresh) {
           unawaited(
-            _refresh(
-              key,
-              path,
-              queryParameters,
-            ).then<void>((_) {}, onError: (Object _, StackTrace _) {}),
+            refresh().then<void>((_) {}, onError: (Object _, StackTrace _) {}),
           );
         }
         return response;
       } on StoreApiException {
         rethrow;
       } catch (_) {
-        _entries.remove(key);
+        _discard(key);
       }
     }
-    return _refresh(key, path, queryParameters);
+    return refresh();
+  }
+
+  Future<StoreApiResponse> _readOnce(
+    String key,
+    Future<StoreApiResponse> Function(int generation) read,
+  ) {
+    final active = _pending[key];
+    final generation = _generation;
+    if (active != null && active.generation == generation) {
+      return active.future;
+    }
+
+    final queued = _queuedRefreshes[key];
+    if (queued != null) return queued;
+    if (active != null) {
+      // The older result is only for its original callers. Wait for it to settle
+      // and capture the newest generation when the shared follow-up starts.
+      return _queuedRefreshes[key] = active.future
+          .then<void>((_) {}, onError: (Object _, StackTrace _) {})
+          .then((_) {
+            _queuedRefreshes.remove(key);
+            return _readOnce(key, read);
+          });
+    }
+
+    Future<StoreApiResponse> startRead() async => read(generation);
+
+    final future = startRead().whenComplete(() {
+      _pending.remove(key);
+    });
+    _pending[key] = (generation: generation, future: future);
+    return future;
   }
 
   Future<StoreApiResponse> _refresh(
     String key,
     String path,
     Map<String, dynamic>? query,
+    Future<StoreApiResponse>? early,
   ) {
-    final generation = _generation;
-    return _pending[key] ??= (() async {
+    return _readOnce(key, (generation) async {
       _checked[key] = _now();
       while (_checked.length > 192) {
         _checked.remove(_checked.keys.first);
       }
       try {
-        final response = await network.get(path, queryParameters: query);
+        final response =
+            await (early ?? network.get(path, queryParameters: query));
         // A response started before Publish belongs only to its original caller.
         if (generation != _generation) return response;
         if (response.statusCode != null && response.statusCode != 200) {
@@ -186,9 +374,11 @@ class PublicCatalogCache implements StoreApiClient {
           'data': response.data,
           'headers': response.headers,
         };
-        if (jsonEncode(value).length <= 512 * 1024) {
+        final json = jsonEncode(value);
+        if (json.length <= 512 * 1024) {
           _entries.remove(key);
-          _entries[key] = value;
+          _entries[key] = json;
+          _remember(key, value);
           while (_entries.length > 96) {
             _discard(_entries.keys.first);
           }
@@ -208,12 +398,11 @@ class PublicCatalogCache implements StoreApiClient {
               StoreApiFailureKind.server,
             }.contains(error.kind)) {
           _entries.remove(key);
+          _recent.remove(key);
           await _save();
         }
         rethrow;
-      } finally {
-        if (generation == _generation) _pending.remove(key);
       }
-    })();
+    });
   }
 }

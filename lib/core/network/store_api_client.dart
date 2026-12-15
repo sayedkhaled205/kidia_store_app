@@ -1,8 +1,10 @@
 import 'dart:convert';
 
 import 'package:dio/dio.dart';
+import 'package:mobishop_store_app/core/network/launch_cover_service.dart';
 import 'package:mobishop_store_app/core/network/connection_retry.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart' show MethodChannel;
 import 'package:mobishop_store_app/core/config/app_config.dart';
 import 'package:mobishop_store_app/core/network/store_api_exception.dart';
 
@@ -10,10 +12,12 @@ class StoreApiResponse {
   const StoreApiResponse({
     required this.data,
     this.statusCode,
+    this.fromSnapshot = false,
     this.headers = const <String, List<String>>{},
   });
 
   final dynamic data;
+  final bool fromSnapshot;
   final int? statusCode;
   final Map<String, List<String>> headers;
 
@@ -60,6 +64,102 @@ class DioStoreApiClient implements StoreApiClient {
 
   final Uri _storeUri;
   final Dio _dio;
+  bool _checkedLaunchCards = false;
+
+  static const _launchChannel = MethodChannel('app.woomobile/home_cards');
+  static const _launchQuery = {
+    'page': '1',
+    'orderby': 'date',
+    'order': 'desc',
+    '_fields':
+        'id,name,prices,images,is_in_stock,average_rating,review_count,brands,extensions',
+  };
+
+  static bool _isLaunchRequest(Uri uri) {
+    final origin = LaunchCoverService.activeOrigin;
+    if (origin == null ||
+        uri.scheme != 'https' ||
+        uri.origin != origin ||
+        uri.userInfo.isNotEmpty ||
+        uri.hasFragment ||
+        uri.path != '/wp-json/wc/store/v1/products') {
+      return false;
+    }
+    final size = int.tryParse(uri.queryParameters['per_page'] ?? '') ?? 0;
+    return size >= 1 &&
+        size <= 24 &&
+        mapEquals(uri.queryParameters, {
+          ..._launchQuery,
+          'per_page': '$size',
+        }) &&
+        uri.queryParametersAll.values.every((values) => values.length == 1);
+  }
+
+  Future<StoreApiResponse?> _takeLaunchCards(Uri requested) async {
+    // A restored design can have different paging than the packaged design.
+    // Join only the exact public page the current storefront asked for.
+    try {
+      final payload = await _launchChannel
+          .invokeMapMethod<String, dynamic>(
+            'take',
+            int.parse(requested.queryParameters['per_page']!),
+          )
+          .timeout(const Duration(milliseconds: 4300), onTimeout: () => null);
+      if (payload == null) return null;
+      final received = Uri.parse(payload['uri'] as String);
+      if (!_isLaunchRequest(received) ||
+          !mapEquals(received.queryParameters, requested.queryParameters)) {
+        return null;
+      }
+      final bytes = payload['body'];
+      final total = payload['total'];
+      final pages = payload['pages'];
+      if (bytes is! Uint8List ||
+          bytes.length > 512 * 1024 ||
+          total is! String ||
+          pages is! String ||
+          (int.tryParse(pages) ?? 0) < 1) {
+        return null;
+      }
+      final cards = jsonDecode(utf8.decode(bytes));
+      if (cards is! List ||
+          cards.isEmpty ||
+          cards.length > int.parse(requested.queryParameters['per_page']!) ||
+          (int.tryParse(total) ?? 0) < cards.length ||
+          !cards.every(
+            (card) =>
+                card is Map &&
+                card['id'] is int &&
+                card['id'] > 0 &&
+                card['name'] is String &&
+                card['images'] is List &&
+                card['prices'] is Map &&
+                card['is_in_stock'] is bool,
+          )) {
+        return null;
+      }
+      LaunchCoverService.onLaunch(
+        payload['coverUrls'],
+        emptyCache: payload['emptyCoverCache'] == true,
+      );
+      if (AppConfig.isTestBuild) {
+        final elapsed = payload['elapsedMs'];
+        debugPrint(
+          'HomeTiming android_cards_joined ${elapsed is int ? elapsed : 0}',
+        );
+      }
+      return StoreApiResponse(
+        data: cards,
+        statusCode: 200,
+        headers: {
+          'x-wp-total': [total],
+          'x-wp-totalpages': [pages],
+        },
+      );
+    } catch (_) {
+      return null;
+    }
+  }
 
   @override
   Future<StoreApiResponse> get(
@@ -67,6 +167,16 @@ class DioStoreApiClient implements StoreApiClient {
     Map<String, dynamic>? queryParameters,
   }) async {
     final Uri requestUri = _buildRequestUri(path, queryParameters);
+    if (!kIsWeb &&
+        !AppConfig.isCmsPreview &&
+        defaultTargetPlatform == TargetPlatform.android &&
+        !_checkedLaunchCards &&
+        !(queryParameters?.containsKey('_mobile_cache_bust') ?? false) &&
+        _isLaunchRequest(requestUri)) {
+      _checkedLaunchCards = true;
+      final response = await _takeLaunchCards(requestUri);
+      if (response != null) return response;
+    }
 
     try {
       final Response<dynamic> response = await retryConnectionOnce(

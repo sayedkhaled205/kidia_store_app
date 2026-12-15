@@ -309,6 +309,7 @@ class StoreApiCatalogRemoteDataSource
       totalItems: totalItems < 0 ? 0 : totalItems,
       totalPages: totalPages < 0 ? 0 : totalPages,
       discardedItems: discardedItems,
+      fromSnapshot: response.fromSnapshot,
     );
   }
 

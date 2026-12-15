@@ -6,6 +6,7 @@ class CatalogImageModel extends CatalogImage {
     required super.source,
     super.thumbnail,
     super.cardVariant,
+    super.compactVariant,
     super.name,
     super.alt,
   });
@@ -21,33 +22,46 @@ class CatalogImageModel extends CatalogImage {
       return null;
     }
 
+    final variants = _cardVariants(json['srcset']);
     return CatalogImageModel(
       source: source,
       thumbnail: CatalogJson.webUri(json['thumbnail']),
-      cardVariant: _cardVariant(json['srcset']),
+      cardVariant: variants.large,
+      compactVariant: variants.compact,
       name: CatalogJson.string(json['name']),
       alt: CatalogJson.string(json['alt']),
     );
   }
 
-  static Uri? _cardVariant(dynamic srcset) {
-    if (srcset is! String) return null;
-    Uri? selected;
-    int? selectedWidth;
+  static final _candidate = RegExp(r'^\s*(\S+)\s+(\d+)w\s*$');
+
+  static ({Uri? large, Uri? compact}) _cardVariants(dynamic srcset) {
+    if (srcset is! String) return (large: null, compact: null);
+    Uri? large, compact;
+    int? largeWidth;
+    var compactWidth = 1440;
     // 1440 physical pixels cover even a full-width 480px phone card at DPR3.
     for (final candidate in srcset.split(',')) {
-      final match = RegExp(r'^\s*(\S+)\s+(\d+)w\s*$').firstMatch(candidate);
+      final match = _candidate.firstMatch(candidate);
       if (match == null) continue;
       final width = int.tryParse(match[2]!);
+      if (width == null || width < CatalogImage.compactPixels) continue;
+      // A larger candidate cannot improve a previously validated URL.
+      if (width >= 1440
+          ? largeWidth != null && width >= largeWidth
+          : width >= compactWidth) {
+        continue;
+      }
       final uri = CatalogJson.webUri(match[1]);
-      if (width != null &&
-          width >= 1440 &&
-          uri != null &&
-          (selectedWidth == null || width < selectedWidth)) {
-        selected = uri;
-        selectedWidth = width;
+      if (uri == null) continue;
+      if (width >= 1440) {
+        large = uri;
+        largeWidth = width;
+      } else if (uri.scheme == 'https') {
+        compact = uri;
+        compactWidth = width;
       }
     }
-    return selected;
+    return (large: large, compact: compact);
   }
 }

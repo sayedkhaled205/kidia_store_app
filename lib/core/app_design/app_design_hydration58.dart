@@ -186,31 +186,150 @@ CatalogProductQuery homeProductQuery58(
   search: query['mode'] == 'search' ? (query['search'] as String).trim() : '',
 );
 
+/// Owned by one frozen design. Only the parsed, empty layout is shared.
+/// Hydration always builds a separate list for live sections and progress.
+class SavedHomeTemplates58 {
+  SavedHomeTemplates58(this.saved)
+    : _plain = HomeLayoutModel.fromSavedSource(saved) {
+    final raw = saved['blocks'] as List;
+    if (_plain.blocks.length != raw.length) {
+      throw const FormatException('Invalid saved Home block.');
+    }
+    // HomeBlockModel validates both languages even with no locale. Only
+    // nonempty heading overrides can change a block between app languages.
+    for (var i = 0; i < raw.length; i++) {
+      final block = raw[i] as Map;
+      final data = block['data'] as Map;
+      for (final key in const [
+        'title_ar',
+        'title_en',
+        'subtitle_ar',
+        'subtitle_en',
+      ]) {
+        final text = data[key];
+        if (text is String && text.trim().isNotEmpty) {
+          _translated[i] = Map<String, dynamic>.from(block);
+          break;
+        }
+      }
+    }
+    // Validate the saved locale eagerly before any catalog read.
+    _layouts[_savedLocale] = _localized(_savedLocale);
+  }
+
+  final Map<String, dynamic> saved;
+  final HomeLayout _plain;
+  String get _savedLocale => _plain.locale;
+  final _translated = <int, Map<String, dynamic>>{};
+  final _layouts = <String, HomeLayout>{};
+
+  HomeLayout _localized(String locale) {
+    if (locale == _savedLocale && _translated.isEmpty) return _plain;
+    final blocks = List<HomeBlock>.of(_plain.blocks);
+    for (final entry in _translated.entries) {
+      blocks[entry.key] = HomeBlockModel.fromJson(entry.value, locale: locale);
+    }
+    return HomeLayout(
+      version: _plain.version,
+      page: _plain.page,
+      locale: locale,
+      updatedAt: _plain.updatedAt,
+      blocks: blocks,
+    );
+  }
+
+  HomeLayout _forLocale(String locale) {
+    if (locale != _savedLocale && !const {'ar', 'en'}.contains(locale)) {
+      throw const FormatException(
+        'APP_DESIGN_BUNDLE has no saved Home layout for this locale.',
+      );
+    }
+    return _layouts.putIfAbsent(locale, () => _localized(locale));
+  }
+}
+
+/// Use the real first page, including its filters and paging, so the viewport
+/// joins the same public cache request. Never expand manual product lists
+/// into detail requests during launch, or fetch additional sections here.
+Future<List<String>> firstHomeCovers58(
+  Map<String, dynamic> saved,
+  CatalogRepository repository,
+  void Function(String) onFirstPage, {
+  SavedHomeTemplates58? templates,
+}) async {
+  for (final (index, raw) in (saved['blocks'] as List).indexed) {
+    final json = Map<String, dynamic>.from(raw as Map);
+    if (json['enabled'] != true ||
+        json['catalog_query']?['kind'] != 'products') {
+      continue;
+    }
+    final query = Map<String, dynamic>.from(json['catalog_query'] as Map);
+    if (query['mode'] == 'ids') break;
+    onFirstPage(json['id'] as String);
+    final block = await _hydrateCatalogBlock58(
+      templates != null && identical(templates.saved, saved)
+          ? templates._forLocale(templates._savedLocale).blocks[index]
+          : HomeBlockModel.fromJson(json, locale: saved['locale'] as String),
+      query,
+      repository,
+      _CatalogReadLimiter(1, null),
+    );
+    final items = switch (block) {
+      ProductGridBlock b => b.items,
+      ProductCarouselBlock b => b.items,
+      _ => const <HomeProductItem>[],
+    };
+    return [
+      for (final item in items.take(2)) item.compactCoverUrl ?? item.imageUrl,
+    ];
+  }
+  return const [];
+}
+
+/// Only accepts sections while their original layout is still being read.
+class HomeDemandBatch {
+  bool Function(String)? _start;
+  bool tryStart(String id) => _start?.call(id) ?? false;
+}
+
 Future<HomeLayout> hydrateSavedHome58(
   Map<String, dynamic> saved,
   CatalogRepository repository, {
   required String locale,
+  SavedHomeTemplates58? templates,
   void Function(HomeLayout)? onProgress,
   bool Function()? isActive,
+  bool Function(String blockId)? hasCatalogDemand,
+  HomeDemandBatch? demandBatch,
+  Object? catalogDesignIdentity,
+  HomeLayout? reuseCatalogFrom,
 }) async {
-  final base = HomeLayoutModel.fromJson(saved);
-  if (locale != base.locale && !const {'ar', 'en'}.contains(locale)) {
-    throw const FormatException(
-      'APP_DESIGN_BUNDLE has no saved Home layout for this locale.',
-    );
-  }
+  final source = templates != null && identical(templates.saved, saved)
+      ? templates
+      : SavedHomeTemplates58(saved);
+  final base = source._forLocale(locale);
   final rawBlocks = saved['blocks'] as List;
   final blocks = <HomeBlock>[];
   final queries = <int, Map<String, dynamic>>{};
+  final reusable =
+      reuseCatalogFrom != null &&
+          identical(
+            reuseCatalogFrom.catalogDesignIdentity,
+            catalogDesignIdentity,
+          ) &&
+          reuseCatalogFrom.locale == locale
+      ? reuseCatalogFrom.resolvedCatalogBlocks
+      : const <String, HomeBlock>{};
   // Validate the complete selection before exposing any partial layout.
   for (var index = 0; index < rawBlocks.length; index++) {
     final json = Map<String, dynamic>.from(rawBlocks[index] as Map);
-    final block = HomeBlockModel.fromJson(json, locale: locale);
+    final block = base.blocks[index];
     if (block.enabled && json.containsKey('catalog_query')) {
       final query = Map<String, dynamic>.from(json['catalog_query'] as Map);
       validateCatalogQuery58(query, categories: block is CategoryGridBlock);
-      queries[index] = query;
-      blocks.add(CatalogLoadingBlock(block));
+      final cached = reusable[block.id];
+      if (cached == null) queries[index] = query;
+      blocks.add(cached ?? CatalogLoadingBlock(block));
     } else {
       blocks.add(block);
     }
@@ -220,43 +339,82 @@ Future<HomeLayout> hydrateSavedHome58(
     page: base.page,
     locale: locale,
     updatedAt: base.updatedAt,
+    catalogDesignIdentity: catalogDesignIdentity,
     blocks: List<HomeBlock>.unmodifiable(blocks),
   );
   onProgress?.call(snapshot());
   final limiter = _CatalogReadLimiter(_maxConcurrentCatalogReads, isActive);
   Object? fatalError;
 
-  final tasks = <Future<void>>[];
-  for (final entry in queries.entries) {
-    final index = entry.key;
+  // A shopper can reach a new row before an older one finishes. All
+  // requests belong to this hydration and share its limiter and deduplication.
+  final waiting = <String, int>{};
+  final settled = Completer<void>();
+  var pending = 0;
+
+  Future<void> resolve(int index) async {
     final block = (blocks[index] as CatalogLoadingBlock).original;
-    final query = entry.value;
-    // Invoked immediately (not deferred), so each section's slot requests are
-    // registered with the limiter in saved block order before the next
-    // section's are, even though their catalog reads resolve out of order.
-    tasks.add(() async {
-      try {
-        blocks[index] = await _hydrateCatalogBlock58(
-          block,
-          query,
-          repository,
-          limiter,
-        );
-      } on Object catch (error, stackTrace) {
-        if (!HomeReadSession.isTransient(error)) {
-          // A non-transient failure is already fatal; stop handing further
-          // queued reads to the limiter. In-flight reads still settle.
-          fatalError ??= error;
-          limiter.stop(error, stackTrace);
-          rethrow;
-        }
-        blocks[index] = CatalogUnavailableBlock(block);
+    final query = queries[index]!;
+    try {
+      blocks[index] = await _hydrateCatalogBlock58(
+        block,
+        query,
+        repository,
+        limiter,
+      );
+    } on Object catch (error, stackTrace) {
+      if (!HomeReadSession.isTransient(error)) {
+        // A non-transient failure is already fatal; stop handing further
+        // queued reads to the limiter. In-flight reads still settle.
+        fatalError ??= error;
+        limiter.stop(error, stackTrace);
+        rethrow;
       }
-      if (fatalError == null) onProgress?.call(snapshot());
-    }());
+      blocks[index] = CatalogUnavailableBlock(block);
+    }
+    if (fatalError == null) onProgress?.call(snapshot());
   }
-  await Future.wait(tasks, eagerError: true);
-  return snapshot();
+
+  void start(int index) {
+    pending++;
+    unawaited(
+      resolve(index).then<void>(
+        (_) {
+          if (--pending == 0 && !settled.isCompleted) settled.complete();
+        },
+        onError: (Object error, StackTrace stack) {
+          if (!settled.isCompleted) settled.completeError(error, stack);
+        },
+      ),
+    );
+  }
+
+  for (final index in queries.keys) {
+    final id = blocks[index].id;
+    if (hasCatalogDemand?.call(id) == false) {
+      waiting[id] = index;
+    } else {
+      start(index);
+    }
+  }
+  if (pending == 0) return snapshot();
+  demandBatch?._start = (id) {
+    if (settled.isCompleted ||
+        fatalError != null ||
+        isActive?.call() == false) {
+      return false;
+    }
+    final index = waiting.remove(id);
+    if (index == null) return false;
+    start(index);
+    return true;
+  };
+  try {
+    await settled.future;
+    return snapshot();
+  } finally {
+    demandBatch?._start = null;
+  }
 }
 
 Future<HomeBlock> _hydrateCatalogBlock58(
@@ -464,6 +622,7 @@ HomeProductItem homeProductFromCatalog(CatalogProduct product) {
     id: product.id,
     name: product.name,
     imageUrl: product.primaryImage?.cardSource.toString() ?? '',
+    compactCoverUrl: product.primaryImage?.compactVariant?.toString(),
     imageUrls: List<String>.unmodifiable(
       product.images.map((image) => image.cardSource.toString()),
     ),

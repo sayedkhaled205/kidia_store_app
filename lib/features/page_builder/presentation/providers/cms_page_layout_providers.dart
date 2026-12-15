@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mobishop_store_app/core/config/app_config.dart';
 import 'package:mobishop_store_app/core/localization/app_locale_provider.dart';
@@ -32,11 +33,24 @@ cmsPageLayoutRemoteDataSourceProvider = Provider<CmsPageLayoutRemoteDataSource>(
 final cmsPageLayoutProvider = FutureProvider.family<CmsPageLayout, String>((
   Ref ref,
   String page,
-) async {
+) {
   final design = ref.watch(portableAppDesign58Provider);
   if (design != null) {
-    return design.pageLayout(page);
+    final layout = design.pageLayout(page);
+    // The native route gate and footer can read an approved layout in the
+    // first frame. Keep watching the design so a publication still updates it.
+    if (!kIsWeb &&
+        !AppConfig.isCmsPreview &&
+        (defaultTargetPlatform == TargetPlatform.android ||
+            defaultTargetPlatform == TargetPlatform.iOS)) {
+      return layout;
+    }
+    return Future.value(layout);
   }
+  return _loadPageLayout(ref, page);
+});
+
+Future<CmsPageLayout> _loadPageLayout(Ref ref, String page) async {
   final Map<String, dynamic>? previewJson = ref
       .watch(cmsPreviewLayoutJsonProvider(page))
       .value;
@@ -68,4 +82,4 @@ final cmsPageLayoutProvider = FutureProvider.family<CmsPageLayout, String>((
       });
     }
   }
-});
+}

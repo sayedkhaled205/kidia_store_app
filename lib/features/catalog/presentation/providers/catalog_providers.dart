@@ -7,6 +7,8 @@ import 'package:mobishop_store_app/core/commerce/commerce_connection.dart';
 import 'package:mobishop_store_app/core/commerce/odoo_catalog_client.dart';
 import 'package:mobishop_store_app/core/commerce/shopify_storefront_client.dart';
 import 'package:mobishop_store_app/core/config/app_config.dart';
+import 'package:mobishop_store_app/core/network/catalog_transport_stub.dart'
+    if (dart.library.io) 'package:mobishop_store_app/core/network/catalog_transport_io.dart';
 import 'package:mobishop_store_app/core/network/store_api_client.dart';
 import 'package:mobishop_store_app/core/network/public_catalog_cache.dart';
 import 'package:mobishop_store_app/core/live_updates/store_change_bus.dart';
@@ -31,6 +33,7 @@ final catalogDioProvider = Provider<Dio>((Ref ref) {
       receiveTimeout: const Duration(seconds: 25),
     ),
   );
+  if (!AppConfig.isCmsPreview) configureCatalogTransport(dio);
   ref.onDispose(dio.close);
   return dio;
 });

@@ -15,7 +15,9 @@ class WishlistController extends ChangeNotifier {
   WishlistController({
     required this.repository,
     required this.catalogRepository,
+    bool listenForChanges = true,
   }) {
+    if (!listenForChanges) return;
     _wishlistSubscription = repository.productIdChanges.listen(
       (ids) => unawaited(_refreshAfterExternalSave(ids)),
     );

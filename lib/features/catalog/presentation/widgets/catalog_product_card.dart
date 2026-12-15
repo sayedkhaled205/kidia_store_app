@@ -38,7 +38,11 @@ class CatalogProductCard extends ConsumerWidget {
             },
           );
     return StoreProductCard(
-      product: StoreProductCardData.catalog(product, shared: shared != null),
+      product: StoreProductCardData.catalog(
+        product,
+        shared: shared != null,
+        preferCompactCover: true,
+      ),
       onTap: onTap,
       settings: effectiveSettings,
       fitImageRatio: fitImageRatio,

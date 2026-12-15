@@ -160,6 +160,23 @@ void main() {
     },
   );
 
+  test('opening a card joins the route read and respects publication', () async {
+    final changes = StreamController<int>.broadcast(sync: true);
+    final source = _CountingSource();
+    final repository = CatalogRepositoryImpl(source, changes: changes.stream);
+    addTearDown(changes.close);
+    addTearDown(repository.dispose);
+    repository.beginProductOpen(0);
+    expect(source.productCalls, 0);
+    repository.beginProductOpen(10);
+    repository.beginProductOpen(10);
+    await repository.getProduct(10);
+    expect(source.productCalls, 1);
+    changes.add(1);
+    await repository.getProduct(10);
+    expect(source.productCalls, 2);
+  });
+
   test('store changes invalidate cached product and variation data', () async {
     final changes = StreamController<int>.broadcast(sync: true);
     final source = _CountingSource();

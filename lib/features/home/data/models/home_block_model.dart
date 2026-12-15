@@ -259,7 +259,7 @@ abstract final class HomeBlockModel {
       id: id,
       enabled: enabled,
       presentation: _parsePresentation(data),
-      items: items.map(_parseHeroSlide).toList(growable: false),
+      items: List<HeroSlide>.unmodifiable(items.map(_parseHeroSlide)),
       aspectRatio: _positiveDouble(data, 'aspect_ratio', fallback: 1.8),
       autoPlay: _optionalBool(data, 'auto_play', fallback: true),
       intervalMilliseconds: _positiveInt(data, 'interval_ms', fallback: 4500),
@@ -316,7 +316,7 @@ abstract final class HomeBlockModel {
       presentation: _parsePresentation(data),
       title: _optionalString(data, 'title'),
       subtitle: _optionalString(data, 'subtitle'),
-      items: items.map(_parseCategoryItem).toList(growable: false),
+      items: List<CategoryItem>.unmodifiable(items.map(_parseCategoryItem)),
       columns: _boundedInt(
         data,
         'columns',
@@ -467,10 +467,9 @@ abstract final class HomeBlockModel {
         maximum: 15000,
       ),
       loop: _optionalBool(data, 'loop', fallback: true),
-      items: _requiredMapList(
-        data,
-        'items',
-      ).map(_parseQuickLinkItem).toList(growable: false),
+      items: List<QuickLinkItem>.unmodifiable(
+        _requiredMapList(data, 'items').map(_parseQuickLinkItem),
+      ),
     );
   }
 
@@ -513,7 +512,9 @@ abstract final class HomeBlockModel {
       textColor: _hexColor(data, 'text_color', fallback: '#FFFFFF'),
       buttonColor: _hexColor(data, 'button_color', fallback: '#FFFFFF'),
       buttonTextColor: _hexColor(data, 'button_text_color', fallback: '#111111'),
-      items: _requiredMapList(data, 'items').map(_parseBannerGridItem).toList(growable: false),
+      items: List<BannerGridItem>.unmodifiable(
+        _requiredMapList(data, 'items').map(_parseBannerGridItem),
+      ),
     );
   }
 
@@ -629,8 +630,13 @@ abstract final class HomeBlockModel {
       itemWidth: _boundedDouble(data, 'item_width', fallback: 168, minimum: 110, maximum: 260),
       source: _optionalString(data, 'source') ?? 'latest',
       categoryId: int.tryParse('${data['category_id'] ?? 0}') ?? 0,
-      productIds: '${data['product_ids'] ?? ''}'.split(RegExp(r'[\s,]+'))
-          .map(int.tryParse).whereType<int>().where((id) => id > 0).toList(),
+      productIds: List<int>.unmodifiable(
+        '${data['product_ids'] ?? ''}'
+            .split(RegExp(r'[\s,]+'))
+            .map(int.tryParse)
+            .whereType<int>()
+            .where((id) => id > 0),
+      ),
       enabled: enabled,
       presentation: _parsePresentation(data),
       title: _optionalString(data, 'title'),
@@ -874,7 +880,7 @@ abstract final class HomeBlockModel {
   static List<HomeProductItem> _parseProducts(Map<String, dynamic> data) {
     final List<Map<String, dynamic>> items = _requiredMapList(data, 'items');
 
-    return items.map(_parseProductItem).toList(growable: false);
+    return List<HomeProductItem>.unmodifiable(items.map(_parseProductItem));
   }
 
   static HomeProductItem _parseProductItem(Map<String, dynamic> json) {
@@ -1536,11 +1542,12 @@ abstract final class HomeBlockModel {
     final dynamic value = json[key];
     if (value == null) return const <String>[];
     if (value is! List) throw FormatException('Invalid string list field: $key');
-    return value
-        .whereType<String>()
-        .map((String item) => item.trim())
-        .where((String item) => item.isNotEmpty)
-        .toList(growable: false);
+    return List<String>.unmodifiable(
+      value
+          .whereType<String>()
+          .map((String item) => item.trim())
+          .where((String item) => item.isNotEmpty),
+    );
   }
 
   static double _requiredDouble(Map<String, dynamic> json, String key) {

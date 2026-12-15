@@ -1,0 +1,14 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- Initialize Flutter libraries in parallel with the other providers.
+             This process-local hook has no network access or exported API. -->
+        <provider
+            android:name=".StoreLaunchProvider"
+            android:authorities="${applicationId}.store-launch"
+            android:exported="false"
+            android:initOrder="101" />
+        <!-- Keep GPU acceleration with Skia for saved native Woo designs.
+             Recheck launch and scrolling when upgrading the Flutter engine. -->
+        <meta-data android:name="io.flutter.embedding.android.EnableImpeller" android:value="false" />
+    </application>
+</manifest>

@@ -1,6 +1,7 @@
 import 'package:mobishop_store_app/features/page_builder/presentation/widgets/preview_edit_region.dart';
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show kIsWeb, defaultTargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -8,6 +9,10 @@ import 'package:go_router/go_router.dart';
 import '../core/theme/mobishop_colors.dart';
 import '../core/config/app_config.dart';
 import '../core/app_design/app_design_bundle58.dart';
+import '../core/app_design/app_design_providers58.dart';
+import '../core/network/public_catalog_cache.dart';
+import '../features/catalog/domain/queries/catalog_product_query.dart';
+import '../features/catalog/presentation/providers/catalog_providers.dart';
 import '../core/localization/app_locale_provider.dart';
 import '../core/commerce/commerce_connection.dart';
 import '../features/auth/presentation/providers/native_auth_providers.dart';
@@ -114,6 +119,12 @@ class _MainShellState extends ConsumerState<MainShell>
     if (state == AppLifecycleState.hidden ||
         state == AppLifecycleState.paused ||
         state == AppLifecycleState.detached) {
+      _listTimer?.cancel();
+      if (ref.exists(catalogStoreApiClientProvider)) {
+        final cache = ref.read(catalogStoreApiClientProvider);
+        if (cache is PublicCatalogCache) cache.discardPreparedLists();
+      }
+      _listCache = null;
       _wasBackgrounded = true;
     }
     if (!AppConfig.isCmsPreview && state == AppLifecycleState.resumed) {
@@ -149,6 +160,7 @@ class _MainShellState extends ConsumerState<MainShell>
 
   @override
   void dispose() {
+    _cancelPreparation();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -165,14 +177,25 @@ class _MainShellState extends ConsumerState<MainShell>
         pageLayoutState.value == null && !pageLayoutState.hasError;
     final CmsPageLayout pageLayout =
         pageLayoutState.value ?? CmsPageLayout.fallback(page);
+    // A native saved design has already validated all page switches. Do
+    // not build three unrelated page layouts just to decide footer visibility.
+    final saved =
+        !kIsWeb &&
+            !AppConfig.isCmsPreview &&
+            AppConfig.appDesignBundle.isNotEmpty &&
+            AppConfig.commercePlatform == CommercePlatform.wooCommerce &&
+            defaultTargetPlatform == TargetPlatform.android
+        ? ref.watch(portableAppDesign58Provider)
+        : null;
+    bool available(String key) =>
+        saved?.pageEnabled(key) ??
+        ref.watch(cmsPageLayoutProvider(key)).value?.enabled ??
+        true;
     final Map<String, bool> pageAvailability = <String, bool>{
-      'home': ref.watch(cmsPageLayoutProvider('home')).value?.enabled ?? true,
-      'categories':
-          ref.watch(cmsPageLayoutProvider('category')).value?.enabled ?? true,
-      'wishlist':
-          ref.watch(cmsPageLayoutProvider('wishlist')).value?.enabled ?? true,
-      'account':
-          ref.watch(cmsPageLayoutProvider('account')).value?.enabled ?? true,
+      'home': available('home'),
+      'categories': available('category'),
+      'wishlist': available('wishlist'),
+      'account': available('account'),
     };
     final CmsPageComponent footer = pageLayout.footer;
     final double footerIconSize = footer
@@ -395,7 +418,11 @@ class _MainShellState extends ConsumerState<MainShell>
                               : color;
                           return InkWell(
                             key: Key('cms-bottom-nav-${item.id}'),
-                            onTap: () => _openBranch(ref, entry.key),
+                            onTap: () => _openBranch(
+                              ref,
+                              entry.key,
+                              visibleItems: visibleItems,
+                            ),
                             child: Column(
                               mainAxisAlignment: MainAxisAlignment.center,
                               children: <Widget>[
@@ -680,11 +707,94 @@ class _MainShellState extends ConsumerState<MainShell>
         : 'catalog';
   }
 
-  void _openBranch(WidgetRef ref, int index) {
+  Timer? _listTimer;
+  final _requested = <String>{};
+  PublicCatalogCache? _listCache;
+
+  void _cancelPreparation() {
+    _listTimer?.cancel();
+    _listCache?.discardPreparedLists();
+    _listCache = null;
+  }
+
+  // Limit work to a visible neighbouring destination after the current
+  // tab has settled. No work on launch, deep links or background transitions.
+  void _prepareNeighbour(
+    String from,
+    List<MapEntry<int, _NavigationItem>> visible,
+  ) {
+    _listTimer?.cancel();
+    final to = switch (from) {
+      'account' => 'wishlist',
+      'wishlist' => 'sale',
+      _ => null,
+    };
+    if (to == null ||
+        _requested.contains(to) ||
+        kIsWeb ||
+        defaultTargetPlatform != TargetPlatform.android ||
+        AppConfig.isCmsPreview ||
+        AppConfig.commercePlatform != CommercePlatform.wooCommerce ||
+        ref.read(nativeHomeOriginProvider) == null) {
+      return;
+    }
+    final here = visible.indexWhere((e) => e.value.id == from);
+    final there = visible.indexWhere((e) => e.value.id == to);
+    if (here < 0 || there < 0 || (here - there).abs() != 1) return;
+
+    final design = ref.read(portableAppDesign58Provider);
+    _listTimer = Timer(
+      Duration(milliseconds: from == 'account' ? 260 : 2200),
+      () {
+        if (!mounted ||
+            WidgetsBinding.instance.lifecycleState !=
+                AppLifecycleState.resumed ||
+            !identical(design, ref.read(portableAppDesign58Provider)) ||
+            GoRouterState.of(context).uri.path != '/$from') {
+          return;
+        }
+        final cache = ref.read(catalogStoreApiClientProvider);
+        if (cache is! PublicCatalogCache) return;
+
+        CatalogProductQuery query;
+        if (to == 'sale') {
+          final state = ref.read(cmsPageLayoutProvider('catalog'));
+          final layout = state.value;
+          if (state.isLoading ||
+              state.hasError ||
+              layout == null ||
+              !layout.enabled) {
+            return;
+          }
+          final grid = layout.element('product_grid');
+          final limit = grid.number('products_per_page', 20);
+          if (!grid.enabled || !limit.isFinite || limit < 1 || limit > 24) {
+            return;
+          }
+          query = CatalogProductQuery(onSale: true, perPage: limit.round());
+        } else {
+          query = CatalogProductQuery(
+            perPage: 12,
+            sort: CatalogSort.popularity,
+          );
+        }
+        _listCache = cache;
+        _requested.add(to);
+        unawaited(cache.prepareList(query.toStoreApiQuery()));
+      },
+    );
+  }
+
+  void _openBranch(
+    WidgetRef ref,
+    int index, {
+    List<MapEntry<int, _NavigationItem>> visibleItems = const [],
+  }) {
     if (index == 0 && widget.navigationShell.currentIndex == 0) {
       ref.read(homeScrollToTopProvider.notifier).request();
     }
     final itemId = _items[index].id;
+    _prepareNeighbour(itemId, visibleItems);
     if (itemId == 'sale') {
       _discountsFooterPage = _pageForPath(GoRouterState.of(context).uri.path);
     }

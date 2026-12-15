@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/config/app_config.dart';
 import '../core/app_design/app_design_providers58.dart';
+import '../features/home/presentation/providers/home_providers.dart';
 import '../features/splash/domain/splash_config.dart';
 import '../features/splash/presentation/splash_providers.dart';
 
@@ -20,7 +21,8 @@ final appStartupProvider = FutureProvider<void>((ref) async {
   // Startup belongs to this launch, not to a published design revision. The
   // screen providers keep watching the design; replaying startup here would
   // unmount their state whenever a new release arrives.
-  ref.read(portableAppDesign58Provider);
+  final design = ref.read(portableAppDesign58Provider);
+  unawaited(warmHomeOnStartup(ref));
   // The existing Retry button invalidates startup. Forward that explicit
   // action to branding too, rather than reusing its cached failed request.
   // Riverpod 3.3.2 provides this lifecycle specifically for forwarding manual
@@ -39,9 +41,17 @@ final appStartupProvider = FutureProvider<void>((ref) async {
   } catch (error) {
     throw AppStartupBrandingException(error);
   }
-  if (splash.enabled) {
-    await Future<void>.delayed(splash.duration);
+  if (!ref.mounted || !splash.enabled) return;
+  // The native launcher already shows the merchant's mark. Only the setup
+  // wizard's unedited logo-only preset duplicates it. A custom presentation,
+  // a remote splash and an edited duration keep their configured hold.
+  if (design != null &&
+      ref.read(nativeHomeOriginProvider) != null &&
+      identical(ref.read(portableAppDesign58Provider), design) &&
+      splash.isLauncherLogoPreset(design.identity)) {
+    return;
   }
+  await Future<void>.delayed(splash.duration);
 }, retry: (retryCount, error) => null);
 
 /// A branding-read failure, not permission to bypass store configuration,

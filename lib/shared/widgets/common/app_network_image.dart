@@ -1,6 +1,7 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import '../../../features/home/data/home_image_prefetch.dart' show HomeArtwork;
 import 'wordmark_image.dart';
 import 'display_sized_cached_image.dart';
 
@@ -36,6 +37,7 @@ class AppNetworkImage extends StatelessWidget {
   final bool trimTransparentPadding;
   final double contentAspectRatio;
   final bool decodeAtDisplaySize;
+
   /// Disable when the containing card owns the tap (for example, navigation).
   /// Foreground recovery is independent of this setting.
   final bool retryOnTap;
@@ -121,11 +123,70 @@ class AppNetworkImage extends StatelessWidget {
     return ClipRRect(borderRadius: borderRadius!, child: image);
   }
 
+  ImageProvider _packagedImage(BuildContext context, MemoryImage image) {
+    if (!decodeAtDisplaySize) return image;
+    final density = MediaQuery.devicePixelRatioOf(context);
+    return HomeArtwork.displayImage(
+      imageUrl,
+      image,
+      screenPixels: MediaQuery.sizeOf(context).width * density,
+      targetPixels: width == null ? null : width! * density,
+    );
+  }
+
   Widget _nativeImage(
     BuildContext context,
     Key retryKey,
     Widget Function(Widget) onError,
   ) {
+    final packaged = HomeArtwork.lookup(imageUrl);
+    if (packaged != null) {
+      if (decodeAtDisplaySize && HomeArtwork.isSquareCover(imageUrl)) {
+        return LayoutBuilder(
+          builder: (ctx, bounds) {
+            final density = MediaQuery.devicePixelRatioOf(ctx);
+            final pixels = Size(width ?? bounds.maxWidth, height ?? bounds.maxHeight)
+                .longestSide * density;
+            return Image(
+              image: HomeArtwork.displayImage(
+                imageUrl,
+                packaged,
+                screenPixels: MediaQuery.sizeOf(ctx).width * density,
+                targetPixels: pixels,
+              ),
+              width: width,
+              height: height,
+              fit: fit,
+              alignment: alignment,
+              errorBuilder: (ctx, error, stack) {
+                HomeArtwork.forget(imageUrl);
+                return _cachedImage(retryKey, onError);
+              },
+            );
+          },
+        );
+      }
+      return Image(
+        image: _packagedImage(context, packaged),
+        width: width,
+        height: height,
+        fit: fit,
+        alignment: alignment,
+        errorBuilder: (context, error, stack) {
+          HomeArtwork.forget(imageUrl);
+          return _cachedImage(retryKey, onError);
+        },
+      );
+    }
+    final reading = HomeArtwork.pending(imageUrl);
+    if (reading != null) {
+      return FutureBuilder<bool>(
+        future: reading,
+        builder: (ctx, state) => state.connectionState == ConnectionState.done
+            ? _nativeImage(ctx, retryKey, onError)
+            : SizedBox(width: width, height: height),
+      );
+    }
     if (!decodeAtDisplaySize) return _cachedImage(retryKey, onError);
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -145,6 +206,9 @@ class AppNetworkImage extends StatelessWidget {
             (constraints.hasBoundedHeight ? constraints.maxHeight : null);
         return Image(
           key: retryKey,
+          // The decoder already scales this thumbnail to the physical crop.
+          // Sample it bilinearly without creating a second mipmap chain.
+          filterQuality: FilterQuality.low,
           image: DisplaySizedCachedImage(
             imageUrl,
             targetWidth: cacheWidth,
@@ -160,14 +224,8 @@ class AppNetworkImage extends StatelessWidget {
           height: height,
           fit: fit,
           alignment: alignment,
-          frameBuilder: (context, child, frame, synchronous) => frame != null
-              ? child
-              : placeholder ??
-                    AppNetworkImageLoading(
-                      width: width,
-                      height: height,
-                      backgroundColor: backgroundColor,
-                    ),
+          frameBuilder: (context, child, frame, synchronous) =>
+              frame != null ? child : _loadingImage(context),
           errorBuilder: (context, error, stack) => onError(
             errorWidget ??
                 AppNetworkImageError(
@@ -181,6 +239,28 @@ class AppNetworkImage extends StatelessWidget {
     );
   }
 
+  Widget _loadingImage(BuildContext context) {
+    final loading =
+        placeholder ??
+        AppNetworkImageLoading(
+          width: width,
+          height: height,
+          backgroundColor: backgroundColor,
+        );
+    // Once expired, artwork can only bridge loading. A newer cached file,
+    // a fresh response or an error always replaces it.
+    final pending = HomeArtwork.lookup(imageUrl, placeholder: true);
+    if (pending == null) return loading;
+    return Image(
+      image: _packagedImage(context, pending),
+      width: width,
+      height: height,
+      fit: fit,
+      alignment: alignment,
+      errorBuilder: (context, error, stack) => loading,
+    );
+  }
+
   Widget _cachedImage(Key retryKey, Widget Function(Widget) onError) =>
       CachedNetworkImage(
         key: retryKey,
@@ -189,17 +269,10 @@ class AppNetworkImage extends StatelessWidget {
         height: height,
         fit: fit,
         alignment: alignment,
-        fadeInDuration: const Duration(milliseconds: 220),
-        fadeOutDuration: const Duration(milliseconds: 120),
+        fadeInDuration: const Duration(milliseconds: 65),
+        fadeOutDuration: const Duration(milliseconds: 40),
         placeholderFadeInDuration: const Duration(milliseconds: 120),
-        placeholder: (BuildContext context, String url) {
-          return placeholder ??
-              AppNetworkImageLoading(
-                width: width,
-                height: height,
-                backgroundColor: backgroundColor,
-              );
-        },
+        placeholder: (BuildContext context, String url) => _loadingImage(context),
         errorWidget: (BuildContext context, String url, Object error) {
           return onError(
             errorWidget ??

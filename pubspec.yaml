@@ -162,6 +162,7 @@ flutter:
 
   assets:
     - assets/branding/google-g.png
+    - assets/home_artwork/
     - assets/fonts/Roboto-OFL.txt
     - assets/fonts/NotoSansArabic-OFL.txt
     - assets/fonts/NotoSerif-OFL.txt

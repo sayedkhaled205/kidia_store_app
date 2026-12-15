@@ -7,7 +7,19 @@ import 'package:mobishop_store_app/features/home/domain/entities/home_layout.dar
 abstract final class HomeLayoutModel {
   const HomeLayoutModel._();
 
-  static HomeLayout fromJson(Map<String, dynamic> json, {String? locale}) {
+  static HomeLayout fromJson(Map<String, dynamic> json, {String? locale}) =>
+      _parse(json, locale: locale, savedSource: false);
+
+  /// Saved selectors must address exactly the blocks that were validated.
+  /// Check required original text before any translated heading can replace it.
+  static HomeLayout fromSavedSource(Map<String, dynamic> json) =>
+      _parse(json, savedSource: true);
+
+  static HomeLayout _parse(
+    Map<String, dynamic> json, {
+    String? locale,
+    required bool savedSource,
+  }) {
     final int version = _requiredPositiveInt(json, 'version');
 
     final String page = _requiredString(json, 'page');
@@ -17,7 +29,7 @@ abstract final class HomeLayoutModel {
 
     final DateTime updatedAt = _requiredDateTime(json, 'updated_at');
 
-    final List<HomeBlock> blocks = _parseBlocks(json, 'blocks', selectedLocale);
+    final blocks = _parseBlocks(json, 'blocks', selectedLocale, savedSource);
 
     return HomeLayout(
       version: version,
@@ -32,6 +44,7 @@ abstract final class HomeLayoutModel {
     Map<String, dynamic> json,
     String key,
     String locale,
+    bool savedSource,
   ) {
     final dynamic value = json[key];
 
@@ -46,6 +59,7 @@ abstract final class HomeLayoutModel {
       final dynamic rawBlock = value[index];
 
       if (rawBlock is! Map) {
+        if (savedSource) throw const FormatException('Invalid saved block.');
         developer.log(
           'Skipped invalid home block at index $index.',
           name: 'mobishop.home_layout',
@@ -59,15 +73,24 @@ abstract final class HomeLayoutModel {
       final dynamic rawType = blockJson['type'];
 
       if (rawType is String && HomeBlockType.tryParse(rawType) == null) {
+        if (savedSource) throw const FormatException('Unknown saved block.');
         // Future server block types remain forward-compatible.
         continue;
       }
 
       try {
-        final block = HomeBlockModel.fromJson(blockJson, locale: locale);
-        // Sections are addressed by ID/GlobalKey. Keep the first valid one.
-        if (ids.add(block.id)) blocks.add(block);
+        final block = HomeBlockModel.fromJson(
+          blockJson,
+          locale: savedSource ? null : locale,
+        );
+        // Remote layouts can keep the first valid section for each ID.
+        if (ids.add(block.id)) {
+          blocks.add(block);
+        } else if (savedSource) {
+          throw const FormatException('Duplicate saved block ID.');
+        }
       } on FormatException catch (error, stackTrace) {
+        if (savedSource) rethrow;
         developer.log(
           'Skipped malformed ${rawType ?? 'unknown'} block at index $index: $error',
           name: 'mobishop.home_layout',

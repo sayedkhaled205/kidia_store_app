@@ -35,6 +35,25 @@ class SplashConfig {
   final bool showLoader;
   final Color loaderColor;
 
+  /// Matches the connector setup wizard's logo-only preset. Never infer
+  /// the merchant's branding choice from duration alone.
+  bool isLauncherLogoPreset(Map<String, dynamic> identity) =>
+      duration == const Duration(milliseconds: 1300) &&
+      imageUrl.isNotEmpty &&
+      imageUrl == identity['logo_url'] &&
+      backgroundColor == Colors.white &&
+      backgroundColorEnd == Colors.white &&
+      imageWidth == 264 &&
+      imageHeight == 108 &&
+      imageFit == BoxFit.contain &&
+      imageShape == 'none' &&
+      imageAspectRatio == 0 &&
+      !showStoreName &&
+      storeName == identity['app_name'] &&
+      textColor == const Color(0xFF253A46) &&
+      showLoader &&
+      loaderColor == const Color(0xFF4EA999);
+
   factory SplashConfig.fromJson(Map<String, dynamic> json) => SplashConfig(
     enabled: _bool(json['enabled'], true),
     imageUrl: '${json['image_url'] ?? ''}'.trim(),

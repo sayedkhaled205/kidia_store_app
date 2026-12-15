@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'store_change_signal.dart';
 import 'store_change_transport.dart';
@@ -11,11 +12,18 @@ final class StoreLiveUpdates {
     required this.transport,
     required String configuredOrigin,
     required this.currentSessionToken,
-    this.interval = const Duration(seconds: 3),
+    this.canDeferInitialGuestRead,
+    this.interval = const Duration(seconds: 15),
+    this.guestPollInterval,
     this.maxBackoff = const Duration(seconds: 60),
     this.coalesceDelay = const Duration(milliseconds: 100),
-  }) {
-    if (interval < const Duration(seconds: 1) || maxBackoff < interval) {
+    math.Random? random,
+  }) : _random = random ?? math.Random() {
+    const minimum = Duration(seconds: 1);
+    final guest = guestPollInterval;
+    if (interval < minimum ||
+        maxBackoff < interval ||
+        (guest != null && (guest < minimum || maxBackoff < guest))) {
       throw ArgumentError('Live-update intervals must be bounded.');
     }
     _queue = StoreChangeSignalQueue(
@@ -26,9 +34,12 @@ final class StoreLiveUpdates {
 
   final StoreChangeTransport transport;
   final String? Function() currentSessionToken;
+  final Future<bool> Function()? canDeferInitialGuestRead;
   final Duration interval;
+  final Duration? guestPollInterval;
   final Duration maxBackoff;
   final Duration coalesceDelay;
+  final math.Random _random;
   late final StoreChangeSignalQueue _queue;
   final _changes = StreamController<Set<StoreChangeDomain>>.broadcast();
   final _revisions = <StoreChangeDomain, String>{};
@@ -37,6 +48,8 @@ final class StoreLiveUpdates {
   String? _scope;
   String? _scopeToken;
   bool _active = false;
+  bool _hasActivated = false;
+  bool _checkingInitialGuest = false;
   bool _disposed = false;
   bool _pendingRead = false;
   bool _pendingForce = false;
@@ -44,6 +57,12 @@ final class StoreLiveUpdates {
   Future<void>? _reading;
 
   Stream<Set<StoreChangeDomain>> get changes => _changes.stream;
+
+  /// Allows optional work to yield to a running revision check without
+  /// starting a new check or delaying an explicit customer request.
+  bool get isReconciling =>
+      _checkingInitialGuest || _reading != null || _pendingRead;
+
   String? get sessionScope =>
       _scopeToken != null && _scopeToken == currentSessionToken()
       ? _scope
@@ -55,8 +74,37 @@ final class StoreLiveUpdates {
     _timer?.cancel();
     _hintTimer?.cancel();
     _hintTimer = null;
-    if (!value) _queue.drain();
-    if (value) unawaited(reconcile(force: true));
+    _checkingInitialGuest = false;
+    if (!value) {
+      _queue.drain();
+      return;
+    }
+    final firstActivation = !_hasActivated;
+    _hasActivated = true;
+    final canDefer = canDeferInitialGuestRead;
+    if (firstActivation && currentSessionToken() == null && canDefer != null) {
+      _checkingInitialGuest = true;
+      // Keep the first read bounded even if the local cache cannot be opened.
+      _timer = Timer(_nextDelay(), () => unawaited(reconcile(force: true)));
+      unawaited(_startInitialGuestRead(canDefer));
+      return;
+    }
+    unawaited(reconcile(force: true));
+  }
+
+  Future<void> _startInitialGuestRead(Future<bool> Function() canDefer) async {
+    var defer = false;
+    try {
+      defer = await canDefer();
+    } catch (_) {
+      // If the cache cannot be checked, reconcile immediately.
+    }
+    if (_disposed || !_active || !_checkingInitialGuest) return;
+    _checkingInitialGuest = false;
+    // A cold guest's catalog is already loading from the store.
+    if (!defer || currentSessionToken() != null) {
+      await reconcile(force: true);
+    }
   }
 
   /// Login/logout/user-switch invalidates private baselines before any read.
@@ -98,6 +146,7 @@ final class StoreLiveUpdates {
   /// leave an already open screen relying on its pre-suspension cache.
   Future<void> reconcile({bool force = false}) {
     if (_disposed || !_active) return Future<void>.value();
+    _checkingInitialGuest = false;
     _pendingRead = true;
     _pendingForce = _pendingForce || force;
     _timer?.cancel();
@@ -151,9 +200,19 @@ final class StoreLiveUpdates {
   }
 
   Duration _nextDelay() {
-    final milliseconds = interval.inMilliseconds * (1 << _failures);
+    final guest = guestPollInterval;
+    final base = guest != null && currentSessionToken() == null
+        ? guest.inMilliseconds
+        : interval.inMilliseconds;
+    final limit = maxBackoff.inMilliseconds;
+    final delay = math.min(base * (1 << _failures), limit);
+    // Spread fallback reads across shoppers, even after a shared outage.
+    // Push hints and lifecycle/session reconciliation bypass this timer.
+    final spread = math.min(base ~/ 5, 3000);
+    final earliest = math.max(1000, delay - spread);
+    final latest = math.min(limit, delay + spread);
     return Duration(
-      milliseconds: milliseconds.clamp(0, maxBackoff.inMilliseconds),
+      milliseconds: earliest + _random.nextInt(latest - earliest + 1),
     );
   }
 

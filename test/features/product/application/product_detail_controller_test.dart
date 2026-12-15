@@ -328,6 +328,32 @@ void main() {
       },
     );
 
+    test('a transient refresh keeps the product but access denial clears it', () async {
+      final repository = ProductFakeCatalogRepository();
+      final controller = ProductDetailController(
+        repository: repository,
+        productId: simpleProduct.id,
+      );
+      addTearDown(controller.dispose);
+      await controller.load();
+      repository.productError = const CatalogRepositoryException(
+        kind: StoreApiFailureKind.connection,
+        message: 'Offline',
+      );
+      await controller.load(preserveSelection: true);
+      expect(controller.product, simpleProduct);
+      expect(controller.status, ProductDetailStatus.success);
+      repository.productError = const CatalogRepositoryException(
+        kind: StoreApiFailureKind.unauthorized,
+        statusCode: 403,
+        message: 'Access denied',
+      );
+      await controller.load(preserveSelection: true);
+      expect(controller.product, isNull);
+      expect(controller.status, ProductDetailStatus.empty);
+      expect(controller.canAddToCart, isFalse);
+    });
+
     test('keeps a retryable repository error', () async {
       final ProductFakeCatalogRepository repository =
           ProductFakeCatalogRepository(

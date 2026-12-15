@@ -7,16 +7,36 @@ import 'package:mobishop_store_app/features/home/domain/entities/home_layout.dar
 
 /// Public home content only. Never used to approve purchases or cart changes.
 class HomeReadSession {
+  // This session is replaced with its design or catalog. The first viewport
+  // can join the startup request without waiting for a layout/scroll event.
+  String? _launchSection;
+  void prime(String blockId) => _launchSection = blockId;
+
+  String? takeLaunchSection() {
+    final section = _launchSection;
+    _launchSection = null;
+    return section;
+  }
+
   final _saved = <String, (HomeLayout, DateTime)>{};
   final _stale = <String>{};
   final _latestRead = <String, int>{};
   bool isStale(String locale) => _stale.contains(locale);
+
+  HomeLayout? lastReadableLayout(String locale) {
+    final previous = _saved[locale];
+    return previous != null &&
+            DateTime.now().difference(previous.$2) < const Duration(days: 7)
+        ? previous.$1
+        : null;
+  }
 
   Future<HomeLayout> load(
     String locale,
     Future<HomeLayout> Function() read, {
     Future<void> Function()? pause,
     bool Function()? isActive,
+    bool usesCatalogDemand = false,
   }) async {
     final int generation = (_latestRead[locale] ?? 0) + 1;
     _latestRead[locale] = generation;
@@ -31,13 +51,16 @@ class HomeReadSession {
         if (!isCurrent()) return layout;
         if (layout.blocks.any((block) => block is CatalogUnavailableBlock)) {
           _stale.add(locale);
-          final previous = _saved[locale];
-          if (previous != null &&
-              DateTime.now().difference(previous.$2) <
-                  const Duration(days: 7)) {
-            return previous.$1;
-          }
-          return layout;
+          final previous = lastReadableLayout(locale);
+          if (!usesCatalogDemand) return previous ?? layout;
+          // A newly reached section needs its retry state if its previous
+          // layout only had a placeholder for it.
+          final readable = layout.keepResolvedCatalogFrom(previous);
+          _saved[locale] = (
+            readable,
+            previous == null ? DateTime.now() : _saved[locale]!.$2,
+          );
+          return readable;
         }
         _saved[locale] = (layout, DateTime.now());
         _stale.remove(locale);
@@ -55,11 +78,10 @@ class HomeReadSession {
           if (!isCurrent()) rethrow;
           continue;
         }
-        final previous = _saved[locale];
-        if (previous != null &&
-            DateTime.now().difference(previous.$2) < const Duration(days: 7)) {
+        final previous = lastReadableLayout(locale);
+        if (previous != null) {
           _stale.add(locale);
-          return previous.$1;
+          return previous;
         }
         rethrow;
       }

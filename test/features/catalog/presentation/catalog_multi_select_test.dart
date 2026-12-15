@@ -67,8 +67,25 @@ void main() {
         }
 
         await open();
+        final unselected = tester.widget<FilterChip>(chip(0));
+        final initialBounds = tester.getRect(chip(0));
         await tester.tap(chip(0));
         await tester.pump();
+        final chosen = tester.widget<FilterChip>(chip(0));
+        final before = unselected.shape!.copyWith(side: unselected.side);
+        final after = chosen.shape!.copyWith(side: chosen.side);
+        expect(before.side, isNot(after.side));
+        expect(ShapeBorder.lerp(before, after, 0.1), after);
+        expect(ShapeBorder.lerp(after, before, 0.1), before);
+        expect(tester.getRect(chip(0)), initialBounds);
+        // Verify the actual outer Material stroke on its first animation
+        // tick, including the point where an implicit tween would lag.
+        await tester.pump(const Duration(milliseconds: 16));
+        final surface = tester.widget<PhysicalShape>(
+          find.descendant(of: chip(0), matching: find.byType(PhysicalShape)),
+        );
+        expect((surface.clipper as ShapeBorderClipper).shape, after);
+        expect(tester.getRect(chip(0)), initialBounds);
         await tester.tap(chip(1));
         await tester.pump();
         expect(selected(0), true);

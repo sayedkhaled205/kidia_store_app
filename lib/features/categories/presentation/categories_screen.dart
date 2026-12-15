@@ -715,12 +715,11 @@ class CategoryProductsRail extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final tree = ref.watch(catalogCategoryTreeProvider).value;
     final layout = ref.watch(cmsPageLayoutProvider('category')).value;
     final raw =
         ref.watch(cmsPreviewCategorySettingsProvider).value ??
         layout?.settings['category_general'];
-    if (tree == null || raw is! Map) return const SizedBox.shrink();
+    if (raw is! Map) return const SizedBox.shrink();
     final settings = CatalogCategoryModel.fromJson({
       'id': 1,
       'name': 'Categories',
@@ -730,6 +729,9 @@ class CategoryProductsRail extends ConsumerWidget {
     if (settings.navigationMode != 'products_with_children') {
       return const SizedBox.shrink();
     }
+    // Only this presentation needs the full, CMS-ordered category tree.
+    final tree = ref.watch(catalogCategoryTreeProvider).value;
+    if (tree == null) return const SizedBox.shrink();
     CatalogCategoryNode? find(List<CatalogCategoryNode> nodes) {
       for (final node in nodes) {
         if (node.category.id == categoryId) return node;
@@ -1162,6 +1164,7 @@ class _CategoryGridTile extends StatelessWidget {
                       child: SizedBox.expand(
                         child: category.image != null
                             ? AppNetworkImage(
+                                decodeAtDisplaySize: category.imageScale <= 1,
                                 imageUrl: category.image!.source.toString(),
                                 fit: category.imageFit == 'contain'
                                     ? BoxFit.contain
@@ -1874,6 +1877,7 @@ class _CategoryArtwork extends StatelessWidget {
             scale: category.imageScale,
             alignment: alignment,
             child: AppNetworkImage(
+              decodeAtDisplaySize: category.imageScale <= 1,
               imageUrl: imageUrl,
               fit: category.imageFit == 'cover' ? BoxFit.cover : BoxFit.contain,
               alignment: alignment,

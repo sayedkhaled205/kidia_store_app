@@ -16,6 +16,8 @@ import 'package:mobishop_store_app/core/app_design/app_design_providers58.dart';
 import 'package:mobishop_store_app/features/catalog/domain/entities/catalog_attribute.dart';
 import 'package:mobishop_store_app/features/catalog/domain/entities/catalog_category.dart';
 import 'package:mobishop_store_app/features/catalog/domain/entities/catalog_filter_data.dart';
+import 'package:mobishop_store_app/shared/widgets/common/app_network_image.dart';
+import 'package:mobishop_store_app/features/catalog/domain/entities/catalog_image.dart';
 import 'package:mobishop_store_app/features/catalog/domain/entities/catalog_money.dart';
 import 'package:mobishop_store_app/features/catalog/domain/entities/catalog_page.dart';
 import 'package:mobishop_store_app/features/catalog/domain/entities/catalog_product.dart';
@@ -34,6 +36,33 @@ import 'package:mobishop_store_app/features/page_builder/presentation/providers/
 import 'package:mobishop_store_app/features/catalog/presentation/widgets/catalog_product_grid.dart';
 
 void main() {
+  for (final scale in [1.0, 1.25]) {
+    testWidgets('category artwork respects its display scale of $scale', (
+      tester,
+    ) async {
+      final url = Uri.parse('https://example.test/category.jpg');
+      await tester.pumpWidget(
+        _app(
+          _ScreenCatalogRepository(
+            categoryLayout: 'visual_grid',
+            imageScale: scale,
+            rootImage: CatalogImage(source: url),
+          ),
+          const CategoriesScreen(),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      final photo = find.descendant(
+        of: find.byKey(const Key('category-visual-image-1')),
+        matching: find.byType(AppNetworkImage),
+      ).first;
+      final image = tester.widget<AppNetworkImage>(photo);
+      expect(image.imageUrl, url.toString());
+      expect(image.decodeAtDisplaySize, scale <= 1);
+    });
+  }
+
   testWidgets('Catalog page instantiates the same grid renderer used by Home', (tester) async {
     await tester.pumpWidget(_app(_ScreenCatalogRepository(),
       const CatalogProductListScreen(request: CatalogProductListRequest(title: 'Products'))));
@@ -1211,7 +1240,16 @@ void main() {
         reason: entry.key,
       );
       expect(find.text('Dresses'), findsOneWidget, reason: entry.key);
-      expect(find.text('Men'), findsOneWidget, reason: entry.key);
+      final sibling = find.text('Men');
+      final scrollable = find
+          .descendant(
+            of: find.byKey(Key('category-layout-${entry.key}')),
+            matching: find.byType(Scrollable),
+          )
+          .first;
+      await tester.scrollUntilVisible(sibling, 140, scrollable: scrollable);
+      await tester.pumpAndSettle();
+      expect(sibling, findsOneWidget, reason: entry.key);
       await tester.pumpWidget(const SizedBox.shrink());
     }
 
@@ -1574,6 +1612,7 @@ class _ScreenCatalogRepository implements CatalogRepository {
     this.cursor = false,
     this.cardHeight = 0,
     this.imageScale = 1,
+    this.rootImage,
     this.additionalRoots = 0,
   });
 
@@ -1594,6 +1633,7 @@ class _ScreenCatalogRepository implements CatalogRepository {
   final bool cursor;
   final double cardHeight;
   final double imageScale;
+  final CatalogImage? rootImage;
   final int additionalRoots;
   final List<CatalogProductQuery> productQueries = <CatalogProductQuery>[];
 
@@ -1673,6 +1713,7 @@ class _ScreenCatalogRepository implements CatalogRepository {
         CatalogCategory(
           id: 1,
           name: rootName,
+          image: rootImage,
           slug: 'women',
           count: 8,
           imageSize: 80,

@@ -151,6 +151,7 @@ class ProductOptionTiles extends StatelessWidget {
                               height: tileHeight,
                               width: width,
                               child: Material(
+                                animationDuration: Duration.zero,
                                 color: highlight
                                     ? colors.primary.withValues(alpha: .10)
                                     : colors.surface,

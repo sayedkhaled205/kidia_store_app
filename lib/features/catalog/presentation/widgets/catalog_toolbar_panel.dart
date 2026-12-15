@@ -13,7 +13,7 @@ Future<T?> showCatalogToolbarPanel<T>(
     barrierDismissible: true,
     barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
     barrierColor: Colors.black45,
-    transitionDuration: const Duration(milliseconds: 160),
+    transitionDuration: Duration.zero,
     pageBuilder: (context, animation, secondaryAnimation) => SafeArea(
       child: LayoutBuilder(
         builder: (context, constraints) {

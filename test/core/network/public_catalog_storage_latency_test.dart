@@ -10,6 +10,8 @@ import 'package:mobishop_store_app/core/network/store_api_exception.dart';
 
 class _Reader implements StoreApiClient {
   int id = 1;
+  int calls = 0;
+  Completer<void>? firstRead;
   bool offline = false;
   StoreApiException? failure;
 
@@ -18,6 +20,8 @@ class _Reader implements StoreApiClient {
     String path, {
     Map<String, dynamic>? queryParameters,
   }) async {
+    final productId = id;
+    if (++calls == 1 && firstRead != null) await firstRead!.future;
     if (failure != null) throw failure!;
     if (offline) {
       throw const StoreApiException(
@@ -27,7 +31,7 @@ class _Reader implements StoreApiClient {
     }
     return StoreApiResponse(
       data: [
-        {'id': id},
+        {'id': productId},
       ],
       statusCode: 200,
     );
@@ -38,7 +42,33 @@ void main() {
   final binding = TestWidgetsFlutterBinding.ensureInitialized();
   const channel = MethodChannel('plugins.flutter.io/shared_preferences');
   const path = '/wp-json/wc/store/v1/products';
+  const homeQuery = {
+    '_fields':
+        'id,name,prices,images,is_in_stock,average_rating,review_count,brands,extensions',
+    'order': 'desc',
+    'orderby': 'date',
+    'page': 1,
+    'per_page': 12,
+  };
   late Map<String, Object> disk;
+  Completer<void>? restore;
+  bool restoring = false;
+  void holdRestore({bool withPreviousPage = false}) {
+    restore = Completer<void>();
+    if (withPreviousPage) {
+      final key = PublicCatalogCache.snapshotPreferenceKey('fixture');
+      disk['flutter.$key'] = jsonEncode({
+        '$path?${jsonEncode(homeQuery)}': {
+          'saved': DateTime.now().millisecondsSinceEpoch,
+          'headers': {},
+          'data': [
+            {'id': 2},
+          ],
+        },
+      });
+    }
+  }
+
   late Future<bool> Function(MethodCall) write;
 
   setUp(() {
@@ -51,15 +81,129 @@ void main() {
     binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (
       call,
     ) async {
-      if (call.method == 'getAll') return Map<String, Object>.from(disk);
+      if (call.method == 'getAll') {
+        if (restore != null) {
+          restoring = true;
+          await restore!.future;
+        }
+        return Map<String, Object>.from(disk);
+      }
       if (call.method == 'setString') return write(call);
       throw StateError('Unexpected preference operation: ${call.method}');
     });
   });
   tearDown(() {
+    if (restore != null && !restore!.isCompleted) restore!.complete();
+    restore = null;
+    restoring = false;
     binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, null);
     SharedPreferences.resetStatic();
   });
+
+  test(
+    'Home starts its first GET during restore and shares it with the viewport',
+    () async {
+      holdRestore();
+      final reader = _Reader()..firstRead = Completer<void>();
+      final cache = PublicCatalogCache(reader, store: 'fixture');
+      final warmup = cache.get(path, queryParameters: homeQuery);
+      await Future<void>.delayed(Duration.zero);
+      expect(restoring, isTrue);
+      expect(reader.calls, 1, reason: 'The disk read is still pending');
+      final viewport = cache.get(
+        path,
+        queryParameters: Map.fromEntries(homeQuery.entries.toList().reversed),
+      );
+      reader.firstRead!.complete();
+      await Future<void>.delayed(Duration.zero);
+      expect(reader.calls, 1);
+      restore!.complete();
+      for (final result in await Future.wait([warmup, viewport])) {
+        expect(result.data, [
+          {'id': 1},
+        ]);
+      }
+      expect(reader.calls, 1);
+      await Future<void>.delayed(Duration.zero);
+    },
+  );
+
+  for (final saved in [true, false]) {
+    test(
+      'Early offline Home error is handled while restoring ${saved ? "a saved page" : "an empty cache"}',
+      () async {
+        holdRestore(withPreviousPage: saved);
+        final reader = _Reader()..offline = true;
+        final cache = PublicCatalogCache(reader, store: 'fixture');
+        final result = cache.get(path, queryParameters: homeQuery);
+        final checked = saved
+            ? expectLater(
+                result,
+                completion(
+                  isA<StoreApiResponse>().having(
+                    (r) => r.data,
+                    'restored products',
+                    [
+                      {'id': 2},
+                    ],
+                  ),
+                ),
+              )
+            : expectLater(
+                result,
+                throwsA(
+                  isA<StoreApiException>().having(
+                    (e) => e.kind,
+                    'kind',
+                    StoreApiFailureKind.connection,
+                  ),
+                ),
+              );
+        // The GET throws a full event-loop turn before preferences resolve.
+        // An unobserved speculative Future would fail the test here.
+        await Future<void>.delayed(Duration.zero);
+        expect(reader.calls, 1);
+        restore!.complete();
+        await checked;
+        await Future<void>.delayed(Duration.zero);
+        expect(reader.calls, 1);
+      },
+    );
+  }
+
+  test(
+    'Publish during Home restore supersedes both disk and the old GET',
+    () async {
+      holdRestore(withPreviousPage: true);
+      final reader = _Reader()..firstRead = Completer<void>();
+      final cache = PublicCatalogCache(reader, store: 'fixture');
+      final old = cache.get(path, queryParameters: homeQuery);
+      await Future<void>.delayed(Duration.zero);
+      expect(reader.calls, 1);
+      cache.invalidate();
+      reader.id = 9;
+      final current = cache.get(path, queryParameters: homeQuery);
+      restore!.complete();
+      await Future<void>.delayed(Duration.zero);
+      reader.firstRead!.complete();
+      await old;
+      expect((await current).data, [
+        {'id': 9},
+      ]);
+      expect((await cache.get(path, queryParameters: homeQuery)).data, [
+        {'id': 9},
+      ]);
+      expect(
+        reader.calls,
+        2,
+        reason: 'One read in each publication generation',
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(jsonDecode(disk.values.single as String).values.single['data'], [
+        {'id': 9},
+      ]);
+    },
+  );
 
   test('a burst of catalog results shares one queued disk snapshot', () async {
     final started = Completer<void>();

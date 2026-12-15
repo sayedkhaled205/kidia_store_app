@@ -433,6 +433,7 @@ class HomeProductItem {
     required this.id,
     required this.name,
     required this.imageUrl,
+    this.compactCoverUrl,
     required this.price,
     required this.regularPrice,
     required this.currencyCode,
@@ -449,6 +450,7 @@ class HomeProductItem {
   final int id;
   final String name;
   final String imageUrl;
+  final String? compactCoverUrl;
   final List<String> imageUrls;
   final String price;
   final String? regularPrice;

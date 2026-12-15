@@ -1,5 +1,31 @@
 # Customer build settings
 
+## Shared WooCommerce performance update — 2026-12-15
+
+New central builds use the saved merchant design and its configured store origin.
+The storefront needs the shared connector 1.46.146 or a compatible later release
+for the checkout, category, variation and discount query optimizations.
+Existing binaries and installed plugins keep their versions until updated.
+
+- Public catalog reads share in-flight work and store local snapshots by origin.
+  A view of saved products still refreshes current availability, price and stock.
+- The native Home warm-up uses a matching HTTPS WooCommerce design. Android
+  can start a compatible latest-products grid early, with the configured page
+  size, and reuse the connection for up to two eligible covers. Filtered grids,
+  unsupported installs and custom layouts retain their normal product source.
+- The build can bundle short-lived public artwork from the same merchant. It
+  clears previous generated images when a build directory is reused. Custom
+  launch screens retain their duration.
+- Dynamic prices, checkout and inventory remain authoritative on each store.
+  The optimized Store API card projection requires the reviewed WooCommerce
+  schema. Other versions fall back to the standard Store API.
+
+The shared distribution does not install site-specific WordPress theme changes,
+test fixtures or server configuration. Capacity depends on the merchant's
+infrastructure, data and extensions. Verify the two WooCommerce fixtures with
+`python tool/verify_commerce_matrix.py --platform woocommerce`.
+
+
 ## Shared authentication release — 2026-11-17
 
 The shared native runtime is promoted from the tested Kidia 343 source

@@ -169,6 +169,7 @@ class _KidsHomeProductFeedState extends ConsumerState<KidsHomeProductFeed>
           .removeListener(_onScroll);
       _attachScrollListener();
     }
+    if (identical(oldWidget.block, widget.block)) return;
     // Preserve pages already loaded when product details refresh in place.
     // A different result order or filter establishes a new paging sequence.
     if (oldWidget.block.items.map((p) => p.id).join(',') !=

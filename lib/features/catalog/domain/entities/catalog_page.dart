@@ -6,6 +6,7 @@ class CatalogPage<T> {
     required this.totalItems,
     required this.totalPages,
     this.discardedItems = 0,
+    this.fromSnapshot = false,
     this.cursorPagination = false,
     this.cursorHasNextPage = false,
     this.cursorHasPreviousPage = false,
@@ -31,6 +32,9 @@ class CatalogPage<T> {
   /// not break an otherwise usable catalog page.
   final int discardedItems;
 
+  /// A saved page can populate the grid but cannot validate product details.
+  final bool fromSnapshot;
+
   bool get hasKnownTotals => totalItems != null && totalPages != null;
   bool get hasNextPage =>
       cursorPagination ? cursorHasNextPage : page < (totalPages ?? 0);
@@ -45,6 +49,7 @@ class CatalogPage<T> {
       totalItems: totalItems,
       totalPages: totalPages,
       discardedItems: discardedItems,
+      fromSnapshot: fromSnapshot,
       cursorPagination: cursorPagination,
       cursorHasNextPage: cursorHasNextPage,
       cursorHasPreviousPage: cursorHasPreviousPage,

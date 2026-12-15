@@ -98,6 +98,7 @@ class StoreProductCard extends StatelessWidget {
                   child: ClipRRect(
                     borderRadius: BorderRadius.circular(imageRadius),
                     child: ProductImageSwiper(
+                      compactCoverUrl: product.compactCoverUrl,
                       imageUrls: imageUrls.isEmpty
                           ? <String>[imageUrl ?? '']
                           : imageUrls,

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mobishop_store_app/features/cart/presentation/adapters/product_purchase_selection.dart';
 import 'package:mobishop_store_app/features/cart/presentation/providers/cart_state_providers.dart';
+import 'package:mobishop_store_app/features/catalog/domain/entities/catalog_image.dart';
 import 'package:mobishop_store_app/features/catalog/domain/entities/catalog_product.dart';
 import 'package:mobishop_store_app/features/catalog/domain/entities/catalog_variation.dart';
 import 'package:mobishop_store_app/features/catalog/presentation/providers/catalog_providers.dart';
@@ -10,10 +11,47 @@ import 'package:mobishop_store_app/features/page_builder/domain/cms_page_layout.
 import 'package:mobishop_store_app/features/page_builder/presentation/providers/cms_page_layout_providers.dart';
 import 'package:mobishop_store_app/features/product/presentation/widgets/product_quick_add.dart';
 import 'package:mobishop_store_app/features/product/presentation/widgets/unavailable_product_option.dart';
+import 'package:mobishop_store_app/shared/widgets/common/app_network_image.dart';
 
 import '../support/product_test_data.dart';
 
 void main() {
+  testWidgets('quick add uses the compact photo with original fallback', (
+    tester,
+  ) async {
+    final image = CatalogImage(
+      source: Uri.parse('https://example.test/full.jpg'),
+      compactVariant: Uri.parse('https://example.test/compact.jpg'),
+    );
+    final product = CatalogProduct(
+      id: simpleProduct.id,
+      name: simpleProduct.name,
+      type: simpleProduct.type,
+      slug: simpleProduct.slug,
+      prices: simpleProduct.prices,
+      isPurchasable: true,
+      isInStock: true,
+      images: [image],
+    );
+    await tester.pumpWidget(_configuredApp(product));
+    await tester.tap(find.byKey(Key('quick-add-product-${product.id}')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 450));
+    final photo = find
+        .descendant(
+          of: find.byKey(const Key('product-quick-add-sheet')),
+          matching: find.byType(AppNetworkImage),
+        )
+        .first;
+    final displayed = tester.widget<AppNetworkImage>(photo);
+    expect(displayed.imageUrl, image.compactVariant.toString());
+    expect(displayed.decodeAtDisplaySize, isTrue);
+    expect(tester.getSize(photo), const Size(150, 190));
+    final fallback = displayed.errorWidget as AppNetworkImage;
+    expect(fallback.imageUrl, image.source.toString());
+    expect(fallback.decodeAtDisplaySize, isTrue);
+  });
+
   testWidgets('quick add is visible by default on a product card', (
     WidgetTester tester,
   ) async {
@@ -68,6 +106,51 @@ void main() {
     expect(submitted?.quantity, 2);
     expect(find.byKey(const Key('product-quick-add-sheet')), findsNothing);
   });
+
+  testWidgets(
+    'published photo tiles show selection in one frame without resizing',
+    (tester) async {
+      await tester.pumpWidget(
+        _configuredApp(
+          variableProduct,
+          optionStyle: 'tiles',
+          variations: [
+            for (final variation in testVariations)
+              CatalogVariation(
+                id: variation.id,
+                attributes: variation.attributes,
+                isInStock: variation.isInStock,
+                image: CatalogImage(
+                  source: Uri.parse('https://example.com/red.jpg'),
+                ),
+              ),
+          ],
+        ),
+      );
+      await _openQuickAdd(tester, variableProduct.id);
+      final color = find.byKey(const Key('product-option-pa_color-red'));
+      final size = find.byKey(const Key('product-option-pa_size-s'));
+      final colorSize = tester.getSize(color);
+      final sizeSize = tester.getSize(size);
+      for (final option in [color, size]) {
+        final material = find.descendant(
+          of: option,
+          matching: find.byType(Material),
+        );
+        Material tile() => tester.widget<Material>(material.first);
+        final before = (tile().shape! as RoundedRectangleBorder).side;
+        await tester.tap(option);
+        await tester.pump();
+        final after = (tile().shape! as RoundedRectangleBorder).side;
+        expect(tile().animationDuration, Duration.zero);
+        expect(after.width, greaterThan(before.width));
+        expect(tester.getSize(color), colorSize);
+        expect(tester.getSize(size), sizeSize);
+        await tester.pumpAndSettle();
+      }
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets(
     'variant quantity follows options and respects variation limits',
@@ -245,6 +328,7 @@ Widget _configuredApp(
   CatalogProduct product, {
   List<CatalogVariation> variations = const [],
   bool showQuantity = true,
+  String? optionStyle,
   bool variationsEnabled = true,
   ValueChanged<ProductPurchaseSelection>? onAdd,
 }) {
@@ -265,7 +349,10 @@ Widget _configuredApp(
                 id: 'variations',
                 type: 'variations',
                 enabled: variationsEnabled,
-                settings: {'show_quantity': showQuantity},
+                settings: {
+                  'show_quantity': showQuantity,
+                  'style': ?optionStyle,
+                },
               ),
             ],
           ),

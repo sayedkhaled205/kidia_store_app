@@ -763,6 +763,11 @@ class CmsPageAppBar extends StatelessWidget implements PreferredSizeWidget {
 
     return LayoutBuilder(
       builder: (BuildContext context, BoxConstraints constraints) {
+        // Android can send zero width while attaching or resizing the view.
+        // The next layout will provide the actual space for the search bar.
+        if (constraints.maxWidth < 1 || constraints.maxHeight <= 0) {
+          return const SizedBox.shrink();
+        }
         final double availableWidth = width
             .clamp(1, constraints.maxWidth)
             .toDouble();

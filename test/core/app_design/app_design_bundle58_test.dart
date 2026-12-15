@@ -219,6 +219,89 @@ Map<String, dynamic> _parallelFixture(int sections) {
 }
 
 void main() {
+  group('saved Home source validation', () {
+    test('only untranslated templates are shared across languages', () async {
+      final fixture = appDesignFixture58();
+      final plain = appDesignBlock58(fixture, 'saved-heading');
+      plain['data']['title_ar'] = '  ';
+      plain['data']['subtitle_en'] = '';
+      final products = appDesignBlock58(fixture, 'saved-products');
+      final home = appDesignMap58(fixture['home']);
+      home['blocks'] = [
+        plain,
+        {
+          'id': 'translated',
+          'type': 'section_header',
+          'enabled': true,
+          'data': {
+            'title': 'Original',
+            'title_ar': 'Arabic heading',
+            'subtitle_en': 'English subtitle',
+          },
+        },
+        products,
+      ];
+      final bundle = _parse(fixture);
+      final repo = _Catalog();
+      final ar = await bundle.hydrateHome(
+        repo,
+        locale: 'ar',
+        hasCatalogDemand: (_) => false,
+      );
+      final en = await bundle.hydrateHome(
+        repo,
+        locale: 'en',
+        hasCatalogDemand: (_) => false,
+      );
+      expect(ar.locale, 'ar');
+      expect(en.locale, 'en');
+      expect(ar.blocks.first, same(en.blocks.first));
+      expect((ar.blocks.first as TextBlock).title, 'Saved heading');
+      expect((ar.blocks[1] as SectionHeaderBlock).title, 'Arabic heading');
+      expect((en.blocks[1] as SectionHeaderBlock).title, 'Original');
+      expect((en.blocks[1] as SectionHeaderBlock).subtitle, 'English subtitle');
+      expect(
+        (ar.blocks.last as CatalogLoadingBlock).original,
+        same((en.blocks.last as CatalogLoadingBlock).original),
+      );
+      expect(ar.blocks.last, isNot(same(en.blocks.last)));
+      expect(repo.productQueries, isEmpty);
+      expect(bundle.toJson()['home'], equals(home));
+    });
+
+    test('a valid translation cannot rescue an invalid original title', () {
+      for (final title in <Object?>[null, 4, '  ']) {
+        final fixture = appDesignFixture58();
+        final heading = appDesignBlock58(fixture, 'saved-heading');
+        heading['type'] = 'section_header';
+        heading['data'] = {
+          'title': title,
+          'title_ar': 'A valid translation',
+          'title_en': 'Another valid translation',
+        };
+        expect(() => _parse(fixture), throwsFormatException);
+      }
+    });
+
+    test('invalid and unsafe inactive translations cannot fall back', () {
+      for (final text in <Object>[false, 'Bearer fake', 'javascript:example']) {
+        final fixture = appDesignFixture58();
+        final heading = appDesignBlock58(fixture, 'saved-heading');
+        heading['data']['title_en'] = text;
+        expect(() => _parse(fixture), throwsFormatException);
+      }
+    });
+
+    test('invalid source blocks cannot be skipped or shift a selector', () {
+      final duplicate = appDesignFixture58();
+      appDesignBlock58(duplicate, 'saved-products')['id'] = ' saved-heading ';
+      expect(() => _parse(duplicate), throwsFormatException);
+      final unknown = appDesignFixture58();
+      appDesignBlock58(unknown, 'saved-heading')['type'] = ' text_block ';
+      expect(() => _parse(unknown), throwsFormatException);
+    });
+  });
+
   group('bounded parallel Home reads', () {
     test(
       'three sections overlap and out-of-order results retain saved order',
@@ -492,6 +575,19 @@ void main() {
         }
       },
     );
+
+    test('saved footer switches agree with full page layouts', () {
+      final fixture = appDesignFixture58();
+      fixture['pages']['wishlist']['enabled'] = false;
+      final design = _parse(fixture);
+      for (final page in AppDesignBundle58.pages) {
+        expect(design.pageEnabled(page), design.pageLayout(page).enabled);
+      }
+      expect(design.pageEnabled('wishlist'), isFalse);
+      expect(() => design.pageEnabled('unknown'), throwsFormatException);
+      fixture['pages']['wishlist']['enabled'] = 'false';
+      expect(() => _parse(fixture), throwsFormatException);
+    });
 
     test(
       'platform and origin mismatches cannot reuse another store design',
@@ -844,7 +940,9 @@ void main() {
       'fresh price/stock/name reads retain exact design and block order',
       () async {
         final fixture = appDesignFixture58();
-        final data = appDesignMap58(appDesignBlock58(fixture, 'saved-products')['data']);
+        final data = appDesignMap58(
+          appDesignBlock58(fixture, 'saved-products')['data'],
+        );
         data['card_outline_color'] = '#347a89';
         data['card_outline_width'] = 2.5;
         final bundle = _parse(fixture);
@@ -910,31 +1008,26 @@ void main() {
       },
     );
 
-    test(
-      'home cards use original images for high density screens',
-      () async {
-        final repository = _Catalog()
-          ..products = [_product(71, withThumbnail: true)];
-        final home = await _parse(
-          appDesignFixture58(),
-        ).hydrateHome(repository, locale: 'ar');
-        final card = home.blocks
-            .whereType<ProductGridBlock>()
-            .single
-            .items
-            .single;
-        expect(card.imageUrl, '$appDesignOrigin58/images/live-71.png');
-        expect(card.imageUrls, [
-          '$appDesignOrigin58/images/live-71.png',
-        ]);
-        expect(
-          repository.products.single.primaryImage!.source.toString(),
-          '$appDesignOrigin58/images/live-71.png',
-        );
-        final fallback = _product(72).primaryImage!;
-        expect(fallback.cardSource, fallback.source);
-      },
-    );
+    test('home cards use original images for high density screens', () async {
+      final repository = _Catalog()
+        ..products = [_product(71, withThumbnail: true)];
+      final home = await _parse(
+        appDesignFixture58(),
+      ).hydrateHome(repository, locale: 'ar');
+      final card = home.blocks
+          .whereType<ProductGridBlock>()
+          .single
+          .items
+          .single;
+      expect(card.imageUrl, '$appDesignOrigin58/images/live-71.png');
+      expect(card.imageUrls, ['$appDesignOrigin58/images/live-71.png']);
+      expect(
+        repository.products.single.primaryImage!.source.toString(),
+        '$appDesignOrigin58/images/live-71.png',
+      );
+      final fallback = _product(72).primaryImage!;
+      expect(fallback.cardSource, fallback.source);
+    });
 
     test(
       'product-ID selector fetches direct details and preserves selected order',

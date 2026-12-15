@@ -1,4 +1,5 @@
 import 'dart:typed_data';
+import '../../../features/home/data/home_image_prefetch.dart' show HomeArtwork;
 import 'dart:ui' as ui;
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
@@ -160,9 +161,20 @@ class _WordmarkImageState extends State<WordmarkImage> {
   }
 
   void _resolve() {
-    final newStream = CachedNetworkImageProvider(
-      widget.url,
-    ).resolve(createLocalImageConfiguration(context));
+    final url = widget.url;
+    final pending = HomeArtwork.pending(url);
+    if (pending != null) {
+      final generation = ++_generation;
+      pending.whenComplete(() {
+        if (mounted && generation == _generation) _resolve();
+      });
+      return;
+    }
+    final local = HomeArtwork.lookup(url);
+    final ImageProvider provider = local == null
+        ? CachedNetworkImageProvider(url)
+        : HomeArtwork.wordmarkImage(local);
+    final newStream = provider.resolve(createLocalImageConfiguration(context));
     // Inherited layout changes may resolve the same cached image. Keep its
     // pixels and in-flight processing instead of briefly blanking the logo.
     if (_stream?.key == newStream.key) return;
@@ -184,7 +196,17 @@ class _WordmarkImageState extends State<WordmarkImage> {
           image.height.toDouble(),
         );
         try {
-          if (image.width * image.height <= 4000000) {
+          if (wordmarkAspectRatio(url) > 0) {
+            final crop = Uri.parse(
+              url,
+            ).fragment.substring(3).split(',').map(double.parse).toList();
+            bounds = Rect.fromLTWH(
+              crop[0] * image.width,
+              crop[1] * image.height,
+              crop[2] * image.width,
+              crop[3] * image.height,
+            );
+          } else if (image.width * image.height <= 4000000) {
             final bytes = await image.toByteData(
               format: ui.ImageByteFormat.rawRgba,
             );
@@ -214,6 +236,11 @@ class _WordmarkImageState extends State<WordmarkImage> {
       },
       onError: (Object error, StackTrace? stack) {
         if (mounted && generation == _generation) {
+          if (local != null) {
+            HomeArtwork.forget(url);
+            _resolve();
+            return;
+          }
           setState(() => _failed = true);
         }
       },

@@ -10,6 +10,8 @@ import 'package:flutter/gestures.dart';
 import 'package:mobishop_store_app/features/search/presentation/voice_search_dialog.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:mobishop_store_app/shared/widgets/common/image_page_scroll_physics.dart';
+import '../providers/home_providers.dart' show isNativeWooHome;
 import 'package:mobishop_store_app/shared/widgets/common/carousel_arrow_layout.dart';
 import 'package:flutter/services.dart';
 import 'package:mobishop_store_app/features/home/domain/entities/home_block.dart';
@@ -470,6 +472,9 @@ class _HeroSliderBlockWidgetState extends State<HeroSliderBlockWidget>
                 fit: StackFit.expand,
                 children: <Widget>[
                   PageView.builder(
+                    physics: isNativeWooHome
+                        ? const ImagePageScrollPhysics()
+                        : null,
                     scrollBehavior: const MaterialScrollBehavior().copyWith(
                       dragDevices: {
                         PointerDeviceKind.touch,

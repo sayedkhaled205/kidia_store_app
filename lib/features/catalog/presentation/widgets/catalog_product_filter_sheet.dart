@@ -43,6 +43,7 @@ class CatalogProductFilterSheet extends StatefulWidget {
     required String minimumAvailableMinor,
     required String maximumAvailableMinor,
     required List<StoreBrand> brands,
+    Future<List<StoreBrand>>? pendingBrands,
     bool showPrice = true,
     bool showSale = true,
     bool showBrand = true,
@@ -54,6 +55,30 @@ class CatalogProductFilterSheet extends StatefulWidget {
     List<CatalogSizeOption> availableColors = const [],
     Future<CatalogFilterOptions> Function()? loadOptions,
   }) {
+    // A filter can open before the first product page. Let the shopper edit
+    // immediately and add brands to the same form as soon as they arrive.
+    Widget sheet(List<StoreBrand> availableBrands) => CatalogProductFilterSheet(
+      initialFilters: initialFilters,
+      currencyMinorUnit: currencyMinorUnit,
+      minimumAvailableMinor: minimumAvailableMinor,
+      maximumAvailableMinor: maximumAvailableMinor,
+      brands: availableBrands,
+      showPrice: showPrice,
+      showSale: showSale,
+      showBrand: showBrand,
+      showSizes: showSizes,
+      showColors: showColors,
+      showTags: showTags,
+      availableSizes: availableSizes,
+      availableColors: availableColors,
+      loadOptions: loadOptions,
+    );
+    Widget content() => pendingBrands == null
+        ? sheet(brands)
+        : FutureBuilder<List<StoreBrand>>(
+            future: pendingBrands,
+            builder: (_, snapshot) => sheet(snapshot.data ?? brands),
+          );
     if (sidePanel) {
       return showGeneralDialog<CatalogProductFilters>(
         context: context,
@@ -95,24 +120,7 @@ class CatalogProductFilterSheet extends StatefulWidget {
                         icon: const Icon(Icons.close),
                       ),
                     ),
-                    Expanded(
-                      child: CatalogProductFilterSheet(
-                        initialFilters: initialFilters,
-                        currencyMinorUnit: currencyMinorUnit,
-                        minimumAvailableMinor: minimumAvailableMinor,
-                        maximumAvailableMinor: maximumAvailableMinor,
-                        brands: brands,
-                        showPrice: showPrice,
-                        showSale: showSale,
-                        showBrand: showBrand,
-                        showSizes: showSizes,
-                        showColors: showColors,
-                        showTags: showTags,
-                        availableSizes: availableSizes,
-                        availableColors: availableColors,
-                        loadOptions: loadOptions,
-                      ),
-                    ),
+                    Expanded(child: content()),
                   ],
                 ),
               ),
@@ -141,22 +149,7 @@ class CatalogProductFilterSheet extends StatefulWidget {
                 ),
               ),
             ),
-      builder: (BuildContext context) => CatalogProductFilterSheet(
-        initialFilters: initialFilters,
-        currencyMinorUnit: currencyMinorUnit,
-        minimumAvailableMinor: minimumAvailableMinor,
-        maximumAvailableMinor: maximumAvailableMinor,
-        brands: brands,
-        showPrice: showPrice,
-        showSale: showSale,
-        showBrand: showBrand,
-        showSizes: showSizes,
-        showColors: showColors,
-        showTags: showTags,
-        availableSizes: availableSizes,
-        availableColors: availableColors,
-        loadOptions: loadOptions,
-      ),
+      builder: (_) => content(),
     );
   }
 
@@ -583,12 +576,6 @@ class _FilterChoiceSectionState<T> extends State<_FilterChoiceSection<T>> {
   String search = '';
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    final ui = AppUiControlsScope.of(context);
-    final options = widget.options.where(
-      (option) =>
-          widget.label(option).toLowerCase().contains(search.toLowerCase()),
-    );
     return ExpansionTile(
       tilePadding: EdgeInsets.zero,
       title: Text(widget.title),
@@ -611,40 +598,56 @@ class _FilterChoiceSectionState<T> extends State<_FilterChoiceSection<T>> {
               onChanged: (value) => setState(() => search = value),
             ),
           ),
-        Align(
-          alignment: AlignmentDirectional.centerStart,
-          child: Wrap(
-            spacing: ui.numberOr('filters_chip_gap', 6),
-            runSpacing: ui.numberOr('filters_chip_gap', 4),
-            children: [
-              for (final option in options)
-                FilterChip(
-                  label: Text(widget.label(option)),
-                  selected: widget.selected.contains(option),
-                  selectedColor: colors.primary.withValues(alpha: .12),
-                  labelStyle: TextStyle(
-                    color: colors.onSurface,
-                    fontSize: ui.optionalNumber('filters_option_size'),
-                  ),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(
-                      ui.numberOr('filters_chip_radius', 6),
-                    ),
-                  ),
-                  side: BorderSide(color: colors.primary.withValues(alpha: .3)),
-                  onSelected: (selected) => widget.onChange(
-                    selected
-                        ? [...widget.selected, option]
-                        : widget.selected
-                              .where((value) => value != option)
-                              .toList(),
-                  ),
-                ),
-            ],
-          ),
-        ),
+        // The tile mounts its children on expansion. Defer the option scan
+        // and chip construction until the section is visible.
+        Builder(builder: _buildChoices),
         const SizedBox(height: 10),
       ],
+    );
+  }
+
+  Widget _buildChoices(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final ui = AppUiControlsScope.of(context);
+    final query = search.toLowerCase();
+    final options = widget.options.where(
+      (option) => widget.label(option).toLowerCase().contains(query),
+    );
+    return Align(
+      alignment: AlignmentDirectional.centerStart,
+      child: Wrap(
+        spacing: ui.numberOr('filters_chip_gap', 6),
+        runSpacing: ui.numberOr('filters_chip_gap', 4),
+        children: [
+          for (final option in options)
+            FilterChip(
+              chipAnimationStyle: ChipAnimationStyle(
+                selectAnimation: AnimationStyle.noAnimation,
+                avatarDrawerAnimation: AnimationStyle.noAnimation,
+              ),
+              label: Text(widget.label(option)),
+              selected: widget.selected.contains(option),
+              selectedColor: colors.primary.withValues(alpha: .12),
+              labelStyle: TextStyle(
+                color: colors.onSurface,
+                fontSize: ui.optionalNumber('filters_option_size'),
+              ),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(
+                  ui.numberOr('filters_chip_radius', 6),
+                ),
+              ),
+              side: BorderSide(color: colors.primary.withValues(alpha: .3)),
+              onSelected: (selected) => widget.onChange(
+                selected
+                    ? [...widget.selected, option]
+                    : widget.selected
+                          .where((value) => value != option)
+                          .toList(),
+              ),
+            ),
+        ],
+      ),
     );
   }
 }

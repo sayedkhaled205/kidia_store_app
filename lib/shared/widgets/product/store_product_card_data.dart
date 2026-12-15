@@ -16,10 +16,12 @@ class StoreProductCardData {
     required this.averageRating,
     required this.reviewCount,
     this.imageAlt = '',
+    this.compactCoverUrl,
   });
   final int id;
   final String name, currentPrice, regularPrice, imageAlt;
   final List<String> images;
+  final String? compactCoverUrl;
   final bool isDiscounted, isInStock, isOnSale;
   final double averageRating;
   final int reviewCount;
@@ -38,6 +40,7 @@ class StoreProductCardData {
   factory StoreProductCardData.catalog(
     CatalogProduct product, {
     bool shared = false,
+    bool preferCompactCover = false,
   }) {
     final money = product.prices;
     String display(String minor) => shared
@@ -56,6 +59,9 @@ class StoreProductCardData {
           .toSet()
           .toList(),
       imageAlt: product.primaryImage?.alt ?? '',
+      compactCoverUrl: preferCompactCover
+          ? product.primaryImage?.compactVariant?.toString()
+          : null,
       currentPrice: display(money.priceMinor),
       regularPrice: display(money.regularPriceMinor),
       isDiscounted: money.isDiscounted,
@@ -70,6 +76,7 @@ class StoreProductCardData {
       StoreProductCardData(
         id: product.id,
         name: product.name,
+        compactCoverUrl: product.compactCoverUrl,
         images: [
           product.imageUrl,
           ...product.imageUrls,

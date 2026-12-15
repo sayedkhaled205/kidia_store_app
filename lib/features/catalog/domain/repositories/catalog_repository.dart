@@ -25,6 +25,12 @@ abstract interface class CatalogRepository {
   });
 }
 
+/// Only repositories that coalesce an opening screen's overlapping reads
+/// can start fetching on a confirmed tap, before the route mounts.
+abstract interface class CatalogProductOpenSource {
+  void beginProductOpen(int productId);
+}
+
 /// Optional capability for repositories that keep a recently read product's
 /// images around after it would otherwise be considered expired, so a
 /// product page can show the known photo while a fresh read is in flight.

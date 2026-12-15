@@ -24,6 +24,41 @@ class ImportableWishlist extends FakeWishlistRepository implements GuestWishlist
 }
 
 void main() {
+  testWidgets('sign-in recommendations skip hidden saved products', (
+    tester,
+  ) async {
+    final repository = FakeWishlistRepository(ids: [wishlistProductOne.id]);
+    final catalog = FakeWishlistCatalogRepository(products: [wishlistProductOne]);
+    Widget app({required bool signedIn}) => ProviderScope(
+      overrides: [
+        cmsPageLayoutProvider('wishlist').overrideWithValue(
+          AsyncData(CmsPageLayout.fallback('wishlist')),
+        ),
+      ],
+      child: MaterialApp(
+        home: WishlistScreen(
+          repository: repository,
+          catalogRepository: catalog,
+          requiresSignIn: true,
+          signedIn: signedIn,
+        ),
+      ),
+    );
+
+    await tester.pumpWidget(app(signedIn: false));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('wishlist-sign-in-required')), findsOneWidget);
+    expect(repository.loadCalls, 0);
+    expect(catalog.productQueries.single.includeIds, isEmpty);
+
+    await tester.pumpWidget(app(signedIn: true));
+    await tester.pumpAndSettle();
+    expect(repository.loadCalls, 1);
+    final saved = catalog.productQueries.where((q) => q.includeIds.isNotEmpty);
+    expect(saved.single.includeIds, [wishlistProductOne.id]);
+    expect(find.byKey(const Key('wishlist-product-1')), findsOneWidget);
+  });
+
   for (final shared in [false, true]) {
     testWidgets('saved heart is red and first tap removes before storage, retaining Undo (shared=$shared)', (tester) async {
       final removeWrite = Completer<void>();

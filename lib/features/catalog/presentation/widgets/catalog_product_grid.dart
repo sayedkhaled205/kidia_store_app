@@ -5,6 +5,7 @@ import 'package:mobishop_store_app/features/page_builder/domain/cms_page_layout.
 import 'package:mobishop_store_app/features/page_builder/presentation/widgets/cms_page_chrome.dart';
 import 'package:mobishop_store_app/shared/widgets/product/store_product_card.dart';
 import 'package:mobishop_store_app/shared/widgets/product/store_product_card_data.dart';
+import 'package:mobishop_store_app/shared/widgets/product/catalog_photo_viewport.dart';
 
 /// The Catalog Product Grid renderer; Home supplies only its data and actions.
 class CatalogProductGrid extends StatelessWidget {
@@ -92,7 +93,10 @@ class CatalogProductGrid extends StatelessWidget {
         fitImageRatio: true,
         onTap: onTap(index),
       );
-      return decorateCard?.call(child, index) ?? child;
+      final card = decorateCard?.call(child, index) ?? child;
+      return sliver && index >= columns
+          ? CatalogPhotoViewport.belowFirstRow(context, card)
+          : card;
     }
 
     Widget row(BuildContext context, int rowIndex) => Padding(

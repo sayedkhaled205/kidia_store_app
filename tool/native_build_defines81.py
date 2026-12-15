@@ -241,6 +241,12 @@ def main():
         from prepare_app_measurement import build_defines
         defines.update(build_defines(os.environ, Path(__file__).resolve().parent.parent))
         Path(args.output).write_text(json.dumps(defines, ensure_ascii=False), encoding="utf-8")
+        if os.environ.get("CM_BUILD_DIR"):
+            from build_home_artwork import prepare_assets
+            encoded = defines.get("APP_DESIGN_BUNDLE")
+            design = json.loads(base64.b64decode(encoded)) if encoded else None
+            prepare_assets(design, origin(os.environ["STORE_URL"], clean=False),
+                           Path(__file__).resolve().parent.parent / "assets/home_artwork")
     except (ValueError, OSError) as error:
         # Configuration errors are fixed messages; never echo JSON/token inputs.
         print(str(error) if isinstance(error, ValueError) else "Could not write Native build definitions.", file=sys.stderr)

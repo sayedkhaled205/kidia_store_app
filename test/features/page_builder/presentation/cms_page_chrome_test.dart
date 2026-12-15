@@ -8,6 +8,55 @@ import 'package:mobishop_store_app/features/page_builder/presentation/widgets/cm
 import 'package:mobishop_store_app/shared/widgets/common/app_network_image.dart';
 
 void main() {
+  testWidgets('compact search handles a zero-width surface on startup', (
+    WidgetTester tester,
+  ) async {
+    final base = _layout(page: 'home', transition: 'smooth_compact');
+    const search = {
+      'rows': [
+        {
+          'columns': [
+            {'width': 100, 'align': 'center', 'items': ['search_bar']},
+          ],
+        },
+      ],
+    };
+    final layout = CmsPageLayout(
+      page: base.page,
+      header: CmsPageComponent(
+        id: 'header',
+        type: 'app_header',
+        enabled: true,
+        settings: {
+          ...base.header.settings,
+          'layout_json': search,
+          'compact_layout_json': search,
+        },
+      ),
+      elements: base.elements,
+      footer: base.footer,
+    );
+    for (final width in [0.0, 390.0, 0.0, 360.0]) {
+      await tester.pumpWidget(
+        ProviderScope(
+          child: MaterialApp(
+            home: Center(
+              child: SizedBox(
+                width: width,
+                child: CmsPageAppBar(layout: layout, defaultTitle: 'Home'),
+              ),
+            ),
+          ),
+        ),
+      );
+      expect(tester.takeException(), isNull);
+      expect(
+        find.byKey(const Key('cms-page-morphing-search')),
+        width > 0 ? findsOneWidget : findsNothing,
+      );
+    }
+  });
+
   testWidgets('persistent header actions stay fixed throughout repeated scrolling', (
     WidgetTester tester,
   ) async {

@@ -19,6 +19,7 @@ class CatalogRepositoryImpl
         CatalogRepository,
         CatalogChangeSource,
         CatalogFilterOptionsSource,
+        CatalogProductOpenSource,
         CatalogProductImagePreviewSource {
   CatalogRepositoryImpl(
     this._remoteDataSource, {
@@ -131,16 +132,26 @@ class CatalogRepositoryImpl
       final page = (await _remoteDataSource.fetchProducts(
         query,
       )).map((model) => model.toEntity());
-      // Full Store API lists can seed details to avoid another GET. A Home
-      // card response deliberately omits full text and variation metadata.
+      // Only a fresh, full Store API list can seed details. Restored grids
+      // may predate a size guide edit, deletion or a change in stock.
       if (revision == _revision) {
         for (final product in page.items) {
-          if (query.homeCardsOnly) {
+          if (query.homeCardsOnly || page.fromSnapshot) {
             _remember(_homeCardImages, product.id, product.images);
           } else {
             _remember(_products, product.id, product);
           }
         }
+      }
+      // Only after an actual catalog read. The filter sheet shares the
+      // in-flight request and its existing scoped five-minute cache.
+      if (revision == _revision &&
+          !query.homeCardsOnly &&
+          !page.fromSnapshot &&
+          page.items.isNotEmpty &&
+          query.page == 1 &&
+          query.categoryIds.isNotEmpty) {
+        getFilterOptions(includeAttributes: false).ignore();
       }
       return page;
     });
@@ -154,6 +165,19 @@ class CatalogRepositoryImpl
     return images == null
         ? const <CatalogImage>[]
         : List<CatalogImage>.unmodifiable(images);
+  }
+
+  @override
+  void beginProductOpen(int productId) {
+    if (productId <= 0) return;
+    // The route remains responsible for errors, availability and selections.
+    // Join the same bounded stores and revision as a normal product read.
+    final revision = _revision;
+    getProduct(productId).then<void>((product) {
+      if (revision == _revision && product.hasVariations) {
+        getVariations(productId).ignore();
+      }
+    }).ignore();
   }
 
   @override

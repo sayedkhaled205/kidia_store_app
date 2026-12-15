@@ -38,6 +38,93 @@ class _PendingCatalog implements CatalogRepository {
 
 void main() {
   test(
+    'hero shares the first four slots and stops warming at products',
+    () async {
+      Map<String, dynamic> block(String type, List<String> images) => {
+        'enabled': true,
+        'type': type,
+        'data': {
+          'items': [
+            for (final image in images)
+              {'image_url': '$appDesignOrigin58/$image.webp'},
+          ],
+        },
+      };
+      final urls = staticHomeImageUrls({
+        'blocks': [
+          {
+            ...block('hero_slider', ['hidden']),
+            'enabled': false,
+          },
+          block('quick_links', ['1', '2', '3', '4']),
+          block('hero_slider', ['hero', 'later']),
+          {
+            'enabled': true,
+            'catalog_query': {'kind': 'products'},
+          },
+          block('hero_slider', ['below']),
+        ],
+      });
+      final gate = Completer<void>();
+      final started = <String>[];
+      final prefetch = HomeImagePrefetch((url) {
+        started.add(Uri.parse(url).pathSegments.last);
+        return gate.future;
+      });
+      prefetch.add(urls);
+      expect(started, ['hero.webp', '1.webp', '2.webp', '3.webp']);
+      gate.complete();
+      await pumpEventQueue();
+      expect(started, ['hero.webp', '1.webp', '2.webp', '3.webp', '4.webp']);
+    },
+  );
+
+  test(
+    'The first product grid takes priority over later static images',
+    () async {
+      final fixture = appDesignFixture58()..['platform'] = 'woocommerce';
+      final home = appDesignMap58(fixture['home']);
+      final blocks = home['blocks'] as List;
+      Map<String, dynamic> banner(int index) => {
+        'id': 'banner-$index',
+        'type': 'image_banner',
+        'enabled': true,
+        'data': {
+          'image_url': '$appDesignOrigin58/$index.webp',
+          'aspect_ratio': 2.35,
+        },
+      };
+      home['blocks'] = [
+        {...appDesignMap58(blocks[1]), 'id': 'off', 'enabled': false},
+        for (var i = 0; i < 6; i++) banner(i),
+        blocks[1],
+        for (var i = 6; i < 32; i++) banner(i),
+      ];
+      final design = AppDesignBundle58.fromEncoded(
+        appDesignRawEncoded58(fixture),
+        platform: CommercePlatform.wooCommerce,
+        storeOrigin: Uri.parse(appDesignOrigin58),
+      );
+      final started = <String>[];
+      final container = ProviderContainer(
+        overrides: [
+          portableAppDesign58Provider.overrideWithValue(design),
+          homeImageDownloadProvider.overrideWithValue((url) async {
+            started.add(url);
+          }),
+        ],
+      );
+      addTearDown(container.dispose);
+      container.read(homeImagePrefetchProvider);
+      await pumpEventQueue();
+      expect(started.length, 6);
+      expect(started, [
+        for (var i = 0; i < 6; i++) '$appDesignOrigin58/$i.webp',
+      ]);
+    },
+  );
+
+  test(
     'images start before catalog hydration completes and do not block it',
     () async {
       final fixture = appDesignFixture58();

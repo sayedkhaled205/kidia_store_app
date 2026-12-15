@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:mobishop_store_app/shared/widgets/common/image_page_scroll_physics.dart';
 import '../../catalog/domain/entities/catalog_image.dart';
 import '../../../shared/widgets/common/app_network_image.dart';
 
@@ -70,7 +71,7 @@ class _ProductImageGalleryState extends State<ProductImageGallery> {
     if (next != _index) {
       _pages.animateToPage(
         next,
-        duration: const Duration(milliseconds: 220),
+        duration: const Duration(milliseconds: 150),
         curve: Curves.easeOutCubic,
       );
     }
@@ -127,7 +128,7 @@ class _ProductImageGalleryState extends State<ProductImageGallery> {
               itemCount: widget.images.length,
               physics: _zoomed || _pinching
                   ? const NeverScrollableScrollPhysics()
-                  : const PageScrollPhysics(),
+                  : const ImagePageScrollPhysics(),
               onPageChanged: (index) {
                 _transform.value = Matrix4.identity();
                 setState(() {
@@ -158,7 +159,7 @@ class _ProductImageGalleryState extends State<ProductImageGallery> {
                   onInteractionStart: _startImageGesture,
                   onInteractionUpdate: _updateImageGesture,
                   onInteractionEnd: _endImageGesture,
-                  child: content,
+                  child: RepaintBoundary(child: content),
                 );
               },
             ),

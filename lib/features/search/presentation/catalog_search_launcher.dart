@@ -1,6 +1,12 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:mobishop_store_app/core/config/app_config.dart';
 import 'package:mobishop_store_app/features/catalog/presentation/catalog_copy.dart';
+import 'package:mobishop_store_app/features/catalog/presentation/controllers/catalog_product_list_controller.dart';
+import 'package:mobishop_store_app/features/catalog/presentation/providers/catalog_product_list_provider.dart';
+import 'package:mobishop_store_app/features/page_builder/presentation/providers/cms_page_layout_providers.dart';
 
 Future<void> showCatalogSearch(
   BuildContext context, {
@@ -11,36 +17,13 @@ Future<void> showCatalogSearch(
     barrierDismissible: true,
     barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
     barrierColor: Colors.black54,
-    transitionDuration: const Duration(milliseconds: 180),
+    transitionDuration: Duration.zero,
     pageBuilder:
         (
           BuildContext context,
           Animation<double> animation,
           Animation<double> secondaryAnimation,
         ) => _CatalogSearchOverlay(initialQuery: initialQuery),
-    transitionBuilder:
-        (
-          BuildContext context,
-          Animation<double> animation,
-          Animation<double> secondaryAnimation,
-          Widget child,
-        ) {
-          final Animation<double> curved = CurvedAnimation(
-            parent: animation,
-            curve: Curves.easeOutCubic,
-            reverseCurve: Curves.easeInCubic,
-          );
-          return FadeTransition(
-            opacity: curved,
-            child: SlideTransition(
-              position: Tween<Offset>(
-                begin: const Offset(0, -0.12),
-                end: Offset.zero,
-              ).animate(curved),
-              child: child,
-            ),
-          );
-        },
   );
   final String normalizedQuery = query?.trim() ?? '';
   if (!context.mounted || normalizedQuery.isEmpty) {
@@ -48,6 +31,44 @@ Future<void> showCatalogSearch(
   }
 
   context.push('/search?q=${Uri.encodeQueryComponent(normalizedQuery)}');
+  _startSubmittedSearch(context, normalizedQuery);
+}
+
+// Start the route's own read on confirmation, before the next build and its
+// auxiliary requests. No listener on text editing and no search analytics here.
+void _startSubmittedSearch(BuildContext context, String query) {
+  if (kIsWeb || AppConfig.isCmsPreview) return;
+  final ProviderContainer container;
+  try {
+    container = ProviderScope.containerOf(context, listen: false);
+  } on StateError {
+    return;
+  }
+  final state = container.read(cmsPageLayoutProvider('catalog'));
+  final layout = state.value;
+  // Never guess a page size when the layout is loading or being replaced.
+  if (layout == null || state.isLoading || state.hasError) return;
+  final size = layout
+      .element('product_grid')
+      .number(
+        'products_per_page',
+        const CatalogProductListRequest().pageSize.toDouble(),
+      );
+  if (!size.isFinite) return;
+  final request = CatalogProductListRequest(
+    title: CatalogCopy.of(context).search,
+    search: query,
+    searchOnly: true,
+    pageSize: size.round(),
+  );
+  final subscription = container.listen(
+    catalogProductListControllerProvider(request),
+    (_, _) {},
+    fireImmediately: true,
+  );
+  // Bridge only the handoff to CatalogProductListView. The route then owns
+  // the subscription, including retries, updates and normal auto-disposal.
+  WidgetsBinding.instance.addPostFrameCallback((_) => subscription.close());
 }
 
 class _CatalogSearchOverlay extends StatefulWidget {
@@ -56,8 +77,7 @@ class _CatalogSearchOverlay extends StatefulWidget {
   final String initialQuery;
 
   @override
-  State<_CatalogSearchOverlay> createState() =>
-      _CatalogSearchOverlayState();
+  State<_CatalogSearchOverlay> createState() => _CatalogSearchOverlayState();
 }
 
 class _CatalogSearchOverlayState extends State<_CatalogSearchOverlay> {
@@ -66,9 +86,12 @@ class _CatalogSearchOverlayState extends State<_CatalogSearchOverlay> {
   @override
   void initState() {
     super.initState();
-    _controller = TextEditingController(text: widget.initialQuery.trim());
-    _controller.selection = TextSelection.collapsed(
-      offset: _controller.text.length,
+    final query = widget.initialQuery.trim();
+    _controller = TextEditingController.fromValue(
+      TextEditingValue(
+        text: query,
+        selection: TextSelection.collapsed(offset: query.length),
+      ),
     );
   }
 
@@ -102,10 +125,10 @@ class _CatalogSearchOverlayState extends State<_CatalogSearchOverlay> {
             child: Material(
               key: const Key('catalog-search-top-overlay'),
               color: colors.surface,
-              elevation: 8,
+              elevation: 2,
               shadowColor: Colors.black26,
               borderRadius: BorderRadius.circular(20),
-              clipBehavior: Clip.antiAlias,
+              clipBehavior: Clip.hardEdge,
               child: Padding(
                 padding: const EdgeInsets.all(6),
                 child: SizedBox(
@@ -126,10 +149,8 @@ class _CatalogSearchOverlayState extends State<_CatalogSearchOverlay> {
                         end: 4,
                       ),
                       hintText: copy.searchHint,
-                      prefixIcon: const Icon(
-                        Icons.search_rounded,
-                        size: 24,
-                      ),
+                      hintFadeDuration: Duration.zero,
+                      prefixIcon: const Icon(Icons.search_rounded, size: 24),
                       prefixIconConstraints: const BoxConstraints(
                         minWidth: 42,
                         minHeight: 40,
@@ -144,10 +165,7 @@ class _CatalogSearchOverlayState extends State<_CatalogSearchOverlay> {
                         visualDensity: VisualDensity.compact,
                         padding: EdgeInsets.zero,
                         onPressed: _submit,
-                        icon: const Icon(
-                          Icons.arrow_forward_rounded,
-                          size: 24,
-                        ),
+                        icon: const Icon(Icons.arrow_forward_rounded, size: 24),
                       ),
                     ),
                   ),

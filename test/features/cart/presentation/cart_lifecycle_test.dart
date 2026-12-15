@@ -94,40 +94,46 @@ void main() {
     (tester) async {
       final api = _CartApi();
       final container = _container(api);
-      addTearDown(container.dispose);
-      await container.read(authControllerProvider.future);
-      final add = container.read(addProductPurchaseSelectionProvider);
-      await tester.pumpWidget(
-        UncontrolledProviderScope(
-          container: container,
-          child: MaterialApp(
-            home: ProductDetailScreen(
-              productId: 41,
-              repository: container.read(catalogRepositoryProvider),
-              onAddToCart: (selection) async {
-                final result = await add(
-                  ProductPurchaseSelection(
-                    productId: selection.productId,
-                    quantity: selection.quantity,
-                  ),
-                );
-                if (!result.succeeded) throw StateError(result.message!);
-              },
+      try {
+        await container.read(authControllerProvider.future);
+        final add = container.read(addProductPurchaseSelectionProvider);
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: container,
+            child: MaterialApp(
+              home: ProductDetailScreen(
+                productId: 41,
+                repository: container.read(catalogRepositoryProvider),
+                onAddToCart: (selection) async {
+                  final result = await add(
+                    ProductPurchaseSelection(
+                      productId: selection.productId,
+                      quantity: selection.quantity,
+                    ),
+                  );
+                  if (!result.succeeded) throw StateError(result.message!);
+                },
+              ),
             ),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
-      await tester.pump(const Duration(seconds: 5));
-      await tester.tap(find.byKey(const Key('add-to-cart-button')));
-      await tester.pumpAndSettle();
-      expect(api.addCalls, 1);
-      expect(tester.takeException(), isNull);
-      expect(find.textContaining('disposed'), findsNothing);
-      expect(
-        container.read(cartControllerProvider).requireValue.cart.itemsCount,
-        1,
-      );
+        );
+        await tester.pumpAndSettle();
+        await tester.pump(const Duration(seconds: 5));
+        await tester.tap(find.byKey(const Key('add-to-cart-button')));
+        await tester.pumpAndSettle();
+        expect(api.addCalls, 1);
+        expect(tester.takeException(), isNull);
+        expect(find.textContaining('disposed'), findsNothing);
+        expect(
+          container.read(cartControllerProvider).requireValue.cart.itemsCount,
+          1,
+        );
+      } finally {
+        // This scope borrows the container. Unmount its consumers first,
+        // then cancel their real CMS refresh timer before Flutter checks it.
+        await tester.pumpWidget(const SizedBox.shrink());
+        container.dispose();
+      }
     },
   );
 

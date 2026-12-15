@@ -72,6 +72,10 @@ class _CatalogOptionPanelState extends State<_CatalogOptionPanel> {
   Widget build(BuildContext context) {
     final copy = CatalogCopy.of(context);
     final theme = Theme.of(context);
+    final offered = {
+      for (final option in widget.initialSelection) option.key,
+      for (final option in widget.options) option.key,
+    };
     final options = <String, CatalogSizeOption>{
       for (final option in widget.initialSelection) option.key: option,
       for (final option in _selected.values) option.key: option,
@@ -120,69 +124,85 @@ class _CatalogOptionPanelState extends State<_CatalogOptionPanel> {
                           runSpacing: 2,
                           children: [
                             for (final option in options)
-                              FilterChip(
-                                key: Key(
-                                  '$prefix-${option.taxonomy}-${option.term}',
-                                ),
-                                label: Text(option.label),
-                                labelStyle: theme.textTheme.labelLarge
-                                    ?.copyWith(
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w500,
+                              // Selecting one chip should not repaint all of its siblings.
+                              RepaintBoundary(
+                                key: ValueKey(option.key),
+                                child: StatefulBuilder(
+                                  builder: (context, refreshChip) => FilterChip(
+                                    chipAnimationStyle: ChipAnimationStyle(
+                                      selectAnimation:
+                                          AnimationStyle.noAnimation,
+                                      avatarDrawerAnimation:
+                                          AnimationStyle.noAnimation,
+                                    ),
+                                    key: Key(
+                                      '$prefix-${option.taxonomy}-${option.term}',
+                                    ),
+                                    label: Text(option.label),
+                                    labelStyle: theme.textTheme.labelLarge
+                                        ?.copyWith(
+                                          fontSize: 13,
+                                          fontWeight: FontWeight.w500,
+                                          color:
+                                              _selected.containsKey(option.key)
+                                              ? theme.colorScheme.primary
+                                              : theme.colorScheme.onSurface,
+                                        ),
+                                    avatar:
+                                        widget.colors &&
+                                            _color(option.label) != null
+                                        ? Container(
+                                            width: 12,
+                                            height: 12,
+                                            decoration: BoxDecoration(
+                                              shape: BoxShape.circle,
+                                              color: _color(option.label),
+                                              border: Border.all(
+                                                color: theme
+                                                    .colorScheme
+                                                    .outlineVariant,
+                                              ),
+                                            ),
+                                          )
+                                        : null,
+                                    selected: _selected.containsKey(option.key),
+                                    showCheckmark: false,
+                                    visualDensity: const VisualDensity(
+                                      horizontal: -2,
+                                      vertical: -1,
+                                    ),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 4,
+                                    ),
+                                    labelPadding: const EdgeInsets.symmetric(
+                                      horizontal: 6,
+                                    ),
+                                    shape: const _SelectionBorder(),
+                                    backgroundColor: theme.colorScheme.surface,
+                                    selectedColor: theme.colorScheme.primary
+                                        .withValues(alpha: .08),
+                                    side: BorderSide(
                                       color: _selected.containsKey(option.key)
                                           ? theme.colorScheme.primary
-                                          : theme.colorScheme.onSurface,
+                                          : theme.colorScheme.outlineVariant,
+                                      width: _selected.containsKey(option.key)
+                                          ? 1.5
+                                          : 1,
                                     ),
-                                avatar:
-                                    widget.colors &&
-                                        _color(option.label) != null
-                                    ? Container(
-                                        width: 12,
-                                        height: 12,
-                                        decoration: BoxDecoration(
-                                          shape: BoxShape.circle,
-                                          color: _color(option.label),
-                                          border: Border.all(
-                                            color: theme
-                                                .colorScheme
-                                                .outlineVariant,
-                                          ),
-                                        ),
-                                      )
-                                    : null,
-                                selected: _selected.containsKey(option.key),
-                                showCheckmark: false,
-                                visualDensity: const VisualDensity(
-                                  horizontal: -2,
-                                  vertical: -1,
+                                    onSelected: (value) => refreshChip(() {
+                                      if (value) {
+                                        _selected[option.key] = option;
+                                      } else {
+                                        _selected.remove(option.key);
+                                        // A live refresh can retire a selected option.
+                                        // Drop its chip when it is no longer selected.
+                                        if (!offered.contains(option.key)) {
+                                          setState(() {});
+                                        }
+                                      }
+                                    }),
+                                  ),
                                 ),
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 4,
-                                ),
-                                labelPadding: const EdgeInsets.symmetric(
-                                  horizontal: 6,
-                                ),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                                backgroundColor: theme.colorScheme.surface,
-                                selectedColor: theme.colorScheme.primary
-                                    .withValues(alpha: .08),
-                                side: BorderSide(
-                                  color: _selected.containsKey(option.key)
-                                      ? theme.colorScheme.primary
-                                      : theme.colorScheme.outlineVariant,
-                                  width: _selected.containsKey(option.key)
-                                      ? 1.5
-                                      : 1,
-                                ),
-                                onSelected: (value) => setState(() {
-                                  if (value) {
-                                    _selected[option.key] = option;
-                                  } else {
-                                    _selected.remove(option.key);
-                                  }
-                                }),
                               ),
                           ],
                         ),
@@ -222,16 +242,46 @@ class _CatalogOptionPanelState extends State<_CatalogOptionPanel> {
   }
 
   Color? _color(String label) => switch (label.trim().toLowerCase()) {
-    'red' || 'أحمر' || 'احمر' => const Color(0xFFE47782),
-    'orange' || 'برتقالي' => const Color(0xFFEBA24E),
-    'pink' || 'وردي' || 'بينك' => const Color(0xFFDA88B8),
-    'brown' || 'بني' => const Color(0xFFAA7662),
-    'yellow' || 'أصفر' || 'اصفر' => const Color(0xFFE5CC63),
-    'blue' || 'أزرق' || 'ازرق' => const Color(0xFF83ADD6),
-    'green' || 'أخضر' || 'اخضر' => const Color(0xFF85B995),
-    'white' || 'أبيض' || 'ابيض' => Colors.white,
-    'black' || 'أسود' || 'اسود' => Colors.black,
-    'grey' || 'gray' || 'رمادي' => Colors.grey,
+    'red' || 'ط·آ£ط·آ­ط¸â€¦ط·آ±' || 'ط·آ§ط·آ­ط¸â€¦ط·آ±' => const Color(0xFFE47782),
+    'orange' || 'ط·آ¨ط·آ±ط·ع¾ط¸â€ڑط·آ§ط¸â€‍ط¸ظ¹' => const Color(0xFFEBA24E),
+    'pink' || 'ط¸ث†ط·آ±ط·آ¯ط¸ظ¹' || 'ط·آ¨ط¸ظ¹ط¸â€ ط¸ئ’' => const Color(0xFFDA88B8),
+    'brown' || 'ط·آ¨ط¸â€ ط¸ظ¹' => const Color(0xFFAA7662),
+    'yellow' || 'ط·آ£ط·آµط¸ظ¾ط·آ±' || 'ط·آ§ط·آµط¸ظ¾ط·آ±' => const Color(0xFFE5CC63),
+    'blue' || 'ط·آ£ط·آ²ط·آ±ط¸â€ڑ' || 'ط·آ§ط·آ²ط·آ±ط¸â€ڑ' => const Color(0xFF83ADD6),
+    'green' || 'ط·آ£ط·آ®ط·آ¶ط·آ±' || 'ط·آ§ط·آ®ط·آ¶ط·آ±' => const Color(0xFF85B995),
+    'white' || 'ط·آ£ط·آ¨ط¸ظ¹ط·آ¶' || 'ط·آ§ط·آ¨ط¸ظ¹ط·آ¶' => Colors.white,
+    'black' || 'ط·آ£ط·آ³ط¸ث†ط·آ¯' || 'ط·آ§ط·آ³ط¸ث†ط·آ¯' => Colors.black,
+    'grey' || 'gray' || 'ط·آ±ط¸â€¦ط·آ§ط·آ¯ط¸ظ¹' => Colors.grey,
     _ => null,
   };
+}
+
+// Material normally interpolates the chip stroke even when FilterChip's
+// selection animation is off. Snap just this stroke. Keep the same chip,
+// focus, semantics, ink feedback, and geometry during the state change.
+class _SelectionBorder extends RoundedRectangleBorder {
+  const _SelectionBorder({
+    super.side,
+    super.borderRadius = const BorderRadius.all(Radius.circular(12)),
+  });
+
+  // Keep the idle inset when the selected stroke thickens by half a
+  // pixel. A tap must not reflow the Wrap or move its neighbours.
+  @override
+  EdgeInsetsGeometry get dimensions => const EdgeInsets.all(1);
+
+  @override
+  _SelectionBorder copyWith({
+    BorderSide? side,
+    BorderRadiusGeometry? borderRadius,
+  }) => _SelectionBorder(
+    side: side ?? this.side,
+    borderRadius: borderRadius ?? this.borderRadius,
+  );
+
+  @override
+  ShapeBorder? lerpFrom(ShapeBorder? a, double t) {
+    if (a is _SelectionBorder && a.borderRadius == borderRadius) return this;
+    return super.lerpFrom(a, t);
+  }
 }

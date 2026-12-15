@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 final class StoreCatalogChangeBus {
   final _catalog = StreamController<int>.broadcast();
   int _revision = 0;
+  int get catalogRevision => _revision;
   Stream<int> get catalogChanges => _catalog.stream;
   void notifyCatalogChanged() {
     if (!_catalog.isClosed) _catalog.add(++_revision);

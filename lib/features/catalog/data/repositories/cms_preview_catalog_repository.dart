@@ -1,3 +1,4 @@
+import 'package:mobishop_store_app/core/network/store_api_exception.dart';
 import 'package:mobishop_store_app/features/catalog/domain/entities/catalog_filter_options.dart';
 import 'package:mobishop_store_app/features/catalog/domain/entities/catalog_category.dart';
 import 'package:mobishop_store_app/features/catalog/domain/entities/catalog_attribute.dart';
@@ -189,7 +190,11 @@ class CmsPreviewCatalogRepository
           return product;
         }
       }
-      throw StateError('The product is not available in the connected store.');
+      throw const CatalogRepositoryException(
+        kind: StoreApiFailureKind.notFound,
+        message: 'The product is not available in the connected store.',
+        statusCode: 404,
+      );
     }
     final List<CatalogProduct> products = await _products();
     return products.firstWhere(

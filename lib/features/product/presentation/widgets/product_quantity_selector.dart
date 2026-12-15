@@ -61,7 +61,12 @@ class ProductQuantitySelector extends StatelessWidget {
   final ProductDetailController controller;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: controller,
+    builder: (context, _) => _buildControls(context),
+  );
+
+  Widget _buildControls(BuildContext context) {
     final arabic =
         Localizations.localeOf(context).languageCode.toLowerCase() == 'ar';
     final ThemeData theme = Theme.of(context);

@@ -4,6 +4,8 @@ import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
 
+import 'catalog_snapshot_plain.dart' as plain;
+
 const _prefix = 'catalog-gzip-v1:';
 const _compressionThreshold = 32 * 1024;
 
@@ -12,6 +14,34 @@ const _compressionThreshold = 32 * 1024;
 Future<String> encodeCatalogSnapshot(String raw) async {
   if (raw.length < _compressionThreshold) return raw;
   return compute(_encode, raw, debugLabel: 'catalog-cache-encode');
+}
+
+// Pass immutable strings to the worker instead of a large object graph.
+// Joining and gzip share one isolate, as do inflation and JSON parsing.
+Future<String> writeCatalogEntries(List<String> parts) {
+  final length = parts.fold<int>(0, (sum, part) => sum + part.length);
+  if (length < _compressionThreshold) return plain.writeCatalogEntries(parts);
+  return compute(_joinAndEncode, parts, debugLabel: 'catalog-cache-encode');
+}
+
+String _joinAndEncode(List<String> parts) => _encode(parts.join());
+
+Future<Map<String, String>> readCatalogEntries(String raw, int maxCharacters) {
+  if (raw.length < _compressionThreshold && !raw.startsWith(_prefix)) {
+    return plain.readCatalogEntries(raw, maxCharacters);
+  }
+  return compute(_readEntries, (
+    raw,
+    maxCharacters,
+  ), debugLabel: 'catalog-cache-read');
+}
+
+Map<String, String> _readEntries((String, int) input) {
+  final (raw, limit) = input;
+  return plain.parseCatalogEntries(
+    raw.startsWith(_prefix) ? _decode(input) : raw,
+    limit,
+  );
 }
 
 String _encode(String raw) {

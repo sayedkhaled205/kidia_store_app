@@ -5,6 +5,18 @@ import 'mobishop_radius.dart';
 import 'mobishop_spacing.dart';
 import 'mobishop_typography.dart';
 
+// Keep Android's interactive back gesture. Avoid a full-length transition
+// for short trips to the gallery, size chart or a previously loaded list.
+class _StoreTransitions extends PredictiveBackPageTransitionsBuilder {
+  const _StoreTransitions();
+
+  @override
+  Duration get transitionDuration => const Duration(milliseconds: 145);
+
+  @override
+  Duration get reverseTransitionDuration => const Duration(milliseconds: 100);
+}
+
 abstract final class MobiShopTheme {
   static ThemeData get light {
     final colorScheme = ColorScheme.fromSeed(
@@ -18,6 +30,12 @@ abstract final class MobiShopTheme {
 
     return ThemeData(
       useMaterial3: true,
+      pageTransitionsTheme: PageTransitionsTheme(
+        builders: {
+          ...const PageTransitionsTheme().builders,
+          TargetPlatform.android: const _StoreTransitions(),
+        },
+      ),
       colorScheme: colorScheme,
       scaffoldBackgroundColor: MobiShopColors.background,
       textTheme: const TextTheme(
@@ -67,7 +85,10 @@ abstract final class MobiShopTheme {
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(MobiShopRadius.md),
-          borderSide: const BorderSide(color: MobiShopColors.primary, width: 1.5),
+          borderSide: const BorderSide(
+            color: MobiShopColors.primary,
+            width: 1.5,
+          ),
         ),
       ),
       filledButtonTheme: FilledButtonThemeData(
@@ -75,7 +96,9 @@ abstract final class MobiShopTheme {
           minimumSize: const Size(64, 52),
           backgroundColor: MobiShopColors.primary,
           foregroundColor: Colors.white,
-          textStyle: MobiShopTypography.labelLarge.copyWith(color: Colors.white),
+          textStyle: MobiShopTypography.labelLarge.copyWith(
+            color: Colors.white,
+          ),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(MobiShopRadius.md),
           ),

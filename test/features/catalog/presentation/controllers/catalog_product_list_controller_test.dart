@@ -117,7 +117,202 @@ void main() {
     expect(controller.state.availableSizes, isEmpty);
   });
 
+  test('overlapping live refreshes share one successor after facets', () async {
+    final refreshProducts = Completer<CatalogPage<CatalogProduct>>();
+    final refreshFilters = Completer<CatalogFilterData>();
+    var productReads = 0;
+    final repository = _FakeCatalogRepository(
+      products: (query) {
+        productReads++;
+        return productReads == 2
+            ? refreshProducts.future
+            : Future.value(_page(query, items: [_product(productReads)]));
+      },
+      filters: (_) => productReads == 2
+          ? refreshFilters.future
+          : Future.value(const CatalogFilterData()),
+    );
+    final controller = CatalogProductListController(
+      repository,
+      request: const CatalogProductListRequest(),
+    );
+    addTearDown(controller.dispose);
+    await controller.loadInitial();
+    await Future<void>.delayed(Duration.zero);
+
+    var reentered = false;
+    Future<void>? notifiedRefresh;
+    controller.addListener(() {
+      if (controller.state.isRefreshing && !reentered) {
+        reentered = true;
+        notifiedRefresh = controller.refreshSourceData();
+      }
+    });
+
+    final first = controller.refreshSourceData();
+    await Future<void>.delayed(Duration.zero);
+    expect(productReads, 2);
+    expect(notifiedRefresh, isNotNull);
+    final second = controller.refreshSourceData();
+    final third = controller.refreshSourceData();
+    expect(second, same(notifiedRefresh));
+    expect(third, same(second));
+    expect(first, isNot(same(second)));
+
+    refreshProducts.complete(
+      _page(repository.productQueries.last, items: [_product(2)]),
+    );
+    await Future<void>.delayed(Duration.zero);
+    expect(controller.state.items.single.id, 2);
+    expect(productReads, 2);
+    refreshFilters.complete(const CatalogFilterData());
+
+    await first;
+    await Future.wait([second, third]);
+    expect(productReads, 3);
+    expect(controller.state.items.single.id, 3);
+  });
+
+  test('live refresh lets active manual paging finish first', () async {
+    final requestedPage = Completer<CatalogPage<CatalogProduct>>();
+    final repository = _FakeCatalogRepository(
+      products: (query) {
+        if (query.page == 2 && !requestedPage.isCompleted) {
+          return requestedPage.future;
+        }
+        return Future.value(
+          _page(query, items: [_product(query.page)], totalPages: 2),
+        );
+      },
+    );
+    final controller = CatalogProductListController(
+      repository,
+      request: const CatalogProductListRequest(pageSize: 1),
+    );
+    addTearDown(controller.dispose);
+    await controller.loadInitial();
+
+    final paging = controller.loadPage(2);
+    final refresh = controller.refreshSourceData();
+    await Future<void>.delayed(Duration.zero);
+    expect(repository.productQueries.map((query) => query.page), [1, 2]);
+    expect(controller.state.isInitialLoading, isTrue);
+    requestedPage.complete(
+      _page(
+        repository.productQueries.last,
+        items: [_product(2)],
+        totalPages: 2,
+      ),
+    );
+    await paging;
+    await refresh;
+
+    expect(repository.productQueries.map((query) => query.page), [1, 2, 2]);
+    expect(controller.state.page, 2);
+    expect(controller.state.items.single.id, 2);
+  });
+
+  test('empty catalog source replays wait for their own metadata', () async {
+    final filters = Completer<CatalogFilterData>();
+    var replay = false;
+    final repository = _FakeCatalogRepository(
+      products: (query) async => _page(query, items: [], totalItems: 0),
+      filters: (_) =>
+          replay ? filters.future : Future.value(const CatalogFilterData()),
+    );
+    final controller = CatalogProductListController(
+      repository,
+      request: const CatalogProductListRequest(),
+    );
+    addTearDown(controller.dispose);
+    await controller.loadInitial();
+    await Future<void>.delayed(Duration.zero);
+
+    replay = true;
+    final first = controller.refreshSourceData();
+    await Future<void>.delayed(Duration.zero);
+    final second = controller.refreshSourceData();
+    await Future<void>.delayed(Duration.zero);
+    expect(repository.productQueries, hasLength(2));
+
+    filters.complete(const CatalogFilterData(minimumPriceMinor: '50'));
+    await Future.wait([first, second]);
+    expect(repository.productQueries, hasLength(3));
+    expect(controller.state.filterData?.minimumPriceMinor, '50');
+  });
+
   group('CatalogProductListController', () {
+    test(
+      'initial products publish before optional facets are requested',
+      () async {
+        final products = Completer<CatalogPage<CatalogProduct>>();
+        final filters = Completer<CatalogFilterData>();
+        final visibleIdsAtFacetRequests = <List<int>>[];
+        late final CatalogProductListController controller;
+        final repository = _FakeCatalogRepository(
+          products: (_) => products.future,
+          filters: (_) {
+            visibleIdsAtFacetRequests.add(
+              controller.state.items.map((product) => product.id).toList(),
+            );
+            return filters.future;
+          },
+        );
+        controller = CatalogProductListController(
+          repository,
+          request: const CatalogProductListRequest(collection: 'sale'),
+        );
+        addTearDown(controller.dispose);
+
+        final loading = controller.loadInitial();
+        expect(visibleIdsAtFacetRequests, isEmpty);
+        expect(repository.productQueries.single.onSale, isTrue);
+        products.complete(
+          _page(repository.productQueries.single, items: [_product(10)]),
+        );
+        await loading;
+        expect(visibleIdsAtFacetRequests, [
+          [10],
+        ]);
+        expect(controller.state.items.single.id, 10);
+        expect(controller.state.filterData, isNull);
+
+        filters.complete(const CatalogFilterData(minimumPriceMinor: '50'));
+        await Future<void>.delayed(Duration.zero);
+        expect(controller.state.filterData?.minimumPriceMinor, '50');
+      },
+    );
+    test('failed initial products skip facets and retry starts them', () async {
+      var attempts = 0;
+      var filterRequests = 0;
+      final repository = _FakeCatalogRepository(
+        products: (query) async {
+          if (++attempts == 1) throw StateError('Products unavailable');
+          return _page(query, items: [_product(10)]);
+        },
+        filters: (_) async {
+          filterRequests++;
+          return const CatalogFilterData(minimumPriceMinor: '50');
+        },
+      );
+      final controller = CatalogProductListController(
+        repository,
+        request: const CatalogProductListRequest(),
+      );
+      addTearDown(controller.dispose);
+
+      await controller.loadInitial();
+      expect(controller.state.error, isA<StateError>());
+      expect(filterRequests, 0);
+
+      await controller.loadInitial();
+      await Future<void>.delayed(Duration.zero);
+      expect(controller.state.error, isNull);
+      expect(controller.state.items.single.id, 10);
+      expect(filterRequests, 1);
+      expect(controller.state.filterData?.minimumPriceMinor, '50');
+    });
+
     test(
       'failed facets keep products usable without inventing stock choices',
       () async {
@@ -228,6 +423,7 @@ void main() {
         );
         addTearDown(controller.dispose);
         await controller.loadInitial();
+        await Future<void>.delayed(Duration.zero);
         expect(controller.state.availableSizes, [small, large]);
         await controller.applySize(small);
         expect(controller.state.availableSizes, [small, large]);
@@ -267,10 +463,15 @@ void main() {
     });
     test('late old search cannot restore stale choices', () async {
       final pending = Completer<CatalogPage<CatalogProduct>>();
+      final facetSearches = <String>[];
       final repository = _FakeCatalogRepository(
         products: (q) => q.search == 'old'
             ? pending.future
             : Future.value(_page(q, items: [_product(2)])),
+        filters: (q) async {
+          facetSearches.add(q.search);
+          return const CatalogFilterData();
+        },
       );
       final controller = CatalogProductListController(
         repository,
@@ -289,6 +490,7 @@ void main() {
       expect(controller.state.items.single.id, 2);
       expect(controller.state.availableSizes, isEmpty);
       expect(controller.state.availableColors, isEmpty);
+      expect(facetSearches, ['new']);
     });
     test('new search drops old choices and empty search stays idle', () async {
       final repository = _FakeCatalogRepository(
@@ -301,6 +503,7 @@ void main() {
       );
       addTearDown(controller.dispose);
       await controller.submitSearch('old');
+      await Future<void>.delayed(Duration.zero);
       expect(controller.state.availableSizes, isNotEmpty);
       expect(controller.state.availableColors, isNotEmpty);
       await controller.submitSearch('new');
@@ -326,6 +529,7 @@ void main() {
         );
         addTearDown(controller.dispose);
         await controller.loadInitial();
+        await Future<void>.delayed(Duration.zero);
         final sizes = controller.state.availableSizes;
         await controller.applySize(sizes.first);
         expect(controller.state.availableSizes, sizes);
@@ -803,6 +1007,7 @@ void main() {
           ),
         );
         await controller.applyColor(controller.state.availableColors.single);
+        await Future<void>.delayed(Duration.zero);
         await controller.applySize(controller.state.availableSizes.last);
         var query = repository.productQueries.last;
         expect(query.attributes.map((a) => a.taxonomy), [
@@ -843,6 +1048,7 @@ void main() {
             );
 
         await controller.loadInitial();
+        await Future<void>.delayed(Duration.zero);
         expect(
           controller.state.availableSizes.map(
             (CatalogSizeOption item) => item.label,
