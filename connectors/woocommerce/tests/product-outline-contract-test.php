@@ -110,6 +110,23 @@ foreach ( array( 'catalog', 'wishlist' ) as $outline_page ) {
 	}
 	unset( $GLOBALS['mobishop_page_options'][ 'mobishop_page_layout_' . $outline_page ] );
 }
+$product_layout = $store->get_layout( 'product' );
+foreach ( $product_layout['elements'] as &$element ) {
+	if ( 'product_summary' === $element['type'] ) {
+		mobishop_page_assert( $element['settings']['show_brand'] && $element['settings']['show_tags'], 'Brand and product type should be visible by default.' );
+		$element['settings']['show_brand'] = false;
+		$element['settings']['show_tags'] = false;
+	} elseif ( 'variations' === $element['type'] ) {
+		mobishop_page_assert( $element['settings']['show_available_quantity'] && '#D92D20' === $element['settings']['available_quantity_color'], 'Missing available quantity defaults.' );
+		$element['settings']['show_available_quantity'] = false;
+		$element['settings']['available_quantity_color'] = '#6DA394';
+	}
+}
+unset( $element );
+$store->save_layout( 'product', $product_layout );
+$settings = array_column( $store->get_layout( 'product' )['elements'], 'settings', 'type' );
+mobishop_page_assert( false === $settings['product_summary']['show_brand'] && false === $settings['product_summary']['show_tags'], 'Hidden product metadata should remain hidden after reload.' );
+mobishop_page_assert( false === $settings['variations']['show_available_quantity'] && '#6DA394' === $settings['variations']['available_quantity_color'], 'The merchant quantity color must persist even when hidden.' );
 foreach ( array( new MobiShop_Product_Carousel_Block(), new MobiShop_Product_Grid_Block() ) as $outline_block ) {
 	mobishop_home_assert( '#347A89' === $outline_block->get_default_settings()['card_outline_color'], 'Home product outlines must default to merchant brand.' );
 	foreach ( array( '#DC713A', 'invalid' ) as $outline_value ) {

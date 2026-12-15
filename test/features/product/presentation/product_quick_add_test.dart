@@ -108,12 +108,11 @@ void main() {
   });
 
   testWidgets(
-    'published photo tiles show selection in one frame without resizing',
+    'photo variants use matching squares in quick add without a chart',
     (tester) async {
       await tester.pumpWidget(
         _configuredApp(
           variableProduct,
-          optionStyle: 'tiles',
           variations: [
             for (final variation in testVariations)
               CatalogVariation(
@@ -130,27 +129,56 @@ void main() {
       await _openQuickAdd(tester, variableProduct.id);
       final color = find.byKey(const Key('product-option-pa_color-red'));
       final size = find.byKey(const Key('product-option-pa_size-s'));
-      final colorSize = tester.getSize(color);
-      final sizeSize = tester.getSize(size);
-      for (final option in [color, size]) {
-        final material = find.descendant(
-          of: option,
-          matching: find.byType(Material),
-        );
-        Material tile() => tester.widget<Material>(material.first);
-        final before = (tile().shape! as RoundedRectangleBorder).side;
-        await tester.tap(option);
-        await tester.pump();
-        final after = (tile().shape! as RoundedRectangleBorder).side;
-        expect(tile().animationDuration, Duration.zero);
-        expect(after.width, greaterThan(before.width));
-        expect(tester.getSize(color), colorSize);
-        expect(tester.getSize(size), sizeSize);
-        await tester.pumpAndSettle();
-      }
+      expect(tester.getSize(color), const Size.square(52));
+      expect(tester.getSize(size), tester.getSize(color));
+      await tester.tap(color);
+      await tester.pumpAndSettle();
+      await tester.tap(size);
+      await tester.pumpAndSettle();
+      expect(tester.getSize(size), tester.getSize(color));
       expect(tester.takeException(), isNull);
     },
   );
+
+  for (final visible in [true, false]) {
+    testWidgets(
+      'quick add uses builder availability settings (visible: $visible)',
+      (tester) async {
+        await tester.pumpWidget(
+          _configuredApp(
+            variableProduct,
+            showAvailability: visible,
+            availabilityColor: '#427b9D',
+            variations: [
+              for (final variation in testVariations)
+                CatalogVariation(
+                  id: variation.id,
+                  attributes: variation.attributes,
+                  isInStock: variation.isInStock,
+                  maxPurchaseQuantity: 10,
+                ),
+            ],
+          ),
+        );
+        await _openQuickAdd(tester, variableProduct.id);
+        await tester.tap(find.text('Red'));
+        await tester.pump();
+        await tester.tap(find.text('Small'));
+        await tester.pump();
+        final notice = find.byKey(
+          const Key('selected-variation-available-quantity'),
+        );
+        expect(notice, visible ? findsOneWidget : findsNothing);
+        if (visible) {
+          expect(
+            tester.widget<Text>(notice).style?.color,
+            const Color(0xFF427B9D),
+          );
+          expect(tester.widget<Text>(notice).data, 'Available to order: 10');
+        }
+      },
+    );
+  }
 
   testWidgets(
     'variant quantity follows options and respects variation limits',
@@ -328,7 +356,8 @@ Widget _configuredApp(
   CatalogProduct product, {
   List<CatalogVariation> variations = const [],
   bool showQuantity = true,
-  String? optionStyle,
+  bool showAvailability = true,
+  String availabilityColor = '',
   bool variationsEnabled = true,
   ValueChanged<ProductPurchaseSelection>? onAdd,
 }) {
@@ -351,7 +380,8 @@ Widget _configuredApp(
                 enabled: variationsEnabled,
                 settings: {
                   'show_quantity': showQuantity,
-                  'style': ?optionStyle,
+                  'show_available_quantity': showAvailability,
+                  'available_quantity_color': availabilityColor,
                 },
               ),
             ],

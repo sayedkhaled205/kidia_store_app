@@ -367,6 +367,8 @@ class CmsPreviewCatalogRepository
             summary: '${json['summary'] ?? ''}',
             description: '${json['description'] ?? ''}',
             sku: '${json['sku'] ?? ''}',
+            sizeChart: CatalogProductModel.parseSizeChart(json['extensions']),
+            hasSizeGuideService: CatalogProductModel.hasMeasurementService(json['extensions']),
             ean: json['global_unique_id'] is String
                 ? (json['global_unique_id'] as String).trim()
                 : '',

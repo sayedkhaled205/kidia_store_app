@@ -7,6 +7,16 @@ import 'package:mobishop_store_app/features/catalog/domain/entities/catalog_vari
 
 enum CatalogStockStatus { inStock, outOfStock, onBackorder, unknown }
 
+typedef SizeChartRow = ({String size, List<String> values});
+
+/// A product's saved centimetre measurements, independent of stock and price.
+class CatalogSizeChart {
+  const CatalogSizeChart({required this.columns, required this.rows});
+
+  final List<String> columns;
+  final List<SizeChartRow> rows;
+}
+
 class CatalogProduct {
   const CatalogProduct({
     required this.id,
@@ -36,6 +46,9 @@ class CatalogProduct {
     this.tags = const <CatalogTagOption>[],
     this.attributes = const <CatalogProductAttribute>[],
     this.variations = const <CatalogVariation>[],
+    this.sizeChart,
+    this.hasSizeGuideService = false,
+    this.hasSizeGuideRevisionFile = false,
   });
 
   final int id;
@@ -69,6 +82,9 @@ class CatalogProduct {
   final List<CatalogTagOption> tags;
   final List<CatalogProductAttribute> attributes;
   final List<CatalogVariation> variations;
+  final CatalogSizeChart? sizeChart;
+  final bool hasSizeGuideService;
+  final bool hasSizeGuideRevisionFile;
 
   CatalogImage? get primaryImage => images.isEmpty ? null : images.first;
   bool get hasVariations => variations.isNotEmpty || type == 'variable';

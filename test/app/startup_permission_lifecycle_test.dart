@@ -8,7 +8,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mobishop_store_app/app/main_shell.dart';
 import 'package:mobishop_store_app/core/analytics/mobile_analytics.dart';
 import 'package:mobishop_store_app/core/config/app_config.dart';
-import 'package:mobishop_store_app/core/app_design/app_design_bundle58.dart';
 import 'package:mobishop_store_app/core/app_design/live_app_design.dart';
 import 'package:mobishop_store_app/core/app_design/live_app_design_provider.dart';
 import 'package:mobishop_store_app/core/commerce/commerce_connection.dart';
@@ -83,15 +82,13 @@ class EmptyDesignCache implements LiveDesignCache {
 class TestDesignNotifier extends LiveDesignNotifier {
   TestDesignNotifier(this.engine);
   final LiveAppDesign engine;
-  @override
-  AppDesignBundle58? build() {
-    ref.onDispose(engine.dispose);
-    return null;
-  }
+  int creations = 0;
 
   @override
-  void configure(bool active, bool safe) =>
-      engine.configure(active: active, safeToApply: safe);
+  LiveAppDesign createEngine() {
+    creations++;
+    return engine;
+  }
 }
 
 class _SignedOut extends AuthController {
@@ -101,6 +98,38 @@ class _SignedOut extends AuthController {
 
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
+  test(
+    'reading the embedded design and background events keep updates idle',
+    () async {
+      final transport = DesignTransport();
+      final notifier = TestDesignNotifier(
+        LiveAppDesign(
+          transport: transport,
+          cache: EmptyDesignCache(),
+          platform: CommercePlatform.wooCommerce,
+          origin: Uri.parse('https://example.invalid'),
+        ),
+      );
+      final container = ProviderContainer.test(
+        overrides: [liveAppDesignProvider.overrideWith(() => notifier)],
+      );
+      expect(container.read(liveAppDesignProvider), isNull);
+      notifier.configure(false, true);
+      expect(notifier.creations, 0);
+      expect(transport.calls, 0);
+      notifier.configure(true, false);
+      notifier.configure(true, true);
+      await pumpEventQueue();
+      expect(notifier.creations, 1);
+      expect(transport.calls, 1);
+      notifier.configure(false, true);
+      notifier.configure(true, true);
+      await pumpEventQueue();
+      expect(notifier.creations, 1);
+      expect(transport.calls, 2);
+    },
+  );
+
   testWidgets(
     'resume protects Home reads while live updates and recovery still run',
     (tester) async {
@@ -238,16 +267,23 @@ void main() {
       expect(designTransport.calls, 1);
       expect(deletionRecoveryReads, initialRecoveryReads + 1);
       Future<void> backgroundAndResume() async {
-        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.inactive,
+        );
         tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
         tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
         await tester.pump();
         tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
-        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
-        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.inactive,
+        );
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
         await tester.pump();
         await tester.pump();
       }
+
       await backgroundAndResume();
       expect(homeReads, initialReads);
       expect(

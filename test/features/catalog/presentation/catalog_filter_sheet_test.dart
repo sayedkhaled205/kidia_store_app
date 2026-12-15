@@ -22,6 +22,7 @@ Future<void> open(
   WidgetTester tester, {
   String language = 'en',
   double scale = 1,
+  bool disableAnimations = false,
   bool showSizes = true,
   CatalogProductFilters initial = const CatalogProductFilters(),
   Future<CatalogFilterOptions> Function()? load,
@@ -38,9 +39,10 @@ Future<void> open(
       supportedLocales: const [Locale('en'), Locale('ar')],
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
       builder: (context, child) => MediaQuery(
-        data: MediaQuery.of(
-          context,
-        ).copyWith(textScaler: TextScaler.linear(scale)),
+        data: MediaQuery.of(context).copyWith(
+          textScaler: TextScaler.linear(scale),
+          disableAnimations: disableAnimations,
+        ),
         child: controls == null
             ? child!
             : ValueListenableBuilder<Map<String, dynamic>>(
@@ -85,6 +87,23 @@ Future<void> tap(WidgetTester tester, Finder finder) async {
 }
 
 void main() {
+  testWidgets('filter panel opens quickly and respects reduced motion', (
+    tester,
+  ) async {
+    for (final reduce in [false, true]) {
+      await open(tester, disableAnimations: reduce);
+      final sheet = find.byType(CatalogProductFilterSheet);
+      final route = ModalRoute.of(tester.element(sheet))!;
+      expect(
+        route.transitionDuration,
+        reduce ? Duration.zero : const Duration(milliseconds: 100),
+      );
+      await tester.tap(find.byIcon(Icons.close));
+      await tester.pumpAndSettle();
+      expect(sheet, findsNothing);
+    }
+  });
+
   testWidgets(
     'late filter metadata exposes selectable brand and keeps its exact id',
     (tester) async {

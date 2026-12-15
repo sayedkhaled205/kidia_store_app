@@ -5,7 +5,7 @@ Requires at least: 6.4
 Tested up to: 7.1
 Requires PHP: 8.0
 Requires Plugins: woocommerce
-Stable tag: 1.46.146
+Stable tag: 1.46.147
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -99,6 +99,9 @@ No. Store checkout is handled by the payment methods configured in WooCommerce, 
 Yes. Application language, direction, typography, and other visual settings can be configured from the builder.
 
 == Changelog ==
+
+= 1.46.147 =
+* Save brand and product type visibility and the available quantity text color and visibility in product layouts.
 
 = 1.46.146 =
 * Keep unrelated mobile checkouts from blocking one another. Preserve each buyer's lock and recover confirmed pre-payment stock shortages without retrying uncertain payments.

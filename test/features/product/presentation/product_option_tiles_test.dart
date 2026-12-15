@@ -13,6 +13,95 @@ import '../support/product_test_data.dart';
 
 void main() {
   for (final direction in TextDirection.values) {
+    testWidgets(
+      'photo captions stay on one line and clear on press $direction',
+      (tester) async {
+        final controller = ProductDetailController(
+          productId: 42,
+          repository: ProductFakeCatalogRepository(
+            product: variableProduct,
+            variations: [
+              for (final item in testVariations)
+                CatalogVariation(
+                  id: item.id,
+                  isInStock: item.isInStock,
+                  attributes: item.attributes,
+                  image: CatalogImage(
+                    source: Uri.parse('https://example.com/${item.id}.jpg'),
+                  ),
+                ),
+            ],
+          ),
+        );
+        addTearDown(controller.dispose);
+        await controller.load();
+        await tester.pump();
+        const group = ProductOptionGroup(
+          key: 'pa_color',
+          label: 'Color',
+          values: [
+            ProductOptionValue(value: 'red', label: 'dark orange'),
+            ProductOptionValue(value: 'blue', label: 'أزرق داكن'),
+          ],
+        );
+        for (final scale in [1.0, 1.8]) {
+          await tester.pumpWidget(
+            MaterialApp(
+              home: Scaffold(
+                body: Directionality(
+                  textDirection: direction,
+                  child: MediaQuery(
+                    data: MediaQueryData(textScaler: TextScaler.linear(scale)),
+                    child: SizedBox(
+                      width: 288,
+                      child: AnimatedBuilder(
+                        animation: controller,
+                        builder: (_, _) => ProductOptionTiles(
+                          controller: controller,
+                          group: group,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+          final red = find.byKey(const Key('product-option-pa_color-red'));
+          final blue = find.byKey(const Key('product-option-pa_color-blue'));
+          for (final option in group.values) {
+            final caption = find.text(option.label);
+            final text = tester.widget<Text>(caption);
+            expect(text.maxLines, 1);
+            expect(text.softWrap, isFalse);
+            expect(
+              find.ancestor(of: caption, matching: find.byType(FittedBox)),
+              findsOneWidget,
+            );
+            final ink = tester.widget<InkWell>(
+              find.ancestor(of: caption, matching: find.byType(InkWell)),
+            );
+            expect(ink.highlightColor, Colors.transparent);
+            expect(ink.splashFactory, NoSplash.splashFactory);
+          }
+          expect(
+            (tester.getCenter(red).dx - tester.getCenter(blue).dx).abs(),
+            greaterThan(tester.getSize(red).width + 8),
+          );
+          final style = tester.widget<Text>(find.text('dark orange')).style;
+          await tester.tap(find.text('dark orange'));
+          await tester.pump();
+          expect(controller.selectedAttributes['pa_color'], 'red');
+          expect(tester.widget<Text>(find.text('dark orange')).style, style);
+          final material = tester.widget<Material>(
+            find.descendant(of: red, matching: find.byType(Material)).first,
+          );
+          expect((material.shape! as RoundedRectangleBorder).side.width, 1.5);
+          expect(tester.takeException(), isNull);
+        }
+      },
+    );
+
     for (final width in [320.0, 360.0, 390.0, 844.0, 768.0, 1024.0]) {
       for (final scale in [1.0, 1.8]) {
         testWidgets('compact sizes $width $scale $direction', (tester) async {
@@ -105,12 +194,12 @@ void main() {
             ),
             findsNothing,
           );
-          expect(tester.getSize(first).width, greaterThanOrEqualTo(44));
-          expect(
-            tester.getSize(first).height,
-            greaterThan(tester.getSize(first).width),
-          );
-          if ((width >= 360 && scale == 1) || width >= 768) {
+          final expected = Size.square(52 * scale);
+          expect(tester.getSize(first), expected);
+          expect(tester.getSize(last), expected);
+          final rowWidth =
+              expected.width * sizes.length + 8 * (sizes.length - 1);
+          if (width - 36 >= rowWidth) {
             expect(tester.getTopLeft(first).dy, tester.getTopLeft(last).dy);
           } else {
             expect(
@@ -198,7 +287,14 @@ void main() {
         find.descendant(of: soldOut, matching: find.byType(AppNetworkImage)),
         findsOneWidget,
       );
+      final caption = find.byKey(const Key('product-color-name-pa_color-blue'));
+      expect(tester.widget<Text>(caption).data, 'Blue');
+      expect(
+        tester.getRect(caption).top,
+        greaterThan(tester.getRect(soldOut).bottom),
+      );
       await tester.tap(soldOut);
+      await tester.tap(caption);
       expect(controller.selectedAttributes, isEmpty);
     },
   );
@@ -256,13 +352,21 @@ void main() {
         tester.widget<AppNetworkImage>(find.byType(AppNetworkImage)).imageUrl,
         redMedium.thumbnail.toString(),
       );
-      expect(find.text('Red'), findsOneWidget);
-      expect(
-        tester.getBottomLeft(find.text('Red')).dy,
-        lessThan(tester.getTopLeft(find.byType(AppNetworkImage)).dy),
-      );
+      final red = find.byKey(const Key('product-option-pa_color-red'));
+      expect(tester.getSize(red), const Size.square(52));
+      expect(find.byTooltip('Red'), findsOneWidget);
       expect(find.text('Blue'), findsOneWidget);
-      await tester.tap(find.byKey(const Key('product-option-pa_color-red')));
+      final caption = find.byKey(const Key('product-color-name-pa_color-red'));
+      expect(tester.widget<Text>(caption).data, 'Red');
+      expect(
+        tester.getCenter(caption).dx,
+        closeTo(tester.getCenter(red).dx, .01),
+      );
+      expect(
+        tester.getRect(caption).top,
+        greaterThan(tester.getRect(red).bottom),
+      );
+      await tester.tap(caption);
       expect(controller.selectedAttributes['pa_color'], 'red');
       expect(controller.selectedAttributes['pa_size'], isNull);
       expect(controller.canAddToCart, isFalse);

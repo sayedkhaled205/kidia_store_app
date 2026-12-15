@@ -1,6 +1,9 @@
 import 'dart:async';
 import '../../../support/viewport_rotation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:mobishop_store_app/core/commerce/commerce_connection.dart';
+import 'package:mobishop_store_app/core/config/app_config.dart';
 import 'package:mobishop_store_app/features/catalog/domain/entities/catalog_image.dart';
 import 'package:mobishop_store_app/features/product/presentation/product_image_gallery.dart';
 import 'package:mobishop_store_app/shared/widgets/common/app_network_image.dart';
@@ -24,67 +27,576 @@ import 'package:mobishop_store_app/features/page_builder/presentation/providers/
 import 'package:mobishop_store_app/features/product/application/product_detail_controller.dart';
 import 'package:mobishop_store_app/features/product/presentation/product_detail_screen.dart';
 import 'package:mobishop_store_app/features/page_builder/presentation/widgets/cms_page_chrome.dart';
+import 'package:mobishop_store_app/features/page_builder/presentation/widgets/preview_edit_region.dart';
 
 import '../support/product_test_data.dart';
 
 void main() {
-  testWidgets('opens the exact product tag from beside the brand', (
-    tester,
-  ) async {
-    _useTallSurface(tester);
-    const tag = CatalogTagOption(id: 243, label: 'ملابس شتوي & نوم');
-    final repository = ProductFakeCatalogRepository(
-      product: const CatalogProduct(
-        id: 41,
-        name: 'Everyday Dress',
-        slug: 'everyday-dress',
-        type: 'simple',
-        prices: testMoney,
-        brands: [CatalogCategory(id: 7, name: 'Kidia', slug: 'kidia')],
-        tags: [tag],
-      ),
-    );
-    final router = GoRouter(
-      routes: [
-        GoRoute(
-          path: '/',
-          builder: (context, state) =>
-              ProductDetailScreen(productId: 41, repository: repository),
+  for (final locale in ['en', 'ar']) {
+    testWidgets('brand and product type links follow platform in $locale', (
+      tester,
+    ) async {
+      final isArabic = locale == 'ar';
+      await tester.binding.setSurfaceSize(const Size(390, 1800));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      const tag = CatalogTagOption(id: 243, label: 'ملابس شتوي & نوم');
+      final repository = ProductFakeCatalogRepository(
+        product: CatalogProduct(
+          id: 41,
+          name: 'Everyday Dress',
+          slug: 'everyday-dress',
+          type: 'simple',
+          prices: testMoney,
+          brands: const [
+            CatalogCategory(id: 7, name: 'G&amp;S', slug: 'kidia'),
+          ],
+          tags: [
+            if (isArabic)
+              const CatalogTagOption(
+                id: 242,
+                label: 'مجموعة الملابس الشتوية الجديدة',
+              ),
+            tag,
+          ],
         ),
-        GoRoute(
-          path: '/tag/:tagId',
-          builder: (context, state) => Scaffold(
-            body: Text(
-              '${state.pathParameters['tagId']} ${state.uri.queryParameters['name']}',
+      );
+      final router = GoRouter(
+        routes: [
+          GoRoute(
+            path: '/',
+            builder: (context, state) =>
+                ProductDetailScreen(productId: 41, repository: repository),
+          ),
+          GoRoute(
+            path: '/brand/:brandId',
+            builder: (context, state) => Scaffold(
+              body: Text(
+                '${state.pathParameters['brandId']} ${state.uri.queryParameters['name']}',
+              ),
             ),
           ),
-        ),
-      ],
-    );
-    addTearDown(router.dispose);
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: [
-          cmsPageLayoutProvider(
-            'product',
-          ).overrideWithValue(AsyncData(CmsPageLayout.fallback('product'))),
+          GoRoute(
+            path: '/tag/:tagId',
+            builder: (context, state) => Scaffold(
+              body: Text(
+                '${state.pathParameters['tagId']} ${state.uri.queryParameters['name']}',
+              ),
+            ),
+          ),
         ],
-        child: MaterialApp.router(routerConfig: router),
-      ),
-    );
-    await tester.pumpAndSettle();
+      );
+      addTearDown(router.dispose);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            cmsPageLayoutProvider(
+              'product',
+            ).overrideWithValue(AsyncData(CmsPageLayout.fallback('product'))),
+          ],
+          child: MaterialApp.router(
+            locale: Locale(locale),
+            supportedLocales: const [Locale('en'), Locale('ar')],
+            localizationsDelegates: GlobalMaterialLocalizations.delegates,
+            routerConfig: router,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
 
-    final brand = find.byKey(const Key('product-brand-section'));
-    final chip = find.descendant(
-      of: brand,
-      matching: find.widgetWithText(ActionChip, tag.label),
+      final brand = find.byKey(const Key('product-brand-section'));
+      final brandLink = find.byKey(const ValueKey('product-brand-7'));
+      final tagLink = find.byKey(ValueKey('product-tag-${tag.id}'));
+      final brandName = find.descendant(of: brand, matching: find.text('G&S'));
+      final tagLabel = find.descendant(
+        of: find.byKey(const Key('product-tags-section')),
+        matching: find.text(tag.label),
+      );
+      final tagsHeading = find.descendant(
+        of: find.byKey(const Key('product-tags-section')),
+        matching: find.text(isArabic ? 'نوع المنتج:' : 'Product type:'),
+      );
+      expect(
+        tester.widget<Text>(tagLabel).style,
+        tester.widget<Text>(brandName).style,
+      );
+      final types = find.byKey(const Key('product-tags-section'));
+      for (final width in [320.0, 390.0]) {
+        await tester.binding.setSurfaceSize(Size(width, 1800));
+        await tester.pumpAndSettle();
+        final tagBounds = tester.getRect(tagLabel);
+        expect(tagBounds.left, greaterThanOrEqualTo(0));
+        expect(tagBounds.right, lessThanOrEqualTo(width));
+        expect(tester.widget<Text>(tagLabel).maxLines, 1);
+        expect(tester.widget<Text>(tagLabel).softWrap, isFalse);
+        expect(
+          tester.getCenter(tagLabel).dy,
+          closeTo(tester.getCenter(brandName).dy, 0.5),
+        );
+        expect(tagLabel.hitTestable(), findsOneWidget);
+        expect(
+          isArabic
+              ? tester.getTopLeft(brand).dx - tester.getTopRight(types).dx
+              : tester.getTopLeft(types).dx - tester.getTopRight(brand).dx,
+          closeTo(24, 0.01),
+        );
+        expect(tester.takeException(), isNull);
+      }
+      await tester.binding.setSurfaceSize(const Size(1024, 1800));
+      await tester.pumpAndSettle();
+      // A compact brand and name retain the original single-line spacing.
+
+      expect(
+        isArabic
+            ? tester.getTopLeft(brandName).dx -
+                  tester.getTopRight(tagsHeading).dx
+            : tester.getTopLeft(tagsHeading).dx -
+                  tester.getTopRight(brandName).dx,
+        closeTo(24, 0.01),
+      );
+      expect(
+        tester.getSize(brand).height,
+        tester.getSize(brandName).height + 20,
+      );
+      await tester.binding.setSurfaceSize(const Size(390, 1800));
+      await tester.pumpAndSettle();
+      if (AppConfig.commercePlatform == CommercePlatform.wooCommerce) {
+        await tester.tap(brandLink);
+        await tester.pumpAndSettle();
+        expect(find.text('7 G&S'), findsOneWidget);
+        router.pop();
+        await tester.pumpAndSettle();
+      } else {
+        expect(brandLink, findsNothing);
+        await tester.tap(brandName);
+        await tester.pumpAndSettle();
+        expect(router.canPop(), isFalse);
+        expect(brandName, findsOneWidget);
+      }
+
+      // The app router registers the tag destination only for WooCommerce.
+      if (AppConfig.commercePlatform != CommercePlatform.wooCommerce) {
+        expect(tagLink, findsNothing);
+        await tester.tap(tagLabel);
+        await tester.pumpAndSettle();
+        expect(router.canPop(), isFalse);
+        return;
+      }
+      if (isArabic) {
+        expect(
+          find.byKey(const ValueKey('product-tag-242')).hitTestable(),
+          findsOneWidget,
+        );
+      }
+      expect(tagLink.hitTestable(), findsOneWidget);
+      await tester.tap(tagLink);
+      await tester.pumpAndSettle();
+      expect(find.text('243 ${tag.label}'), findsOneWidget);
+    });
+  }
+
+  const saleProduct = CatalogProduct(
+    id: 41,
+    name: 'Baby outfit',
+    slug: 'baby-outfit',
+    type: 'simple',
+    prices: testMoney,
+    averageRating: 4.9,
+    reviewCount: 707,
+    sku: 'JU43-1',
+    ean: '13229',
+    brands: [CatalogCategory(id: 7, name: 'Kidia', slug: 'kidia')],
+    tags: [CatalogTagOption(id: 243, label: 'Winter collection')],
+  );
+  for (final language in ['ar', 'en']) {
+    testWidgets('product price and code pairs stay inline in $language', (
+      tester,
+    ) async {
+      await tester.binding.setSurfaceSize(const Size(320, 1700));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(
+        _testApp(
+          ProductDetailScreen(
+            productId: saleProduct.id,
+            repository: ProductFakeCatalogRepository(product: saleProduct),
+          ),
+          locale: Locale(language),
+          productLayout: _withPresentation({
+            'product_summary': {
+              'show_sku': true,
+              'show_ean': true,
+              'show_regular_price': true,
+              'show_price': true,
+              'show_rating': true,
+            },
+          }),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final sku = find.byKey(const Key('product-sku'));
+      final code = find.byKey(const Key('product-ean'));
+      final price = find.byKey(const Key('product-current-price'));
+      final previous = find.byKey(const Key('product-regular-price'));
+      final panel = find.byKey(const Key('product-brand-section'));
+      final brand = find.text(
+        language == 'ar' ? 'العلامة التجارية:' : 'Brand:',
+      );
+      final type = find.text(
+        language == 'ar' ? 'نوع المنتج:' : 'Product type:',
+      );
+      double start(Finder widget) => language == 'ar'
+          ? tester.getRect(widget).right
+          : tester.getRect(widget).left;
+      for (final width in [320.0, 390.0]) {
+        await tester.binding.setSurfaceSize(Size(width, 1700));
+        await tester.pumpAndSettle();
+        for (final (first, next) in [(price, previous), (sku, code)]) {
+          final a = tester.getRect(first);
+          final b = tester.getRect(next);
+          expect(a.center.dy, closeTo(b.center.dy, 0.5));
+          expect(
+            language == 'ar' ? a.left > b.right : b.left > a.right,
+            isTrue,
+          );
+        }
+        expect(start(sku), closeTo(start(brand), 0.01));
+        expect(start(code), closeTo(start(type), 0.01));
+        expect(
+          tester.getRect(sku).expandToInclude(tester.getRect(code)).top -
+              tester
+                  .getRect(panel)
+                  .expandToInclude(
+                    tester.getRect(
+                      find.byKey(const Key('product-tags-section')),
+                    ),
+                  )
+                  .bottom,
+          closeTo(8, 0.5),
+        );
+        expect(
+          tester.getRect(price).bottom,
+          lessThan(tester.getRect(brand).top),
+        );
+        expect(tester.takeException(), isNull);
+      }
+      await tester.ensureVisible(code);
+      await tester.pumpAndSettle();
+      expect(code.hitTestable(), findsOneWidget);
+      expect(start(sku), closeTo(start(brand), 0.01));
+      expect(start(code), closeTo(start(type), 0.01));
+      expect(
+        tester.widget<Text>(previous).style?.decoration,
+        TextDecoration.lineThrough,
+      );
+      expect(tester.widget<Text>(sku).data, contains('JU43-1'));
+      expect(tester.widget<Text>(code).data, contains('13229'));
+    });
+  }
+
+  for (final language in ['ar', 'en']) {
+    final rtl = language == 'ar';
+    double start(WidgetTester tester, Finder finder) {
+      final rect = tester.getRect(finder);
+      return rtl ? rect.right : rect.left;
+    }
+
+    for (final showSku in [true, false]) {
+      testWidgets(
+        'a single code starts the row in $language when SKU=$showSku',
+        (tester) async {
+          _useTallSurface(tester);
+          await tester.pumpWidget(
+            _testApp(
+              ProductDetailScreen(
+                productId: saleProduct.id,
+                repository: ProductFakeCatalogRepository(product: saleProduct),
+              ),
+              locale: Locale(language),
+              productLayout: _withPresentation({
+                'product_summary': {'show_sku': showSku, 'show_ean': !showSku},
+              }),
+            ),
+          );
+          await tester.pumpAndSettle();
+          final heading = find.text(rtl ? 'العلامة التجارية:' : 'Brand:');
+          final code = find.byKey(Key(showSku ? 'product-sku' : 'product-ean'));
+          final absent = find.byKey(
+            Key(showSku ? 'product-ean' : 'product-sku'),
+          );
+          expect(absent, findsNothing);
+          expect(start(tester, code), closeTo(start(tester, heading), 0.01));
+          expect(
+            tester.getRect(code).top,
+            greaterThan(tester.getRect(heading).bottom),
+          );
+        },
+      );
+    }
+
+    testWidgets(
+      'a missing brand leaves product type at the start in $language',
+      (tester) async {
+        _useTallSurface(tester);
+        const product = CatalogProduct(
+          id: 41,
+          name: 'Baby outfit',
+          slug: 'baby-outfit',
+          type: 'simple',
+          prices: testMoney,
+          sku: 'JU43-1',
+          ean: '13229',
+          tags: [CatalogTagOption(id: 243, label: 'Winter collection')],
+        );
+        await tester.pumpWidget(
+          _testApp(
+            ProductDetailScreen(
+              productId: product.id,
+              repository: ProductFakeCatalogRepository(product: product),
+            ),
+            locale: Locale(language),
+            productLayout: _withPresentation({
+              'product_summary': {'show_sku': true, 'show_ean': true},
+            }),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final type = find.text(rtl ? 'نوع المنتج:' : 'Product type:');
+        final sku = find.byKey(const Key('product-sku'));
+        expect(find.byKey(const Key('product-brand-section')), findsNothing);
+        expect(find.byKey(const Key('product-ean')), findsOneWidget);
+        expect(start(tester, type), closeTo(start(tester, sku), 0.01));
+        expect(
+          find.byKey(const Key('product-tag-243')).hitTestable(),
+          AppConfig.commercePlatform == CommercePlatform.wooCommerce
+              ? findsOneWidget
+              : findsNothing,
+        );
+      },
     );
-    expect(chip, findsOneWidget);
-    await tester.ensureVisible(chip);
-    await tester.tap(chip);
-    await tester.pumpAndSettle();
-    expect(find.text('243 ${tag.label}'), findsOneWidget);
-  });
+
+    testWidgets('long metadata fits two complete lines in $language', (
+      tester,
+    ) async {
+      await tester.binding.setSurfaceSize(const Size(320, 1800));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final brand = rtl
+          ? 'العلامة التجارية لملابس الأطفال الشتوية'
+          : 'The Children’s Clothing Company';
+      final type = rtl
+          ? 'ملابس الأطفال الشتوية بأكمام طويلة'
+          : 'Long sleeved winter outfit for children';
+      const sku = 'WINTER-COLLECTION-001-ADDITIONAL-SIZE-XL';
+      const barcode = '00730157438945299100346789123';
+      final product = CatalogProduct(
+        id: 41,
+        name: 'Baby outfit',
+        slug: 'baby-outfit',
+        type: 'simple',
+        prices: testMoney,
+        sku: sku,
+        ean: barcode,
+        brands: [CatalogCategory(id: 7, name: brand, slug: 'winter')],
+        tags: [CatalogTagOption(id: 243, label: type)],
+      );
+      await tester.pumpWidget(
+        _testApp(
+          ProductDetailScreen(
+            productId: product.id,
+            repository: ProductFakeCatalogRepository(product: product),
+          ),
+          locale: Locale(language),
+          productLayout: _withPresentation({
+            'product_summary': {'show_sku': true, 'show_ean': true},
+          }),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final brandCaption = find.text(rtl ? 'العلامة التجارية:' : 'Brand:');
+      final typeCaption = find.text(rtl ? 'نوع المنتج:' : 'Product type:');
+      final skuText = find.text(rtl ? 'رمز المنتج: $sku' : 'SKU: $sku');
+      final barcodeText = find.text(
+        rtl ? 'الباركود: $barcode' : 'Barcode: $barcode',
+      );
+      for (final line in [
+        [brandCaption, find.text(brand), typeCaption, find.text(type)],
+        [skuText, barcodeText],
+      ]) {
+        Rect? previous;
+        for (final item in line) {
+          final text = tester.widget<Text>(item);
+          expect(text.maxLines, 1);
+          expect(text.softWrap, isFalse);
+          final rect = tester.getRect(item);
+          expect(rect.width, greaterThan(0));
+          expect(rect.width, lessThan(tester.getSize(item).width));
+          expect(rect.left, greaterThanOrEqualTo(0));
+          expect(rect.right, lessThanOrEqualTo(320));
+          if (previous != null) {
+            expect(rect.center.dy, closeTo(previous.center.dy, 0.5));
+            expect(
+              rtl ? rect.right < previous.left : rect.left > previous.right,
+              isTrue,
+            );
+          }
+          previous = rect;
+        }
+      }
+      expect(
+        start(tester, skuText),
+        closeTo(start(tester, brandCaption), 0.01),
+      );
+      expect(
+        start(tester, barcodeText),
+        closeTo(start(tester, typeCaption), 0.01),
+      );
+      expect(
+        tester.getRect(skuText).top,
+        greaterThan(tester.getRect(brandCaption).bottom),
+      );
+      expect(
+        find.byKey(const Key('product-tag-243')).hitTestable(),
+        AppConfig.commercePlatform == CommercePlatform.wooCommerce
+            ? findsOneWidget
+            : findsNothing,
+      );
+      if (AppConfig.commercePlatform == CommercePlatform.wooCommerce) {
+        expect(
+          find.byKey(const Key('product-brand-7')).hitTestable(),
+          findsOneWidget,
+        );
+      }
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  for (final (sku, ean) in [(true, false), (false, true), (false, false)]) {
+    testWidgets('codes without brand respect SKU=$sku and barcode=$ean', (
+      tester,
+    ) async {
+      _useTallSurface(tester);
+      await tester.pumpWidget(
+        _testApp(
+          ProductDetailScreen(
+            productId: saleProduct.id,
+            repository: ProductFakeCatalogRepository(product: saleProduct),
+          ),
+          productLayout: _withPresentation({
+            'product_summary': {
+              'show_brand': false,
+              'show_tags': false,
+              'show_sku': sku,
+              'show_ean': ean,
+              'show_regular_price': false,
+              'show_price': true,
+            },
+          }),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('product-brand-section')), findsNothing);
+      expect(find.byKey(const Key('product-current-price')), findsOneWidget);
+      expect(find.byKey(const Key('product-regular-price')), findsNothing);
+      expect(
+        find.byKey(const Key('product-sku')),
+        sku ? findsOneWidget : findsNothing,
+      );
+      expect(
+        find.byKey(const Key('product-ean')),
+        ean ? findsOneWidget : findsNothing,
+      );
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  const taxonomyProduct = CatalogProduct(
+    id: 41,
+    name: 'Everyday Dress',
+    slug: 'everyday-dress',
+    type: 'simple',
+    prices: testMoney,
+    brands: [CatalogCategory(id: 7, name: 'Kidia', slug: 'kidia')],
+    tags: [CatalogTagOption(id: 243, label: 'Winter collection')],
+  );
+
+  for (final (showBrand, showTags) in [
+    (true, false),
+    (false, true),
+    (false, false),
+  ]) {
+    testWidgets(
+      'Product Information controls Brand ($showBrand) and Tags ($showTags) independently',
+      (tester) async {
+        _useTallSurface(tester);
+        await tester.pumpWidget(
+          _testApp(
+            ProductDetailScreen(
+              productId: taxonomyProduct.id,
+              repository: ProductFakeCatalogRepository(
+                product: taxonomyProduct,
+              ),
+            ),
+            productLayout: _withPresentation({
+              'product_summary': {
+                'show_brand': showBrand,
+                'show_tags': showTags,
+              },
+            }),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const Key('product-brand-section')),
+          showBrand ? findsOneWidget : findsNothing,
+        );
+        expect(
+          find.byKey(const Key('product-tags-section')),
+          showTags ? findsOneWidget : findsNothing,
+        );
+      },
+    );
+  }
+
+  if (AppConfig.isCmsPreview) {
+    testWidgets(
+      'brand and tags pencil opens the Product Information settings',
+      (tester) async {
+        _useTallSurface(tester);
+        final edits = <PreviewEditSelection>[];
+        await tester.pumpWidget(
+          _testApp(
+            PreviewEditInspector(
+              onEdit: edits.add,
+              child: ProductDetailScreen(
+                productId: taxonomyProduct.id,
+                repository: ProductFakeCatalogRepository(
+                  product: taxonomyProduct,
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final panel = find.byKey(const Key('product-brand-section'));
+        final center = tester.getCenter(panel);
+        final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+        await mouse.addPointer(location: center);
+        addTearDown(mouse.removePointer);
+        await mouse.moveTo(center);
+        await tester.pump();
+
+        final pencil = tester.getCenter(
+          find.byKey(const Key('preview-edit-button')),
+        );
+        await mouse.moveTo(pencil);
+        await tester.pump();
+        await mouse.down(pencil);
+        await mouse.up();
+        await tester.pump();
+        expect(edits.single.page, 'product');
+        expect(edits.single.target, 'product_summary');
+      },
+    );
+  }
 
   for (final addImage in [false, true]) {
     testWidgets(
@@ -299,6 +811,175 @@ void main() {
     second.pending.complete(simpleProduct);
     await tester.pumpAndSettle();
   });
+
+  testWidgets('gallery and sticky tabs honor shared element styling', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 844);
+    addTearDown(tester.view.reset);
+    final repository = _PendingImageRepository();
+    await tester.pumpWidget(
+      _testApp(
+        ProductDetailScreen(
+          productId: simpleProduct.id,
+          repository: repository,
+        ),
+        productLayout: _withPresentation({
+          'image_gallery': {
+            'aspect_ratio': 1,
+            'background_color': '#F0D7CA',
+            'padding_horizontal': 16,
+            'padding_vertical': 5,
+            'space_up': 8,
+            'space_down': 6,
+            'margin_top': 3,
+            'margin_bottom': 7,
+          },
+          'product_tabs': {
+            'background_color': '#137469',
+            'height': 52,
+            'padding_horizontal': 12,
+            'padding_vertical': 5,
+            'space_up': 7,
+            'space_down': 11,
+          },
+        }),
+      ),
+    );
+    await tester.pump();
+
+    Finder frame(String componentId) => find.byWidgetPredicate(
+      (widget) =>
+          widget is CmsElementFrame && widget.component.id == componentId,
+    );
+    final galleryFrame = frame('image_gallery');
+    final image = find.byKey(const Key('product-image-0'));
+    expect(tester.getSize(image).width, 358);
+    final galleryTransform = tester.widget<Transform>(
+      find.descendant(of: galleryFrame, matching: find.byType(Transform)).first,
+    );
+    expect(galleryTransform.transform.entry(1, 3), 4);
+    expect(
+      find.descendant(
+        of: galleryFrame,
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is Material && widget.color == const Color(0xFFF0D7CA),
+        ),
+      ),
+      findsOneWidget,
+    );
+
+    repository.pending.complete(simpleProduct);
+    await tester.pumpAndSettle();
+    expect(galleryFrame, findsOneWidget);
+    final aspectRatio = find.descendant(
+      of: galleryFrame,
+      matching: find.byType(AspectRatio),
+    );
+    expect(tester.getSize(aspectRatio).width, 358);
+    expect(tester.getSize(galleryFrame).height, 382);
+
+    final tabsFrame = frame('product_tabs');
+    final tabs = find.byKey(const Key('product-tabs'));
+    expect(tester.getSize(tabsFrame).height, 80);
+    expect(tester.getSize(tabs), const Size(366, 52));
+    expect(
+      find.descendant(
+        of: tabsFrame,
+        matching: find.ancestor(
+          of: tabs,
+          matching: find.byWidgetPredicate(
+            (widget) =>
+                widget is Material && widget.color == const Color(0xFF137469),
+          ),
+        ),
+      ),
+      findsWidgets,
+    );
+    await tester.drag(
+      find.byKey(const Key('product-detail-scroll')),
+      const Offset(0, -520),
+    );
+    await tester.pumpAndSettle();
+    expect(tabs.hitTestable(), findsOneWidget);
+    expect(tester.getSize(tabs).height, 52);
+    expect(tester.takeException(), isNull);
+  });
+
+  for (final (locale, showColor) in [
+    (const Locale('en'), true),
+    (const Locale('ar'), true),
+    (const Locale('ar'), false),
+  ]) {
+    testWidgets(
+      'selected color uses its canonical option label (${locale.languageCode}, $showColor)',
+      (tester) async {
+        _useTallSurface(tester);
+        const product = CatalogProduct(
+          id: 88,
+          name: 'Baby set',
+          slug: 'baby-set',
+          type: 'variable',
+          prices: testMoney,
+          isInStock: true,
+          attributes: [
+            CatalogProductAttribute(
+              id: 1,
+              name: 'اللون',
+              taxonomy: 'pa_shade',
+              hasVariations: true,
+              terms: [
+                CatalogAttributeTerm(id: 1, name: 'أزرق', slug: 'blue'),
+                CatalogAttributeTerm(id: 2, name: 'أحمر', slug: 'red'),
+              ],
+            ),
+          ],
+        );
+        await tester.pumpWidget(
+          _testApp(
+            ProductDetailScreen(
+              productId: product.id,
+              repository: ProductFakeCatalogRepository(
+                product: product,
+                variations: const [
+                  CatalogVariation(
+                    id: 99,
+                    attributes: [
+                      CatalogVariationAttribute(name: 'اللون', value: 'أزرق'),
+                    ],
+                  ),
+                  CatalogVariation(
+                    id: 100,
+                    attributes: [
+                      CatalogVariationAttribute(name: 'اللون', value: 'أحمر'),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            locale: locale,
+            productLayout: _withPresentation({
+              'product_summary': {'show_selected_color': showColor},
+            }),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final selected = find.byKey(const Key('product-selected-color'));
+        expect(selected, findsNothing);
+        await tester.tap(find.byKey(const Key('product-option-pa_shade-blue')));
+        await tester.pumpAndSettle();
+        if (showColor) {
+          final name = locale.languageCode == 'ar' ? 'اللون' : 'Color';
+          expect(tester.widget<Text>(selected).data, '$name   أزرق');
+        } else {
+          expect(selected, findsNothing);
+        }
+      },
+    );
+  }
 
   testWidgets('disabled gallery does not start a preview image', (
     tester,
@@ -560,7 +1241,7 @@ void main() {
       ),
     ),
   );
-  for (final count in [6, 7]) {
+  for (final count in [4, 5, 7]) {
     testWidgets('compact sizes keep Brand close after $count sizes', (
       tester,
     ) async {
@@ -636,7 +1317,8 @@ void main() {
       await tester.pumpAndSettle();
       final first = find.byKey(const Key('product-option-pa_size-1y'));
       final last = find.byKey(Key('product-option-pa_size-${count}y'));
-      if (count == 6) {
+      expect(tester.getSize(first), const Size.square(52));
+      if (count <= 5) {
         expect(tester.getTopLeft(last).dy, tester.getTopLeft(first).dy);
       } else {
         expect(
@@ -979,6 +1661,151 @@ void main() {
     expect(find.text('تمت الإضافة إلى السلة'), findsNothing);
   });
 
+  testWidgets('turning off inline quantity leaves the purchase footer active', (
+    tester,
+  ) async {
+    ProductPurchaseSelection? purchased;
+    await tester.pumpWidget(
+      _testApp(
+        ProductDetailScreen(
+          productId: simpleProduct.id,
+          repository: ProductFakeCatalogRepository(),
+          onAddToCart: (selection) async {
+            purchased = selection;
+          },
+        ),
+        productLayout: _productLayoutWithQuantity(quantityEnabled: false),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('product-quantity')), findsNothing);
+    await tester.tap(find.byKey(const Key('add-to-cart-button')));
+    await tester.pumpAndSettle();
+    expect(purchased?.productId, simpleProduct.id);
+    expect(purchased?.quantity, 1);
+  });
+
+  testWidgets('disabling the footer leaves enabled inline quantity visible', (
+    tester,
+  ) async {
+    _useTallSurface(tester);
+    await tester.pumpWidget(
+      _testApp(
+        ProductDetailScreen(
+          productId: simpleProduct.id,
+          repository: ProductFakeCatalogRepository(),
+          onAddToCart: (_) async {},
+        ),
+        productLayout: _productLayoutWithQuantity(footerEnabled: false),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('product-quantity')), findsOneWidget);
+    expect(find.byKey(const Key('add-to-cart-button')), findsNothing);
+  });
+
+  for (final showAvailability in [false, true]) {
+    testWidgets(
+      'variant availability is independent from stepper (shown: $showAvailability)',
+      (tester) async {
+        _useTallSurface(tester);
+        await tester.pumpWidget(
+          _testApp(
+            ProductDetailScreen(
+              productId: variableProduct.id,
+              repository: ProductFakeCatalogRepository(
+                product: variableProduct,
+                variations: [
+                  for (final variation in testVariations)
+                    CatalogVariation(
+                      id: variation.id,
+                      attributes: variation.attributes,
+                      isInStock: variation.isInStock,
+                      maxPurchaseQuantity: variation.id == 101 ? 8 : 2,
+                    ),
+                ],
+              ),
+              onAddToCart: (_) async {},
+            ),
+            productLayout: _productLayoutWithQuantity(
+              quantityEnabled: false,
+              variationSettings: {
+                'show_quantity': !showAvailability,
+                'show_available_quantity': showAvailability,
+                'available_quantity_color': '#2F806E',
+              },
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final availability = find.byKey(
+          const Key('selected-variation-available-quantity'),
+        );
+        final quantity = find.byKey(const Key('product-quantity'));
+        final color = find.byKey(const Key('product-option-pa_color-blue'));
+        final size = find.byKey(const Key('product-option-pa_size-m'));
+        expect(availability, findsNothing);
+
+        await tester.tap(find.byKey(const Key('add-to-cart-button')));
+        await tester.pumpAndSettle();
+        final sheet = find.byKey(const Key('product-options-sheet'));
+        await tester.tap(find.descendant(of: sheet, matching: color));
+        await tester.pumpAndSettle();
+        expect(
+          find.descendant(of: sheet, matching: availability),
+          findsNothing,
+        );
+        await tester.tap(find.descendant(of: sheet, matching: size));
+        await tester.pumpAndSettle();
+
+        final expectedNotice = showAvailability ? findsOneWidget : findsNothing;
+        final expectedStepper = showAvailability
+            ? findsNothing
+            : findsOneWidget;
+        final sheetNotice = find.descendant(of: sheet, matching: availability);
+        expect(sheetNotice, expectedNotice);
+        if (showAvailability) {
+          expect(
+            tester.widget<Text>(sheetNotice).style?.color,
+            const Color(0xFF2F806E),
+          );
+          expect(find.byIcon(Icons.schedule_rounded), findsNothing);
+        }
+        expect(find.descendant(of: sheet, matching: quantity), expectedStepper);
+        await tester.tap(find.byKey(const Key('product-options-sheet-close')));
+        await tester.pumpAndSettle();
+
+        expect(availability, expectedNotice);
+        expect(quantity, expectedStepper);
+        if (showAvailability) {
+          expect(
+            tester.widget<Text>(availability).data,
+            'Available to order: 2',
+          );
+          expect(
+            tester.widget<Text>(availability).style?.color,
+            const Color(0xFF2F806E),
+          );
+          expect(find.byIcon(Icons.schedule_rounded), findsNothing);
+        }
+        await tester.tap(find.byKey(const Key('product-option-pa_color-red')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('product-option-pa_size-s')));
+        await tester.pumpAndSettle();
+        expect(availability, expectedNotice);
+        if (showAvailability) {
+          expect(
+            tester.widget<Text>(availability).data,
+            'Available to order: 8',
+          );
+        }
+      },
+    );
+  }
+
   testWidgets('quantity below options and variant EAN use the selected item', (
     tester,
   ) async {
@@ -1071,7 +1898,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('EAN: 0012345678905'), findsOneWidget);
     expect(tester.widget<Text>(availability).data, 'Available to order: 2');
-    expect(find.byIcon(Icons.schedule_rounded), findsOneWidget);
+    expect(find.byIcon(Icons.schedule_rounded), findsNothing);
+    expect(
+      tester.widget<Text>(availability).style?.color,
+      Theme.of(tester.element(availability)).colorScheme.error,
+    );
     expect(
       tester.getTopLeft(availability).dy,
       greaterThan(tester.getBottomLeft(sizeOption).dy),
@@ -1789,6 +2620,24 @@ class _PendingImageRepository extends ProductFakeCatalogRepository
   }
 }
 
+CmsPageLayout _withPresentation(Map<String, Map<String, Object>> settings) {
+  final base = CmsPageLayout.fallback('product');
+  return CmsPageLayout(
+    page: base.page,
+    header: base.header,
+    footer: base.footer,
+    elements: [
+      for (final element in base.elements)
+        CmsPageComponent(
+          id: element.id,
+          type: element.type,
+          enabled: element.enabled,
+          settings: {...element.settings, ...?settings[element.id]},
+        ),
+    ],
+  );
+}
+
 CmsPageLayout _liveStyleProductLayout({
   Map<String, dynamic>? layoutJson,
   Map<String, dynamic> footerSettings = const {},
@@ -1822,27 +2671,40 @@ CmsPageLayout _liveStyleProductLayout({
   );
 }
 
-CmsPageLayout _productLayoutWithQuantity() {
+CmsPageLayout _productLayoutWithQuantity({
+  bool quantityEnabled = true,
+  bool footerEnabled = true,
+  Map<String, dynamic> variationSettings = const {},
+}) {
   final CmsPageLayout fallback = CmsPageLayout.fallback('product');
   return CmsPageLayout(
     page: fallback.page,
     header: fallback.header,
     elements: fallback.elements
         .map(
-          (CmsPageComponent element) => element.id == 'purchase_bar'
-              ? CmsPageComponent(
-                  id: element.id,
-                  type: element.type,
-                  enabled: true,
-                  settings: <String, dynamic>{
-                    ...element.settings,
-                    'show_quantity': true,
-                  },
-                )
-              : element,
+          (CmsPageComponent element) => switch (element.id) {
+            'purchase_bar' => CmsPageComponent(
+              id: element.id,
+              type: element.type,
+              enabled: quantityEnabled,
+              settings: {...element.settings, 'show_quantity': true},
+            ),
+            'variations' => CmsPageComponent(
+              id: element.id,
+              type: element.type,
+              enabled: element.enabled,
+              settings: {...element.settings, ...variationSettings},
+            ),
+            _ => element,
+          },
         )
         .toList(growable: false),
-    footer: fallback.footer,
+    footer: CmsPageComponent(
+      id: fallback.footer.id,
+      type: fallback.footer.type,
+      enabled: footerEnabled,
+      settings: fallback.footer.settings,
+    ),
   );
 }
 

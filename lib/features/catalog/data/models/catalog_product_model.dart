@@ -40,6 +40,9 @@ class CatalogProductModel extends CatalogProduct {
     super.tags,
     super.attributes,
     super.variations,
+    super.sizeChart,
+    super.hasSizeGuideService,
+    super.hasSizeGuideRevisionFile,
   });
 
   factory CatalogProductModel.fromJson(Map<String, dynamic> json) {
@@ -68,7 +71,7 @@ class CatalogProductModel extends CatalogProduct {
       sku: CatalogJson.string(json['sku']),
       ean: _ean(json),
       soldIndividually: CatalogJson.boolean(json['sold_individually']),
-      maxPurchaseQuantity: CatalogJson.purchaseQuantityLimit(
+      maxPurchaseQuantity: CatalogJson.storeApiPurchaseQuantityLimit(
         CatalogJson.object(json['add_to_cart'])?['maximum'],
       ),
       summary: CatalogJson.string(json['summary'] ?? json['short_description']),
@@ -92,6 +95,78 @@ class CatalogProductModel extends CatalogProduct {
       tags: _parseTags(json['tags']),
       attributes: _parseAttributes(json['attributes']),
       variations: _parseVariations(json['variations']),
+      sizeChart: parseSizeChart(json['extensions']),
+      hasSizeGuideService: hasMeasurementService(json['extensions']),
+      hasSizeGuideRevisionFile: hasRevisionFile(json['extensions']),
+    );
+  }
+
+  // Only the legacy extension provides an extra revisions file. Other
+  // storefronts use the standard product update channel.
+  static bool hasRevisionFile(Object? extensions) =>
+      extensions is Map &&
+      extensions.containsKey('kidia_size_chart') &&
+      !extensions.containsKey('woomobile_size_chart');
+
+  static bool hasMeasurementService(Object? extensions) =>
+      extensions is Map &&
+      (extensions.containsKey('woomobile_size_chart') ||
+          extensions.containsKey('kidia_size_chart'));
+
+  static final _centimeters = RegExp(
+    r'^[0-9٠-٩۰-۹]+(?:[.,٫][0-9٠-٩۰-۹]+)?'
+    r'(?:\s*[-–—]\s*[0-9٠-٩۰-۹]+(?:[.,٫][0-9٠-٩۰-۹]+)?)?$',
+  );
+
+  /// Preserve column indexes when partial rows are saved. A template alone
+  /// must never create a chart or cause an otherwise usable product to fail.
+  static CatalogSizeChart? parseSizeChart(Object? extensions) {
+    if (extensions is! Map) return null;
+    final chart = extensions.containsKey('woomobile_size_chart')
+        ? extensions['woomobile_size_chart']
+        : extensions['kidia_size_chart'];
+    if (chart is! Map || chart['unit'] != 'cm') return null;
+    final names = CatalogJson.list(chart['columns']);
+    if (names.isEmpty || names.any((c) => c is! String || c.trim().isEmpty)) {
+      return null;
+    }
+    final rows = <SizeChartRow>[];
+    final used = <int>{};
+    for (final raw in CatalogJson.list(chart['rows'])) {
+      if (raw is! Map || raw['size'] is! String || raw['values'] is! List) {
+        continue;
+      }
+      final size = (raw['size'] as String).trim();
+      final values = CatalogJson.list(raw['values']);
+      if (size.isEmpty || values.length > names.length) continue;
+      final cells = List<String>.generate(names.length, (i) {
+        final value = i < values.length ? values[i] : null;
+        if (value is! String && value is! num) return '';
+        final cell = value.toString().trim();
+        if (!_centimeters.hasMatch(cell)) return '';
+        used.add(i);
+        return cell;
+      });
+      if (cells.any((cell) => cell.isNotEmpty)) {
+        rows.add((size: size, values: cells));
+      }
+    }
+    if (rows.isEmpty) return null;
+    final indexes = used.toList()..sort();
+    return CatalogSizeChart(
+      columns: List.unmodifiable(
+        indexes.map((i) => (names[i] as String).trim()),
+      ),
+      rows: List.unmodifiable(
+        rows.map(
+          (row) => (
+            size: row.size,
+            values: List<String>.unmodifiable(
+              indexes.map((i) => row.values[i]),
+            ),
+          ),
+        ),
+      ),
     );
   }
 
@@ -150,6 +225,9 @@ class CatalogProductModel extends CatalogProduct {
       tags: tags,
       attributes: attributes,
       variations: variations,
+      sizeChart: sizeChart,
+      hasSizeGuideService: hasSizeGuideService,
+      hasSizeGuideRevisionFile: hasSizeGuideRevisionFile,
     );
   }
 

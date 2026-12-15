@@ -1,7 +1,10 @@
 import 'package:flutter/gestures.dart';
 import 'package:mobishop_store_app/core/config/app_config.dart';
+import 'package:mobishop_store_app/core/commerce/commerce_connection.dart';
 import 'package:mobishop_store_app/app/hosted_commerce_screen297.dart';
 import 'product_size_chart.dart';
+import 'size_option_picker.dart';
+import 'size_chart_updates.dart';
 import 'product_gallery_ratio.dart';
 import 'product_image_gallery.dart';
 import 'package:cached_network_image/cached_network_image.dart';
@@ -152,6 +155,21 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
   @override
   Widget build(BuildContext context) {
     final _ProductCopy copy = _ProductCopy.of(context);
+    // Opening the gallery pauses size data updates. Keep the expensive
+    // product layout out of that visibility subscription.
+    return Consumer(
+      builder: (context, ref, child) {
+        if (_controller.product?.hasSizeGuideRevisionFile == true &&
+            TickerMode.valuesOf(context).enabled) {
+          watchChartChanges(ref, widget.productId);
+        }
+        return child!;
+      },
+      child: _productLayout(copy),
+    );
+  }
+
+  Widget _productLayout(_ProductCopy copy) {
     return CmsPageLayoutLoader(
       page: 'product',
       builder: (BuildContext context, CmsPageLayout layout) => CmsPageScaffold(
@@ -176,7 +194,7 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
           child: _buildBody(copy, layout),
         ),
         bottomNavigationBar:
-            layout.element('purchase_bar').enabled &&
+            layout.footer.enabled &&
                 layout.footer.string('style', 'product_action') ==
                     'product_action' &&
                 !(_footerHidden &&
@@ -304,11 +322,14 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
     return CustomScrollView(
       slivers: [
         SliverToBoxAdapter(
-          child: _ProductGallery(
-            key: _galleryKey,
-            images: images,
-            productName: '',
-            settings: gallery,
+          child: CmsElementFrame(
+            component: gallery,
+            child: _ProductGallery(
+              key: _galleryKey,
+              images: images,
+              productName: '',
+              settings: gallery,
+            ),
           ),
         ),
         SliverToBoxAdapter(
@@ -499,19 +520,47 @@ class _ProductContentState extends State<_ProductContent> {
     );
     final CatalogMoney money = controller.displayedPrice ?? product.prices;
     final bool inStock = variation?.isInStock ?? product.isInStock;
+    final CmsPageComponent gallerySettings = pageLayout.element(
+      'image_gallery',
+    );
     final CmsPageComponent tabsSettings = pageLayout.element('product_tabs');
+    final CmsPageComponent summarySettings = pageLayout.element(
+      'product_summary',
+    );
     final CmsPageComponent variationSettings = pageLayout.element('variations');
-    final List<ProductOptionGroup> optionGroups = controller.optionGroups;
-    if (pageLayout.element('image_gallery').enabled && !AppConfig.isCmsPreview) {
-      _warmGallery(images, optionGroups);
-    }
+    final showBrand =
+        summarySettings.boolean('show_brand', true) &&
+        product.brands.isNotEmpty;
+    final showTags =
+        summarySettings.boolean('show_tags', true) && product.tags.isNotEmpty;
+    final String variationEan = variation?.ean?.trim() ?? '';
+    final String ean = variationEan.isNotEmpty
+        ? variationEan
+        : product.ean.trim();
+    final showSku =
+        summarySettings.enabled &&
+        summarySettings.boolean('show_sku', false) &&
+        product.sku.trim().isNotEmpty;
+    final showEan =
+        summarySettings.enabled &&
+        summarySettings.boolean('show_ean', false) &&
+        ean.isNotEmpty;
+    final optionGroups = _orderedOptions(controller);
+    if (gallerySettings.enabled) _warmGallery(images, optionGroups);
+    final chart = _visibleSizeChart(controller, variationSettings);
+    final labels = controller.selectedAttributeLabels;
+    final String? selectedColor = optionGroups
+        .where((group) => group.isColor)
+        .map((group) => labels[group.key])
+        .whereType<String>()
+        .firstOrNull;
     final bool quantityBelowOptions = showsQuantityBelowOptions(
       variationSettings,
     );
     final bool showVariations =
         !usesHostedOdooCart297 &&
         variationSettings.enabled &&
-        (optionGroups.isNotEmpty || quantityBelowOptions);
+        (optionGroups.isNotEmpty || quantityBelowOptions || chart != null);
     // A tab must point to a section that is actually present, including when
     // the merchant has given that tab a custom label.
     final List<_ProductTabConfig> tabs = _productTabConfigs(tabsSettings)
@@ -528,14 +577,14 @@ class _ProductContentState extends State<_ProductContent> {
     final bool summaryBeforeTabs = tabsSettings.boolean('after_summary', false);
     Widget summary() => CmsElementFrame(
       key: overviewKey,
-      component: pageLayout.element('product_summary'),
+      component: summarySettings,
       child: _PatPatProductSummary(
         product: product,
         variation: variation,
         money: money,
         inStock: inStock,
-        selectedAttributes: controller.selectedAttributeLabels,
-        settings: pageLayout.element('product_summary'),
+        selectedColor: selectedColor,
+        settings: summarySettings,
         copy: copy,
       ),
     );
@@ -554,7 +603,9 @@ class _ProductContentState extends State<_ProductContent> {
           destination,
           duration: const Duration(milliseconds: 110),
           curve: Curves.easeOutCubic,
-          alignment: .08,
+          // A long grid makes a fractional alignment scroll past its title.
+          // Anchor its leading edge below the pinned tabs.
+          alignment: target == 'recommend' ? 0 : .08,
         );
       }
     }
@@ -562,20 +613,19 @@ class _ProductContentState extends State<_ProductContent> {
     return CustomScrollView(
       key: const Key('product-detail-scroll'),
       slivers: <Widget>[
-        if (pageLayout.element('image_gallery').enabled)
+        if (gallerySettings.enabled)
           SliverToBoxAdapter(
-            child: PreviewEditRegion(
-              page: 'product',
-              target: pageLayout.element('image_gallery').id,
+            child: CmsElementFrame(
+              component: gallerySettings,
               child: _ProductGallery(
                 key: widget.galleryKey,
                 images: images,
                 productName: product.name,
-                settings: pageLayout.element('image_gallery'),
+                settings: gallerySettings,
               ),
             ),
           ),
-        if (summaryBeforeTabs && pageLayout.element('product_summary').enabled)
+        if (summaryBeforeTabs && summarySettings.enabled)
           SliverToBoxAdapter(
             child: Padding(
               padding: EdgeInsets.symmetric(
@@ -617,21 +667,7 @@ class _ProductContentState extends State<_ProductContent> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
-                if (!summaryBeforeTabs &&
-                    pageLayout.element('product_summary').enabled)
-                  CmsElementFrame(
-                    key: overviewKey,
-                    component: pageLayout.element('product_summary'),
-                    child: _PatPatProductSummary(
-                      product: product,
-                      variation: variation,
-                      money: money,
-                      inStock: inStock,
-                      selectedAttributes: controller.selectedAttributeLabels,
-                      settings: pageLayout.element('product_summary'),
-                      copy: copy,
-                    ),
-                  ),
+                if (!summaryBeforeTabs && summarySettings.enabled) summary(),
                 if (showVariations) ...<Widget>[
                   const SizedBox(height: 24),
                   CmsElementFrame(
@@ -643,11 +679,22 @@ class _ProductContentState extends State<_ProductContent> {
                           _ProductOptionPicker(
                             group: group,
                             controller: controller,
-                            copy: copy,
                             settings: variationSettings,
                           ),
-                        if (!usesHostedOdooCart297 && product.hasVariations)
-                          ProductAvailabilityNotice(controller: controller),
+                        if (chart != null && !optionGroups.any((g) => g.isSize))
+                          Align(
+                            alignment: AlignmentDirectional.centerEnd,
+                            child: _SizeChartButton(
+                              controller: controller,
+                              settings: variationSettings,
+                            ),
+                          ),
+                        if (product.hasVariations &&
+                            showsAvailableQuantity(variationSettings))
+                          ProductAvailabilityNotice(
+                            controller: controller,
+                            variations: variationSettings,
+                          ),
                         if (quantityBelowOptions) ...<Widget>[
                           if (optionGroups.isNotEmpty)
                             const SizedBox(height: 12),
@@ -691,8 +738,20 @@ class _ProductContentState extends State<_ProductContent> {
                       ? 12
                       : 28,
                 ),
-                if (product.brands.isNotEmpty || product.tags.isNotEmpty) ...[
-                  _ProductTaxonomy(product: product, copy: copy),
+                if (showBrand || showTags || showSku || showEan) ...[
+                  PreviewEditRegion(
+                    page: 'product',
+                    target: summarySettings.id,
+                    child: _ProductMetadata(
+                      product: product,
+                      copy: copy,
+                      showBrand: showBrand,
+                      showTags: showTags,
+                      sku: showSku ? product.sku.trim() : '',
+                      ean: showEan ? ean : '',
+                      parentFallback: variation != null && variationEan.isEmpty,
+                    ),
+                  ),
                   const SizedBox(height: 12),
                 ],
                 if (pageLayout.element('description').enabled)
@@ -769,7 +828,11 @@ class _ProductTabsDelegate extends SliverPersistentHeaderDelegate {
   final ValueChanged<String> onSelected;
 
   @override
-  double get minExtent => settings.number('height', 64).clamp(44, 88);
+  double get minExtent =>
+      settings.number('height', 64).clamp(44.0, 88.0) +
+      2 * settings.number('padding_vertical', 0).clamp(0.0, 40.0) +
+      settings.number('space_up', 0).clamp(0.0, 80.0) +
+      settings.number('space_down', 0).clamp(0.0, 80.0);
 
   @override
   double get maxExtent => minExtent;
@@ -780,9 +843,8 @@ class _ProductTabsDelegate extends SliverPersistentHeaderDelegate {
     double shrinkOffset,
     bool overlapsContent,
   ) {
-    return PreviewEditRegion(
-      page: 'product',
-      target: settings.id,
+    return CmsElementFrame(
+      component: settings,
       child: _ProductTabsBar(
         settings: settings,
         tabs: tabs,
@@ -907,7 +969,10 @@ class _ProductTabsBarState extends State<_ProductTabsBar> {
     final double minimumWidth =
         MediaQuery.sizeOf(context).width / widget.tabs.length.clamp(1, 3);
     return Material(
-      color: Colors.white,
+      color: _cmsColor(
+        widget.settings.string('background_color', '#FFFFFF'),
+        Colors.white,
+      ),
       elevation: widget.elevated ? 2 : 0,
       child: ListView.builder(
         key: const Key('product-tabs'),
@@ -963,7 +1028,7 @@ class _PatPatProductSummary extends StatelessWidget {
     required this.variation,
     required this.money,
     required this.inStock,
-    required this.selectedAttributes,
+    required this.selectedColor,
     required this.settings,
     required this.copy,
   });
@@ -972,7 +1037,7 @@ class _PatPatProductSummary extends StatelessWidget {
   final CatalogVariation? variation;
   final CatalogMoney money;
   final bool inStock;
-  final Map<String, String> selectedAttributes;
+  final String? selectedColor;
   final CmsPageComponent settings;
   final _ProductCopy copy;
 
@@ -980,15 +1045,10 @@ class _PatPatProductSummary extends StatelessWidget {
   Widget build(BuildContext context) {
     final double priceSize = settings.number('price_size', 25).clamp(14, 36);
     final double nameSize = settings.number('name_size', 18).clamp(12, 28);
+    final showPrice = settings.boolean('show_price', true);
+    final showRegularPrice =
+        settings.boolean('show_regular_price', true) && money.isDiscounted;
     final String price = money.displayAmount(money.priceMinor);
-    final String variationEan = variation?.ean?.trim() ?? '';
-    final String ean = variationEan.isNotEmpty
-        ? variationEan
-        : product.ean.trim();
-    final String barcodeLabel = copy.barcodeLabel(
-      ean,
-      parentFallback: variation != null && variationEan.isEmpty,
-    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
@@ -997,18 +1057,43 @@ class _PatPatProductSummary extends StatelessWidget {
           _ProductBadges(product: product, variation: variation, copy: copy),
           const SizedBox(height: 12),
         ],
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: <Widget>[
-            if (settings.boolean('show_price', true))
-              Expanded(
-                child: Text(
-                  price,
-                  key: const Key('product-current-price'),
-                  style: TextStyle(
-                    fontSize: priceSize,
-                    fontWeight: FontWeight.w900,
-                  ),
+        // Wrap the rating first so the two prices always travel together.
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 12,
+          runSpacing: 6,
+          children: [
+            if (showPrice || showRegularPrice)
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: AlignmentDirectional.centerStart,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (showPrice)
+                      Text(
+                        price,
+                        key: const Key('product-current-price'),
+                        maxLines: 1,
+                        style: TextStyle(
+                          fontSize: priceSize,
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
+                    if (showPrice && showRegularPrice)
+                      const SizedBox(width: 10),
+                    if (showRegularPrice)
+                      Text(
+                        money.displayAmount(money.regularPriceMinor),
+                        key: const Key('product-regular-price'),
+                        maxLines: 1,
+                        style: const TextStyle(
+                          color: Colors.grey,
+                          decoration: TextDecoration.lineThrough,
+                        ),
+                      ),
+                  ],
                 ),
               ),
             if (settings.boolean('show_rating', true) &&
@@ -1021,18 +1106,6 @@ class _PatPatProductSummary extends StatelessWidget {
               ),
           ],
         ),
-        if (settings.boolean('show_regular_price', true) && money.isDiscounted)
-          Padding(
-            padding: const EdgeInsets.only(top: 4),
-            child: Text(
-              money.displayAmount(money.regularPriceMinor),
-              key: const Key('product-regular-price'),
-              style: const TextStyle(
-                color: Colors.grey,
-                decoration: TextDecoration.lineThrough,
-              ),
-            ),
-          ),
         if (settings.boolean('show_name', true)) ...<Widget>[
           const SizedBox(height: 20),
           Text(
@@ -1045,23 +1118,13 @@ class _PatPatProductSummary extends StatelessWidget {
           ),
         ],
         if (settings.boolean('show_selected_color', true) &&
-            selectedAttributes.entries.any(
-              (entry) => entry.key.toLowerCase().contains('color'),
-            )) ...<Widget>[
+            selectedColor != null) ...<Widget>[
           const SizedBox(height: 18),
           Text(
-            'Color   ${selectedAttributes.entries.firstWhere((entry) => entry.key.toLowerCase().contains('color')).value}',
+            '${copy.color}   $selectedColor',
+            key: const Key('product-selected-color'),
             style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
           ),
-        ],
-        if (settings.boolean('show_sku', false) &&
-            product.sku.isNotEmpty) ...<Widget>[
-          const SizedBox(height: 8),
-          Text('${copy.sku}: ${product.sku}'),
-        ],
-        if (settings.boolean('show_ean', false) && ean.isNotEmpty) ...<Widget>[
-          const SizedBox(height: 8),
-          Text('$barcodeLabel: $ean', key: const Key('product-ean')),
         ],
         if (settings.boolean('show_stock', false)) ...<Widget>[
           const SizedBox(height: 8),
@@ -1739,28 +1802,172 @@ class _ProductBadges extends StatelessWidget {
   }
 }
 
-class _ProductOptionPicker extends ConsumerWidget {
-  const _ProductOptionPicker({
-    required this.group,
-    required this.controller,
-    required this.copy,
-    this.settings,
-  });
+List<ProductOptionGroup> _orderedOptions(ProductDetailController controller) {
+  final groups = controller.optionGroups;
+  return [
+    ...groups.where((g) => g.isColor),
+    ...groups.where((g) => !g.isColor),
+  ];
+}
 
-  final ProductOptionGroup group;
+CatalogSizeChart? _visibleSizeChart(
+  ProductDetailController controller,
+  CmsPageComponent? settings,
+) {
+  final chart = controller.product?.sizeChart;
+  if (settings?.boolean('show_size_chart', true) == false ||
+      chart == null ||
+      chart.columns.isEmpty ||
+      chart.rows.isEmpty) {
+    return null;
+  }
+  return chart;
+}
+
+class _SizeChartButton extends ConsumerWidget {
+  const _SizeChartButton({
+    required this.controller,
+    required this.settings,
+    this.group,
+  });
   final ProductDetailController controller;
-  final _ProductCopy copy;
   final CmsPageComponent? settings;
+  final ProductOptionGroup? group;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final CmsPageComponent sizeChart =
+    final config =
         ref
             .watch(cmsPageLayoutProvider('size_chart'))
             .asData
             ?.value
             .element('size_chart_content') ??
         CmsPageLayout.fallback('size_chart').element('size_chart_content');
+    if (!config.enabled) return const SizedBox.shrink();
+    final label = sizeChartLabel(
+      settings?.string('size_chart_label', 'Size chart') ?? 'Size chart',
+      _ProductCopy.of(context).arabic,
+    );
+    final size = group;
+    // Stores without a measurement feed keep their configured size picker.
+    // A supported feed with empty rows deliberately hides the guide.
+    final picker = controller.product?.sizeChart == null && size != null;
+    return TextButton(
+      key: const Key('product-size-chart'),
+      style: TextButton.styleFrom(
+        foregroundColor: Theme.of(context).colorScheme.onSurfaceVariant,
+        alignment: AlignmentDirectional.centerEnd,
+        padding: const EdgeInsetsDirectional.only(start: 4),
+      ),
+      onPressed: () async {
+        if (picker) {
+          await showModalBottomSheet<void>(
+            context: context,
+            useSafeArea: true,
+            isScrollControlled: true,
+            builder: (context) => ConstrainedBox(
+              constraints: BoxConstraints(
+                maxHeight: MediaQuery.sizeOf(context).height * .85,
+              ),
+              child: SizeOptionPicker(
+                settings: config,
+                group: size,
+                selected: controller.selectedAttributes[size.key],
+                onSelected: (value) {
+                  controller.selectOption(size.key, value);
+                  Navigator.of(context).pop();
+                },
+              ),
+            ),
+          );
+          return;
+        }
+        final choice = await Navigator.of(context).push<String>(
+          MaterialPageRoute(
+            builder: (routeContext) => Consumer(
+              builder: (context, ref, _) {
+                if (controller.product?.hasSizeGuideRevisionFile == true &&
+                    TickerMode.valuesOf(context).enabled) {
+                  watchChartChanges(ref, controller.productId);
+                }
+                return ListenableBuilder(
+                  listenable: controller,
+                  builder: (_, _) {
+                    final live = _visibleSizeChart(controller, settings);
+                    if (live == null) {
+                      // Close this route only, never pop the product behind it.
+                      WidgetsBinding.instance.addPostFrameCallback((_) {
+                        if (routeContext.mounted &&
+                            ModalRoute.of(routeContext)?.isCurrent == true &&
+                            _visibleSizeChart(controller, settings) == null) {
+                          Navigator.of(routeContext).pop();
+                        }
+                      });
+                      return const SizedBox.shrink();
+                    }
+                    final options = <ProductOptionValue>[
+                      for (final current in controller.optionGroups)
+                        if (current.key == size?.key)
+                          for (final option in current.values)
+                            if (controller.isOptionAvailable(
+                              current.key,
+                              option.value,
+                            ))
+                              option,
+                    ];
+                    final product = controller.product!;
+                    return ProductSizeChart(
+                      settings: config,
+                      chart: live,
+                      productName: product.name,
+                      productType: [
+                        for (final tag in product.tags) tag.label,
+                        for (final category in product.categories)
+                          category.name,
+                      ].join(' '),
+                      selected: controller.selectedAttributes[size?.key],
+                      options: options,
+                    );
+                  },
+                );
+              },
+            ),
+          ),
+        );
+        if (context.mounted && size != null && choice != null) {
+          controller.selectOption(size.key, choice);
+        }
+      },
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Flexible(child: Text(label, textAlign: TextAlign.end)),
+          const Icon(Icons.chevron_right_rounded, size: 20),
+        ],
+      ),
+    );
+  }
+}
+
+class _ProductOptionPicker extends StatelessWidget {
+  const _ProductOptionPicker({
+    required this.group,
+    required this.controller,
+    this.settings,
+  });
+
+  final ProductOptionGroup group;
+  final ProductDetailController controller;
+  final CmsPageComponent? settings;
+
+  @override
+  Widget build(BuildContext context) {
+    final chart = group.isSize ? _visibleSizeChart(controller, settings) : null;
+    final usePicker =
+        group.isSize &&
+        settings?.boolean('show_size_chart', true) == true &&
+        controller.product?.sizeChart == null &&
+        controller.product?.hasSizeGuideService != true;
     final String? selected = controller.selectedAttributes[group.key];
     final double chipHeight =
         settings?.number('chip_height', 38).clamp(30, 56).toDouble() ?? 38;
@@ -1776,6 +1983,7 @@ class _ProductOptionPicker extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
           Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: <Widget>[
               Expanded(
                 child: Text(
@@ -1787,38 +1995,12 @@ class _ProductOptionPicker extends ConsumerWidget {
                   ),
                 ),
               ),
-              if (settings?.boolean('show_size_chart', true) == true &&
-                  group.label.toLowerCase().contains('size'))
-                TextButton(
-                  key: const Key('product-size-chart'),
-                  onPressed: () => showModalBottomSheet<void>(
-                    context: context,
-                    useSafeArea: true,
-                    isScrollControlled: true,
-                    builder: (BuildContext context) => ConstrainedBox(
-                      constraints: BoxConstraints(
-                        maxHeight: MediaQuery.sizeOf(context).height * .85,
-                      ),
-                      child: ProductSizeChart(
-                        settings: sizeChart,
-                        group: group,
-                        selected: selected,
-                        onSelected: (value) {
-                          controller.selectOption(group.key, value);
-                          Navigator.of(context).pop();
-                        },
-                      ),
-                    ),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: <Widget>[
-                      Text(
-                        settings?.string('size_chart_label', 'Size chart') ??
-                            'Size chart',
-                      ),
-                      const Icon(Icons.chevron_right_rounded),
-                    ],
+              if (chart != null || usePicker)
+                Flexible(
+                  child: _SizeChartButton(
+                    controller: controller,
+                    settings: settings,
+                    group: group,
                   ),
                 ),
             ],
@@ -1852,7 +2034,11 @@ class _ProductOptionPicker extends ConsumerWidget {
                 if (value != null) controller.selectOption(group.key, value);
               },
             )
-          else if (settings?.string('style', 'chips') == 'tiles')
+          else if (ProductOptionTiles.shouldUse(
+            controller,
+            group,
+            settings?.string('style', 'chips'),
+          ))
             ProductOptionTiles(
               controller: controller,
               group: group,
@@ -1959,15 +2145,19 @@ class _ProductOptionsSheet extends ConsumerWidget {
                   ],
                 ),
                 const SizedBox(height: 16),
-                for (final ProductOptionGroup group in controller.optionGroups)
+                for (final ProductOptionGroup group in _orderedOptions(
+                  controller,
+                ))
                   _ProductOptionPicker(
                     group: group,
                     controller: controller,
-                    copy: copy,
                     settings: settings,
                   ),
-                if (!usesHostedOdooCart297)
-                  ProductAvailabilityNotice(controller: controller),
+                if (showsAvailableQuantity(settings))
+                  ProductAvailabilityNotice(
+                    controller: controller,
+                    variations: settings,
+                  ),
                 if (showsQuantityBelowOptions(settings)) ...<Widget>[
                   const SizedBox(height: 12),
                   ProductQuantitySelector(controller: controller),
@@ -2068,11 +2258,11 @@ class _DetailsSection extends StatelessWidget {
       );
     }
     return ExpansionTile(
+      key: const Key('product-description-section'),
       expansionAnimationStyle: const AnimationStyle(
         duration: Duration(milliseconds: 70),
         reverseDuration: Duration(milliseconds: 70),
       ),
-      key: const Key('product-description-section'),
       tilePadding: EdgeInsets.zero,
       childrenPadding: const EdgeInsets.only(bottom: 12),
       initiallyExpanded: true,
@@ -2085,75 +2275,188 @@ class _DetailsSection extends StatelessWidget {
   }
 }
 
-class _ProductTaxonomy extends StatelessWidget {
-  const _ProductTaxonomy({required this.product, required this.copy});
+class _ProductMetadata extends StatelessWidget {
+  const _ProductMetadata({
+    required this.product,
+    required this.copy,
+    required this.showBrand,
+    required this.showTags,
+    required this.sku,
+    required this.ean,
+    required this.parentFallback,
+  });
 
   final CatalogProduct product;
   final _ProductCopy copy;
+  final bool showBrand;
+  final bool showTags;
+  final String sku;
+  final String ean;
+  final bool parentFallback;
+
+  Widget _catalogLink(
+    BuildContext context, {
+    required String taxonomy,
+    required int id,
+    required String name,
+    required Widget child,
+  }) {
+    return Semantics(
+      link: true,
+      child: InkWell(
+        key: ValueKey('product-$taxonomy-$id'),
+        onTap: () => context.push(
+          Uri(
+            path: '/$taxonomy/$id',
+            queryParameters: {'name': name},
+          ).toString(),
+        ),
+        child: child,
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     final ColorScheme colors = Theme.of(context).colorScheme;
     const labelStyle = TextStyle(fontWeight: FontWeight.w800);
-    return DecoratedBox(
-      key: product.brands.isNotEmpty
-          ? const Key('product-brand-section')
-          : null,
-      decoration: BoxDecoration(
-        color: colors.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: colors.outlineVariant),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-        child: Wrap(
-          spacing: 16,
-          runSpacing: 6,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: <Widget>[
-            if (product.brands.isNotEmpty)
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text('${copy.brand}:', style: labelStyle),
-                  const SizedBox(width: 10),
-                  Flexible(
-                    child: Text(
-                      product.brands.map((brand) => brand.name).join('، '),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: labelStyle.copyWith(color: colors.primary),
-                    ),
-                  ),
-                ],
-              ),
-            if (product.tags.isNotEmpty)
-              Wrap(
-                key: const Key('product-tags-section'),
-                spacing: 8,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  Text('${copy.tags}:', style: labelStyle),
-                  for (final tag in product.tags)
-                    ActionChip(
-                      key: ValueKey('product-tag-${tag.id}'),
-                      label: Text(
-                        tag.label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      onPressed: () => context.push(
-                        Uri(
-                          path: '/tag/${tag.id}',
-                          queryParameters: {'name': tag.label},
-                        ).toString(),
-                      ),
-                    ),
-                ],
-              ),
-          ],
+    final valueStyle = labelStyle.copyWith(color: colors.primary);
+    final canBrowseTaxonomies =
+        AppConfig.commercePlatform == CommercePlatform.wooCommerce;
+
+    String oneLine(String text) =>
+        text.replaceAll(RegExp(r'[\r\n\u0085\u2028\u2029]+'), ' ').trim();
+
+    Widget text(String content, {Key? key, TextStyle? style}) =>
+        Text(content, key: key, style: style, maxLines: 1, softWrap: false);
+
+    // Measure each caption with its complete value, including every link.
+    // Scale only when the content cannot fit at the preferred font size.
+    Widget fit(Widget child) => FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: AlignmentDirectional.centerStart,
+      child: child,
+    );
+
+    Widget? taxonomyCell(
+      String key,
+      String label,
+      String taxonomy,
+      Iterable<({int id, String name})> entries,
+    ) {
+      final links = <Widget>[];
+      for (final entry in entries) {
+        final name = oneLine(entry.name);
+        if (name.isEmpty) continue;
+        final value = Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: text(name, style: valueStyle),
+        );
+        links.add(
+          !canBrowseTaxonomies || entry.id <= 0
+              ? value
+              : _catalogLink(
+                  context,
+                  taxonomy: taxonomy,
+                  id: entry.id,
+                  name: entry.name,
+                  child: value,
+                ),
+        );
+      }
+      if (links.isEmpty) return null;
+      return Padding(
+        key: Key(key),
+        padding: const EdgeInsets.symmetric(vertical: 6),
+        child: fit(
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            spacing: 10,
+            children: [
+              text('$label:', style: labelStyle),
+              ...links,
+            ],
+          ),
         ),
-      ),
+      );
+    }
+
+    final taxonomy = <Widget>[
+      if (showBrand)
+        ?taxonomyCell(
+          'product-brand-section',
+          copy.brand,
+          'brand',
+          product.brands.map((b) => (id: b.id, name: _plainText(b.name))),
+        ),
+      if (showTags)
+        ?taxonomyCell(
+          'product-tags-section',
+          copy.productType,
+          'tag',
+          product.tags.map((t) => (id: t.id, name: t.label)),
+        ),
+    ];
+    final barcodeLabel = copy.barcodeLabel(ean, parentFallback: parentFallback);
+    final codes = <Widget>[
+      if (sku.isNotEmpty)
+        fit(
+          text('${copy.sku}: ${oneLine(sku)}', key: const Key('product-sku')),
+        ),
+      if (ean.isNotEmpty)
+        fit(
+          text('$barcodeLabel: ${oneLine(ean)}', key: const Key('product-ean')),
+        ),
+    ];
+
+    final inset = taxonomy.isEmpty ? 0.0 : 14.0;
+    TableRow row(List<Widget> items, {bool panel = false}) => TableRow(
+      decoration: panel
+          ? BoxDecoration(
+              color: colors.surfaceContainerLow,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: colors.outlineVariant),
+            )
+          : null,
+      children: [
+        for (final (index, item) in items.indexed)
+          Padding(
+            padding: EdgeInsetsDirectional.only(
+              top: !panel && taxonomy.isNotEmpty ? 8 : 0,
+              start: index == 0 ? inset : 0,
+              end: index == items.length - 1 ? inset : 24,
+            ),
+            child: item,
+          ),
+      ],
+    );
+
+    Widget table(List<TableRow> rows) => Table(
+      columnWidths: rows.first.children.length == 2
+          ? const {
+              0: MinColumnWidth(
+                IntrinsicColumnWidth(),
+                FractionColumnWidth(.5),
+              ),
+            }
+          : null,
+      defaultVerticalAlignment: TableCellVerticalAlignment.middle,
+      children: rows,
+    );
+
+    // Full pairs share their column starts. A lone value always gets the
+    // entire row, even when it was the second item in the original pair.
+    final rows = [
+      if (taxonomy.isNotEmpty) row(taxonomy, panel: true),
+      if (codes.isNotEmpty) row(codes),
+    ];
+    if (rows.isEmpty) return const SizedBox.shrink();
+    if (rows.length == 1 || taxonomy.length == codes.length) return table(rows);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final item in rows) table([item]),
+      ],
     );
   }
 }
@@ -3174,6 +3477,7 @@ class _ProductCopy {
   String get share => arabic ? 'مشاركة' : 'Share';
   String get save => arabic ? 'حفظ' : 'Save';
   String get sku => arabic ? 'رمز المنتج' : 'SKU';
+  String get color => arabic ? 'اللون' : 'Color';
 
   String barcodeLabel(String code, {required bool parentFallback}) {
     final isGtin = RegExp(r'^(?:[0-9]{8}|[0-9]{12,14})$').hasMatch(code);
@@ -3193,7 +3497,7 @@ class _ProductCopy {
   String get choose => arabic ? 'اختر' : 'Choose';
   String get description => arabic ? 'تفاصيل المنتج' : 'Product details';
   String get brand => arabic ? 'العلامة التجارية' : 'Brand';
-  String get tags => arabic ? 'الوسوم' : 'Tags';
+  String get productType => arabic ? 'نوع المنتج' : 'Product type';
   String get relatedProducts => arabic ? 'منتجات مشابهة' : 'Related products';
   String get addToCart => arabic ? 'أضف إلى السلة' : 'Add to cart';
   String get adding => arabic ? 'جارٍ الإضافة…' : 'Adding…';

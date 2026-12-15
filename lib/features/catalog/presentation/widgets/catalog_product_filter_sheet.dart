@@ -83,6 +83,9 @@ class CatalogProductFilterSheet extends StatefulWidget {
       return showGeneralDialog<CatalogProductFilters>(
         context: context,
         useRootNavigator: false,
+        transitionDuration: MediaQuery.disableAnimationsOf(context)
+            ? Duration.zero
+            : const Duration(milliseconds: 100),
         barrierDismissible: true,
         barrierLabel: MaterialLocalizations.of(
           context,

@@ -1,13 +1,13 @@
 {
   "schema": 1,
   "slug": "mobi2app-connector",
-  "version": "1.46.146",
+  "version": "1.46.147",
   "files": {
     "SOURCE-BUILD.txt": {
       "source": "connectors/woocommerce/source/SOURCE-BUILD.txt",
       "newline": "lf",
-      "source_sha256": "0dc179f182e88cdaac6b003739b8dc03aa6decf01347326fc86cc81bb402299f",
-      "sha256": "0dc179f182e88cdaac6b003739b8dc03aa6decf01347326fc86cc81bb402299f"
+      "source_sha256": "f41aa31c036026fdda733f749ecbb33a426ba43eaaf049798e51d7ba11ff1220",
+      "sha256": "f41aa31c036026fdda733f749ecbb33a426ba43eaaf049798e51d7ba11ff1220"
     },
     "admin/assets/theme-previews/beauty.webp": {
       "source": "mobishop/admin/assets/theme-previews/beauty.webp",
@@ -2886,8 +2886,8 @@
     "includes/class-mobishop-page-layout-store.php": {
       "source": "connectors/woocommerce/source/includes/class-mobishop-page-layout-store.php",
       "newline": "lf",
-      "source_sha256": "1217b2f9b4bce0c8000740ce083d10b7bb658420e51c657f741765e7a102b711",
-      "sha256": "1217b2f9b4bce0c8000740ce083d10b7bb658420e51c657f741765e7a102b711"
+      "source_sha256": "68539279360ee4b2ac9997a7f10253c7ee9fd9b0bdc64105a206a499c3b62500",
+      "sha256": "68539279360ee4b2ac9997a7f10253c7ee9fd9b0bdc64105a206a499c3b62500"
     },
     "includes/class-mobishop-product-channel-visibility.php": {
       "source": "connectors/woocommerce/source/includes/class-mobishop-product-channel-visibility.php",
@@ -3066,8 +3066,8 @@
     "mobi2app-connector.php": {
       "source": "connectors/woocommerce/source/mobi2app-connector.php",
       "newline": "lf",
-      "source_sha256": "1396d4b71574eae7c38c019e161e400af0f0fa5f24f975d8b5c3047045dcbbbd",
-      "sha256": "1396d4b71574eae7c38c019e161e400af0f0fa5f24f975d8b5c3047045dcbbbd"
+      "source_sha256": "0a34664e662883475474b0da3e4d2ea8a7d7eb7d84aef69f3b1fc1fc881626d6",
+      "sha256": "0a34664e662883475474b0da3e4d2ea8a7d7eb7d84aef69f3b1fc1fc881626d6"
     },
     "public/assets/vendor/qrcode.LICENSE": {
       "source": "mobishop/public/assets/vendor/qrcode.LICENSE",
@@ -3138,8 +3138,8 @@
     "readme.txt": {
       "source": "connectors/woocommerce/source/readme.txt",
       "newline": "lf",
-      "source_sha256": "c977363704f0a22902be03d04d8f09ae8f94bdd0276966990617c43aba4f7551",
-      "sha256": "c977363704f0a22902be03d04d8f09ae8f94bdd0276966990617c43aba4f7551"
+      "source_sha256": "89fff532ec9fc48ebe85741812ce3146984b2294a3635bf68657dc7547c36c17",
+      "sha256": "89fff532ec9fc48ebe85741812ce3146984b2294a3635bf68657dc7547c36c17"
     },
     "admin/partials/page-builder-fields.php": {
       "source": "mobishop/admin/partials/page-builder-fields.php",

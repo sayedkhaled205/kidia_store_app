@@ -95,8 +95,10 @@ class ProductQuickAddButton extends StatelessWidget {
               ? 'إضافة سريعة للسلة'
               : 'Quick add to cart',
           onPressed: () {
-            final source = ProviderScope.containerOf(context, listen: false)
-                .read(catalogRepositoryProvider);
+            final source = ProviderScope.containerOf(
+              context,
+              listen: false,
+            ).read(catalogRepositoryProvider);
             if (source is CatalogProductOpenSource) {
               (source as CatalogProductOpenSource).beginProductOpen(productId);
             }
@@ -316,16 +318,22 @@ class _ProductQuickAddSheetState extends ConsumerState<_ProductQuickAddSheet> {
                       ),
                     ),
                     const SizedBox(height: 10),
-                    if (variations?.string('style', 'chips') == 'tiles')
+                    if (ProductOptionTiles.shouldUse(
+                      _controller,
+                      group,
+                      variations?.string('style', 'chips'),
+                    ))
                       ProductOptionTiles(
                         controller: _controller,
                         group: group,
-                        height: variations!
-                            .number('chip_height', 52)
-                            .clamp(44, 56),
-                        radius: variations
-                            .number('chip_radius', 8)
-                            .clamp(0, 32),
+                        height:
+                            variations
+                                ?.number('chip_height', 52)
+                                .clamp(30, 56) ??
+                            52,
+                        radius:
+                            variations?.number('chip_radius', 8).clamp(0, 32) ??
+                            8,
                       )
                     else
                       Wrap(
@@ -362,8 +370,12 @@ class _ProductQuickAddSheetState extends ConsumerState<_ProductQuickAddSheet> {
                       ),
                     const SizedBox(height: 18),
                   ],
-                  if (!usesHostedOdooCart297 && product.hasVariations)
-                    ProductAvailabilityNotice(controller: _controller),
+                  if (product.hasVariations &&
+                      showsAvailableQuantity(variations))
+                    ProductAvailabilityNotice(
+                      controller: _controller,
+                      variations: variations,
+                    ),
                   if (showsQuantityBelowOptions(variations))
                     Padding(
                       padding: const EdgeInsets.only(bottom: 12),
@@ -382,15 +394,19 @@ class _ProductQuickAddSheetState extends ConsumerState<_ProductQuickAddSheet> {
             ),
           ),
           if (wishlistFooter)
-            PreviewEditRegion(page: 'product', target: 'footer', child: ProductQuickAddFooter(
-              productId: product.id,
-              settings: footer!,
-              adding: _controller.isAdding,
-              onAdd: usesHostedOdooCart297
-                  ? (product.isPurchasable ? _addToCart : null)
-                  : (_controller.canAddToCart ? _addToCart : null),
-              hosted: usesHostedOdooCart297,
-            ))
+            PreviewEditRegion(
+              page: 'product',
+              target: 'footer',
+              child: ProductQuickAddFooter(
+                productId: product.id,
+                settings: footer!,
+                adding: _controller.isAdding,
+                onAdd: usesHostedOdooCart297
+                    ? (product.isPurchasable ? _addToCart : null)
+                    : (_controller.canAddToCart ? _addToCart : null),
+                hosted: usesHostedOdooCart297,
+              ),
+            )
           else
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),

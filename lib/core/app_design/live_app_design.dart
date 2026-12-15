@@ -142,6 +142,13 @@ class LiveAppDesign extends ChangeNotifier {
            : sha256.convert(utf8.encode(embeddedBundle)).toString();
   final String? _embeddedDigest;
   final int minimumRevision;
+
+  // A build with a pinned revision can revalidate its embedded bundle even
+  // before it has cached any updates. The server compares both fields.
+  String? get _embeddedEtag => minimumRevision > 0 && _embeddedDigest != null
+      ? '"$minimumRevision-$_embeddedDigest"'
+      : null;
+
   final LiveDesignTransport transport;
   final LiveDesignCache cache;
   final CommercePlatform platform;
@@ -190,7 +197,7 @@ class LiveAppDesign extends ChangeNotifier {
     try {
       await initialize();
       if (_disposed || !_active) return;
-      final raw = await transport.fetch(_downloaded?.etag);
+      final raw = await transport.fetch(_downloaded?.etag ?? _embeddedEtag);
       if (raw == null || _disposed) return;
       final next = PublishedAppDesign.parse(raw, platform, origin);
       if (next.revision < minimumRevision) return;

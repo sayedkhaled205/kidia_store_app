@@ -19,6 +19,11 @@ String release(int revision, {String color = '#4EA999', String? origin}) {
   });
 }
 
+String releaseEtag(String raw) {
+  final release = jsonDecode(raw) as Map;
+  return '"${release['revision']}-${release['sha256']}"';
+}
+
 class Cache implements LiveDesignCache {
   String? value;
   bool fail = false;
@@ -81,6 +86,7 @@ void main() {
       engine.configure(active: true, safeToApply: true);
       await settle();
       expect(engine.revision, 1);
+      expect(transport.etag, isNull);
       expect(notifications, 0);
       expect(cache.value, isNotNull);
       transport.next = release(2, color: '#112233');
@@ -202,6 +208,54 @@ void main() {
   );
 
   test(
+    'first check revalidates the embedded release then prefers newer cache on restart',
+    () async {
+      final embedded = release(165);
+      LiveAppDesign start() => LiveAppDesign(
+        transport: transport,
+        cache: cache,
+        platform: CommercePlatform.odoo,
+        origin: Uri.parse(appDesignOrigin58),
+        embeddedBundle: (jsonDecode(embedded) as Map)['bundle'] as String,
+        minimumRevision: 165,
+        interval: const Duration(hours: 1),
+      );
+
+      engine.dispose();
+      engine = start();
+      var notifications = 0;
+      engine.addListener(() => notifications++);
+      engine.configure(active: true, safeToApply: true);
+      await settle();
+      expect(transport.etag, releaseEtag(embedded));
+      expect(cache.value, isNull);
+      expect(engine.design, isNull);
+      expect(notifications, 0);
+
+      engine.configure(active: true, safeToApply: false);
+      final update = release(166, color: '#112233');
+      transport.next = update;
+      await engine.refresh();
+      expect(transport.etag, releaseEtag(embedded));
+      expect(jsonDecode(cache.value!), jsonDecode(update));
+      expect(notifications, 0);
+      expect(engine.design, isNull);
+      engine.configure(active: true, safeToApply: true);
+      expect(engine.revision, 166);
+      expect(notifications, 1);
+
+      engine.dispose();
+      engine = start();
+      transport.next = null;
+      engine.configure(active: true, safeToApply: true);
+      await settle();
+      expect(transport.etag, releaseEtag(update));
+      expect(engine.revision, 166);
+      expect(engine.design!.identity['primary_color'], '#112233');
+    },
+  );
+
+  test(
     'revision floor ignores cached119 offline and retains embedded fallback',
     () async {
       engine.dispose();
@@ -225,7 +279,7 @@ void main() {
       expect(engine.minimumRevision, 120);
       expect(engine.design, isNull);
       expect(engine.revision, isNull);
-      expect(transport.etag, isNull);
+      expect(transport.etag, releaseEtag(embedded));
       expect(cache.value, legacy);
       expect(notifications, 0);
     },
