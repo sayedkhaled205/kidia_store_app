@@ -883,19 +883,26 @@ class CheckoutController extends ChangeNotifier {
     // Only typing needs a delay. Keep the first quote cancellable on edits.
     _customerUpdateDebounce = Timer(
       initial ? Duration.zero : const Duration(milliseconds: 500),
-      () => unawaited(_syncCustomerNow()),
+      () => unawaited(_syncCustomerNow(fromTimer: true)),
     );
     _notify();
   }
 
-  Future<void> _syncCustomerNow() async {
+  Future<void> _syncCustomerNow({bool fromTimer = false}) async {
     if (_hasUnresolvedSubmission) return;
     _customerUpdateDebounce?.cancel();
+    // A timer may finish its own request or be waiting for an earlier one.
+    // Neither completion should flush a newer edit before its timer fires.
+    // Submission and explicit refresh still request an immediate sync.
+    bool needsFollowUp() =>
+        _customerUpdateDirty &&
+        (!fromTimer || _customerUpdateDebounce?.isActive != true);
+
     final Future<void>? active = _activeCustomerUpdate;
     if (active != null) {
       await active;
-      if (_customerUpdateDirty) {
-        await _syncCustomerNow();
+      if (needsFollowUp()) {
+        await _syncCustomerNow(fromTimer: fromTimer);
       }
       return;
     }
@@ -923,8 +930,8 @@ class CheckoutController extends ChangeNotifier {
         _activeCustomerUpdate = null;
       }
     }
-    if (_customerUpdateDirty) {
-      await _syncCustomerNow();
+    if (needsFollowUp()) {
+      await _syncCustomerNow(fromTimer: fromTimer);
     }
   }
 

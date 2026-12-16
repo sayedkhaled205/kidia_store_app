@@ -157,13 +157,18 @@ class _WordmarkImageState extends State<WordmarkImage> {
   @override
   void didUpdateWidget(WordmarkImage old) {
     super.didUpdateWidget(old);
-    if (old.url != widget.url) _resolve();
+    if (old.url != widget.url) {
+      // A new store or crop may still be waiting for its own asset read.
+      _clearImage();
+      _resolve();
+    }
   }
 
   void _resolve() {
     final url = widget.url;
     final pending = HomeArtwork.pending(url);
     if (pending != null) {
+      if (_stream != null) return;
       final generation = ++_generation;
       pending.whenComplete(() {
         if (mounted && generation == _generation) _resolve();
@@ -178,12 +183,8 @@ class _WordmarkImageState extends State<WordmarkImage> {
     // Inherited layout changes may resolve the same cached image. Keep its
     // pixels and in-flight processing instead of briefly blanking the logo.
     if (_stream?.key == newStream.key) return;
-    _detachStream();
+    _clearImage();
     final generation = ++_generation;
-    _failed = false;
-    _image?.dispose();
-    _image = null;
-    _bounds = null;
     _stream = newStream;
     _listener = ImageStreamListener(
       (info, _) async {
@@ -246,6 +247,42 @@ class _WordmarkImageState extends State<WordmarkImage> {
       },
     );
     _stream!.addListener(_listener!);
+
+    // Keep the live stream authoritative. A previously decoded bundle can
+    // fill only its own exact URL and saved crop while that stream loads.
+    if (local == null &&
+        _image == null &&
+        !_failed &&
+        wordmarkAspectRatio(url) > 0) {
+      final preview = HomeArtwork.lookup(url, placeholder: true);
+      if (preview != null) _previewWhileLoading(preview, generation);
+    }
+  }
+
+  void _previewWhileLoading(MemoryImage preview, int generation) {
+    final stream = HomeArtwork.wordmarkImage(
+      preview,
+    ).resolve(createLocalImageConfiguration(context));
+    late final ImageStreamListener once;
+    once = ImageStreamListener((info, synchronous) {
+      stream.removeListener(once);
+      if (!mounted || generation != _generation || _failed || _image != null) {
+        info.dispose();
+        return;
+      }
+      // The validated crop uses the same synchronous painter as the live
+      // image. Never let a late preview replace the completed refresh.
+      _listener!.onImage(info, synchronous);
+    }, onError: (error, stack) => stream.removeListener(once));
+    stream.addListener(once);
+  }
+
+  void _clearImage() {
+    _detachStream();
+    _failed = false;
+    _image?.dispose();
+    _image = null;
+    _bounds = null;
   }
 
   @override

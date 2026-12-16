@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mobishop_store_app/features/catalog/presentation/controllers/catalog_product_list_controller.dart';
 import 'package:mobishop_store_app/features/catalog/presentation/widgets/catalog_size_sheet.dart';
@@ -67,6 +68,34 @@ void main() {
         }
 
         await open();
+        final chipTheme = Theme.of(tester.element(chip(0)));
+        final buttonTheme = Theme.of(
+          tester.element(find.byKey(Key('$prefix-apply'))),
+        );
+        expect(buttonTheme.splashFactory, isNot(NoSplash.splashFactory));
+        if (colors) {
+          expect(chipTheme.splashFactory, buttonTheme.splashFactory);
+        } else {
+          expect(chipTheme.splashFactory, NoSplash.splashFactory);
+          expect(chipTheme.highlightColor, Colors.transparent);
+          expect(chipTheme.focusColor, buttonTheme.focusColor);
+          final focus = Focus.of(tester.element(find.text('Small')));
+          focus.requestFocus();
+          await tester.pumpAndSettle();
+          expect(focus.hasFocus, isTrue);
+          await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+          await tester.pump();
+          expect(selected(0), isTrue);
+          expect(focus.hasFocus, isTrue);
+          expect(
+            tester.getSemantics(chip(0)),
+            isSemantics(isSelected: true, hasTapAction: true),
+          );
+          await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+          await tester.pump();
+          expect(selected(0), isFalse);
+          expect(applied, 0);
+        }
         final unselected = tester.widget<FilterChip>(chip(0));
         final initialBounds = tester.getRect(chip(0));
         await tester.tap(chip(0));

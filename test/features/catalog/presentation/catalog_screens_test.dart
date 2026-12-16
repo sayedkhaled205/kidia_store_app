@@ -34,8 +34,55 @@ import 'package:mobishop_store_app/features/page_builder/presentation/widgets/cm
 import 'package:mobishop_store_app/features/page_builder/domain/cms_page_layout.dart';
 import 'package:mobishop_store_app/features/page_builder/presentation/providers/cms_page_layout_providers.dart';
 import 'package:mobishop_store_app/features/catalog/presentation/widgets/catalog_product_grid.dart';
+import 'package:mobishop_store_app/features/brands/presentation/providers/brands_providers.dart';
 
 void main() {
+  testWidgets('size apply hides old cards through retry and reset', (tester) async {
+    final repository = _DelayedSizeRepository();
+    await tester.pumpWidget(
+      _app(
+        repository,
+        const CatalogProductListScreen(
+          request: CatalogProductListRequest(title: 'Shirts'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final grid = find.byType(CatalogProductGrid);
+    expect(grid, findsOneWidget);
+    final card = find.byKey(const ValueKey<int>(10));
+    final oldCard = tester.getCenter(card);
+    await tester.tap(find.byKey(const Key('catalog-size-button')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('catalog-size-pa_size-s')));
+    await tester.pump();
+    expect(repository.productQueries, hasLength(1));
+    await tester.tap(find.byKey(const Key('catalog-size-apply')));
+    await tester.pumpAndSettle();
+    expect(repository.productQueries.last.attributes.single.terms, ['s']);
+    expect(grid, findsNothing);
+    expect(card, findsNothing);
+    expect(find.byType(SliverGrid), findsOneWidget);
+    expect(find.text('No products match your selection'), findsNothing);
+    await tester.tapAt(oldCard);
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+
+    repository.filtered.completeError(StateError('offline'));
+    await tester.pumpAndSettle();
+    expect(grid, findsNothing);
+    await tester.tap(find.text('Try again'));
+    await tester.pumpAndSettle();
+    expect(repository.productQueries.last.attributes.single.terms, ['s']);
+    expect(find.text('No products match your selection'), findsOneWidget);
+    expect(grid, findsNothing);
+    await tester.tap(find.text('Reset'));
+    await tester.pumpAndSettle();
+    expect(repository.productQueries.last.attributes, isEmpty);
+    expect(grid, findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   for (final scale in [1.0, 1.25]) {
     testWidgets('category artwork respects its display scale of $scale', (
       tester,
@@ -1450,6 +1497,8 @@ Widget _app(
   return ProviderScope(
     overrides: [
       catalogRepositoryProvider.overrideWithValue(repository),
+      // The toolbar preloads its own directory, independent of catalog reads.
+      catalogFilterBrandsProvider.overrideWith((_) async => const []),
       homeLayoutProvider.overrideWith((ref,locale) async => HomeLayout(version:1,page:'home',locale:locale,updatedAt:DateTime(2026),blocks:[
         HomeBlockModel.fromJson({'id':'banner','type':'promo_strip','enabled':true,'data':{'text':'Welcome to our store','background_color':'#FFFFFF','text_color':'#111111'}}),
         HomeBlockModel.fromJson({'id':'products','type':'product_grid','enabled':true,'data':{'title':'Products','columns':2,'limit':6,'quick_add_enabled':false,'show_wishlist':false,'items': [for(var i=1;i<=6;i++) {'id':i,'name':'Baby clothes','image_url':'','price':'320','currency_code':'EGP','currency_symbol':'EGP'}]}}),
@@ -1591,6 +1640,26 @@ Widget _app(
       ),
     ),
   );
+}
+
+class _DelayedSizeRepository extends _ScreenCatalogRepository {
+  final filtered = Completer<CatalogPage<CatalogProduct>>();
+
+  @override
+  Future<CatalogPage<CatalogProduct>> getProducts(CatalogProductQuery query) {
+    if (query.attributes.isEmpty) return super.getProducts(query);
+    productQueries.add(query);
+    if (!filtered.isCompleted) return filtered.future;
+    return Future.value(
+      CatalogPage<CatalogProduct>(
+        items: const [],
+        page: query.page,
+        perPage: query.perPage,
+        totalItems: 0,
+        totalPages: 0,
+      ),
+    );
+  }
 }
 
 class _ScreenCatalogRepository implements CatalogRepository {

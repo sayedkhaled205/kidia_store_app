@@ -449,28 +449,14 @@ class CatalogProductListController extends ChangeNotifier {
     if (_disposed || (categoryId != null && categoryId <= 0)) return;
     final selected = categoryId == request.categoryId ? null : categoryId;
     if (_state.selectedChildCategoryId == selected) return;
-    ++_operation;
-    _replace(
-      _state.copyWith(
+    await _loadInitial(
+      refresh: false,
+      changedQuery: _state.copyWith(
         selectedChildCategoryId: selected,
-        items: const [],
-        page: 0,
-        totalItems: 0,
-        totalPages: 0,
-        cursorPagination: false,
-        cursorHasNextPage: false,
-        cursorHasPreviousPage: false,
-        isInitialLoading: true,
-        isRefreshing: false,
-        isLoadingMore: false,
-        error: null,
-        loadMoreError: null,
-        filterData: null,
         availableSizes: const [],
         availableColors: const [],
       ),
     );
-    await loadInitial();
   }
 
   Future<CatalogFilterOptions> loadFilterOptions() {
@@ -482,9 +468,10 @@ class CatalogProductListController extends ChangeNotifier {
         : Future.value(const CatalogFilterOptions());
   }
 
-  bool get isAwaitingSearch {
-    return request.searchOnly && _state.search.trim().isEmpty;
-  }
+  bool get isAwaitingSearch => _awaitingSearch(_state);
+
+  bool _awaitingSearch(CatalogProductListState state) =>
+      request.searchOnly && state.search.trim().isEmpty;
 
   void _markSearchPage(int operation, CatalogPage<CatalogProduct> page) {
     if (request.searchOnly &&
@@ -740,46 +727,46 @@ class CatalogProductListController extends ChangeNotifier {
   Future<void> _loadInitial({
     required bool refresh,
     bool awaitFilters = false,
+    CatalogProductListState? changedQuery,
   }) async {
+    if (_disposed) return;
+    final operation = ++_operation;
     final filterOperation = ++_filterOperation;
-    _sizesPending = !isAwaitingSearch;
+    final next = changedQuery ?? _state;
+    final awaitingSearch = _awaitingSearch(next);
+    _sizesPending = !awaitingSearch;
     _sizeMetadataFailed = false;
-    final fallbackSizes = _state.availableSizes;
-    if (isAwaitingSearch) {
-      _replace(
-        _state.copyWith(
-          items: const <CatalogProduct>[],
-          page: 0,
-          totalItems: 0,
-          totalPages: 0,
-          cursorPagination: false,
-          cursorHasNextPage: false,
-          cursorHasPreviousPage: false,
-          isInitialLoading: false,
-          isRefreshing: false,
-          error: null,
-          loadMoreError: null,
-          filterData: null,
-          availableSizes: const [],
-          availableColors: const [],
-        ),
-      );
-      return;
-    }
+    final fallbackSizes = next.availableSizes;
 
-    final int operation = ++_operation;
+    // Publish the new controls and the loading grid in the same notification.
+    // A refresh of the same query can keep its cards. A changed query cannot
+    // expose the previous products, count or pagination while awaiting page 1.
+    final initial = changedQuery != null || awaitingSearch
+        ? next.copyWith(
+            items: const [],
+            page: 0,
+            totalItems: 0,
+            totalPages: 0,
+            cursorPagination: false,
+            cursorHasNextPage: false,
+            cursorHasPreviousPage: false,
+          )
+        : next;
     _replace(
-      _state.copyWith(
+      initial.copyWith(
         filterData: null,
-        // The same size scope stays valid while optional facts load. Scope
-        // changes clear it before entering this method.
-        isInitialLoading: !refresh || _state.items.isEmpty,
-        isRefreshing: refresh && _state.items.isNotEmpty,
+        // The same size scope stays valid while optional facts load.
+        availableSizes: awaitingSearch ? const [] : null,
+        availableColors: awaitingSearch ? const [] : null,
+        isInitialLoading:
+            !awaitingSearch && (!refresh || initial.items.isEmpty),
+        isRefreshing: !awaitingSearch && refresh && initial.items.isNotEmpty,
         isLoadingMore: false,
         error: null,
         loadMoreError: null,
       ),
     );
+    if (awaitingSearch || !_isCurrent(operation)) return;
 
     final CatalogProductQuery query = _query(page: 1, includeFilters: true);
     final CatalogProductQuery filterQuery = _query(
@@ -984,9 +971,10 @@ class CatalogProductListController extends ChangeNotifier {
     if (_state.sort == sort) {
       return;
     }
-    _operation++;
-    _replace(_state.copyWith(sort: sort));
-    await loadInitial();
+    await _loadInitial(
+      refresh: false,
+      changedQuery: _state.copyWith(sort: sort),
+    );
   }
 
   Future<void> applyFilters(CatalogProductFilters filters) async {
@@ -994,7 +982,6 @@ class CatalogProductListController extends ChangeNotifier {
     if (_state.filters == filters) {
       return;
     }
-    _operation++;
     final previous = _state.filters;
     final scopeChanged =
         previous.onSaleOnly != filters.onSaleOnly ||
@@ -1004,15 +991,14 @@ class CatalogProductListController extends ChangeNotifier {
         !listEquals(previous.tags, filters.tags);
     final sizeScopeChanged =
         scopeChanged || !listEquals(previous.colors, filters.colors);
-    _replace(
-      _state.copyWith(
+    await _loadInitial(
+      refresh: false,
+      changedQuery: _state.copyWith(
         filters: filters,
         availableSizes: sizeScopeChanged ? const [] : null,
         availableColors: scopeChanged ? const [] : null,
-        filterData: sizeScopeChanged ? null : _state.filterData,
       ),
     );
-    await loadInitial();
   }
 
   static CatalogProductFilters _filtersForRequest(
@@ -1035,19 +1021,14 @@ class CatalogProductListController extends ChangeNotifier {
         (_state.items.isNotEmpty || _state.isInitialLoading)) {
       return;
     }
-    _operation++;
-    _replace(
-      _state.copyWith(
+    await _loadInitial(
+      refresh: false,
+      changedQuery: _state.copyWith(
         search: search,
         availableSizes: search != _state.search ? const [] : null,
         availableColors: search != _state.search ? const [] : null,
-        filterData: search != _state.search ? null : _state.filterData,
-        items: search.isEmpty && request.searchOnly
-            ? const <CatalogProduct>[]
-            : _state.items,
       ),
     );
-    await loadInitial();
   }
 
   Future<CatalogFilterData?> _loadFilterData(CatalogProductQuery query) async {

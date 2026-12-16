@@ -91,6 +91,9 @@ const _protected = CheckoutApiResponse(
 
 class _Shipping extends FakeCheckoutRepository
     implements CheckoutShippingRepository {
+  _Shipping({this.firstQuote});
+
+  final Completer<Cart>? firstQuote;
   final destinations = <CheckoutAddress>[];
 
   @override
@@ -99,6 +102,9 @@ class _Shipping extends FakeCheckoutRepository
     required CheckoutAddress shippingAddress,
   }) async {
     destinations.add(shippingAddress);
+    if (destinations.length == 1 && firstQuote != null) {
+      return firstQuote!.future;
+    }
     return state.cart;
   }
 
@@ -134,6 +140,96 @@ void main() {
       expect(controller.shippingQuoteCurrent, isTrue);
     },
   );
+  for (final timerAlreadyFired in [false, true]) {
+    testWidgets('a late initial quote honors the latest edit delay '
+        '(another timer already fired: $timerAlreadyFired)', (tester) async {
+      final first = Completer<Cart>();
+      final repo = _Shipping(firstQuote: first);
+      final controller = CheckoutController(repository: repo);
+      addTearDown(controller.dispose);
+      await controller.load();
+      await tester.pump(const Duration(milliseconds: 1));
+      expect(repo.destinations, hasLength(1));
+
+      if (timerAlreadyFired) {
+        // This timer is now waiting for the initial request to finish.
+        controller.updateBillingAddress(
+          controller.billingAddress.copyWith(city: 'Le'),
+        );
+        await tester.pump(const Duration(milliseconds: 500));
+        expect(repo.destinations, hasLength(1));
+      }
+      controller.updateBillingAddress(
+        controller.billingAddress.copyWith(city: 'Leeds'),
+      );
+      await tester.pump(const Duration(milliseconds: 100));
+      first.complete(repo.state.cart);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 399));
+      expect(repo.destinations, hasLength(1));
+      expect(controller.shippingQuoteCurrent, isFalse);
+      expect(controller.canSubmit, isFalse);
+
+      await tester.pump(const Duration(milliseconds: 1));
+      expect(repo.destinations, hasLength(2));
+      expect(repo.destinations.last.city, 'Leeds');
+      expect(controller.shippingQuoteCurrent, isTrue);
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(repo.destinations, hasLength(2));
+    });
+  }
+
+  testWidgets('an elapsed edit delay queues one quote behind a slow request', (
+    tester,
+  ) async {
+    final first = Completer<Cart>();
+    final repo = _Shipping(firstQuote: first);
+    final controller = CheckoutController(repository: repo);
+    addTearDown(controller.dispose);
+    await controller.load();
+    await tester.pump(const Duration(milliseconds: 1));
+    controller.updateBillingAddress(
+      controller.billingAddress.copyWith(city: 'York'),
+    );
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(repo.destinations, hasLength(1));
+    first.complete(repo.state.cart);
+    await tester.pump();
+    expect(repo.destinations, hasLength(2));
+    expect(repo.destinations.last.city, 'York');
+    expect(controller.shippingQuoteCurrent, isTrue);
+
+    controller.updateBillingAddress(
+      controller.billingAddress.copyWith(city: 'Bath'),
+    );
+    await controller.refreshShipping();
+    expect(repo.destinations, hasLength(3));
+    expect(repo.destinations.last.city, 'Bath');
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(repo.destinations, hasLength(3));
+  });
+
+  testWidgets('unverified protection allows quotes but blocks submission', (
+    tester,
+  ) async {
+    final reads = _Reads();
+    reads.tokens.write('fixture-token');
+    reads.config.complete(_config);
+    reads.safety.complete(const CheckoutApiResponse(statusCode: 503, data: {}));
+    final controller = CheckoutController(
+      repository: reads.repo(FakeCheckoutCartRepository(cart: checkoutCart())),
+    );
+    addTearDown(controller.dispose);
+    await controller.load();
+    await tester.pump(const Duration(milliseconds: 1));
+    expect(reads.updateCustomerCalls, 1);
+    expect(controller.shippingQuoteCurrent, isTrue);
+    expect(controller.canSubmit, isFalse);
+    expect(await controller.submit(), isNull);
+    expect(controller.submitError, contains('protected checkout'));
+    expect(reads.calls, 0);
+  });
+
   test(
     'all reads start after the pending check and before cart completion',
     () async {

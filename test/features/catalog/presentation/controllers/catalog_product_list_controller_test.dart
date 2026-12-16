@@ -14,6 +14,120 @@ import 'package:mobishop_store_app/features/catalog/presentation/controllers/cat
 
 void main() {
   test(
+    'scope changes hide old cards and reject late pages and filters',
+    () async {
+      const small = CatalogSizeOption(
+        taxonomy: 'pa_size',
+        term: 's',
+        label: 'Small',
+      );
+      final paging = Completer<CatalogPage<CatalogProduct>>();
+      final filtered = Completer<CatalogPage<CatalogProduct>>();
+      final sorted = Completer<CatalogPage<CatalogProduct>>();
+      final repository = _FakeCatalogRepository(
+        products: (q) async {
+          if (q.page > 1) return paging.future;
+          if (q.sort == CatalogSort.priceLowToHigh) return sorted.future;
+          if (q.attributes.isNotEmpty) return filtered.future;
+          return CatalogPage<CatalogProduct>(
+            items: [_product(1)],
+            page: 1,
+            perPage: q.perPage,
+            totalItems: null,
+            totalPages: null,
+            cursorPagination: true,
+            cursorHasNextPage: true,
+          );
+        },
+      );
+      final controller = CatalogProductListController(
+        repository,
+        request: const CatalogProductListRequest(),
+      );
+      addTearDown(controller.dispose);
+      await controller.loadInitial();
+      final more = controller.loadMore();
+      expect(controller.state.isLoadingMore, isTrue);
+      final changes = <CatalogProductListState>[];
+      controller.addListener(() => changes.add(controller.state));
+      final apply = controller.applySize(small);
+      expect(changes.single.filters.sizes, [small]);
+      expect(changes.single.items, isEmpty);
+      expect(changes.single.page, 0);
+      expect(changes.single.totalItems, 0);
+      expect(changes.single.cursorPagination, isFalse);
+      expect(changes.single.hasNextPage, isFalse);
+      expect(changes.single.isLoadingMore, isFalse);
+      expect(changes.single.isInitialLoading, isTrue);
+      await controller.loadMore();
+      await controller.applySize(small);
+      expect(repository.productQueries, hasLength(3));
+      paging.complete(
+        _page(repository.productQueries[1], items: [_product(2)]),
+      );
+      await more;
+      expect(controller.state.items, isEmpty);
+
+      final sort = controller.changeSort(CatalogSort.priceLowToHigh);
+      expect(repository.productQueries.last.attributes.single.terms, ['s']);
+      expect(controller.state.items, isEmpty);
+      sorted.complete(
+        _page(repository.productQueries.last, items: [_product(4)]),
+      );
+      await sort;
+      filtered.complete(
+        _page(repository.productQueries[2], items: [_product(3)]),
+      );
+      await apply;
+      expect(controller.state.items.single.id, 4);
+      expect(controller.state.isInitialLoading, isFalse);
+      expect(controller.state.error, isNull);
+    },
+  );
+
+  test(
+    'same-query refresh keeps results while a new sort hides them',
+    () async {
+      final refresh = Completer<CatalogPage<CatalogProduct>>();
+      final sort = Completer<CatalogPage<CatalogProduct>>();
+      var reads = 0;
+      final repository = _FakeCatalogRepository(
+        products: (q) async {
+          if (++reads == 1) {
+            return _page(q, items: [_product(1)], totalItems: 5, totalPages: 2);
+          }
+          return reads == 2 ? refresh.future : sort.future;
+        },
+      );
+      final controller = CatalogProductListController(
+        repository,
+        request: const CatalogProductListRequest(),
+      );
+      addTearDown(controller.dispose);
+      await controller.loadInitial();
+      final refreshing = controller.loadInitial(refresh: true);
+      expect(controller.state.isRefreshing, isTrue);
+      expect(controller.state.items.single.id, 1);
+      expect(controller.state.totalItems, 5);
+      refresh.completeError(StateError('offline'));
+      await refreshing;
+      expect(controller.state.items.single.id, 1);
+      expect(controller.state.error, isNotNull);
+      final sorting = controller.changeSort(CatalogSort.priceLowToHigh);
+      expect(controller.state.error, isNull);
+      expect(controller.state.items, isEmpty);
+      expect(controller.state.totalItems, 0);
+      expect(controller.state.isInitialLoading, isTrue);
+      sort.complete(
+        _page(repository.productQueries.last, items: [_product(2)]),
+      );
+      await sorting;
+      expect(controller.state.items.single.id, 2);
+      expect(controller.state.isInitialLoading, isFalse);
+    },
+  );
+
+  test(
     'live-refresh facets survive paging without replacing the active page',
     () async {
       final filters = Completer<CatalogFilterData>();

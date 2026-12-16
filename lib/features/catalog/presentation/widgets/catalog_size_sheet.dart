@@ -82,6 +82,20 @@ class _CatalogOptionPanelState extends State<_CatalogOptionPanel> {
       for (final option in widget.options) option.key: option,
     }.values;
     final prefix = widget.colors ? 'catalog-color' : 'catalog-size';
+    Widget chipGroup({required List<Widget> children}) {
+      final chips = Wrap(spacing: 8, runSpacing: 2, children: children);
+      if (widget.colors) return chips;
+      // Selection is already shown by the fill and stroke. Keep keyboard
+      // focus, hover and accessibility feedback without a fading press pulse.
+      return Theme(
+        data: theme.copyWith(
+          splashFactory: NoSplash.splashFactory,
+          highlightColor: Colors.transparent,
+        ),
+        child: chips,
+      );
+    }
+
     final buttonStyle = ButtonStyle(
       minimumSize: const WidgetStatePropertyAll(Size.fromHeight(42)),
       padding: const WidgetStatePropertyAll(
@@ -119,9 +133,7 @@ class _CatalogOptionPanelState extends State<_CatalogOptionPanel> {
                             widget.colors ? copy.noColors : copy.noSizes,
                           ),
                         )
-                      : Wrap(
-                          spacing: 8,
-                          runSpacing: 2,
+                      : chipGroup(
                           children: [
                             for (final option in options)
                               // Selecting one chip should not repaint all of its siblings.
@@ -258,7 +270,7 @@ class _CatalogOptionPanelState extends State<_CatalogOptionPanel> {
 
 // Material normally interpolates the chip stroke even when FilterChip's
 // selection animation is off. Snap just this stroke. Keep the same chip,
-// focus, semantics, ink feedback, and geometry during the state change.
+// focus, semantics and geometry during the state change.
 class _SelectionBorder extends RoundedRectangleBorder {
   const _SelectionBorder({
     super.side,
