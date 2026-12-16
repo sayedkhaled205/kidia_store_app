@@ -1,8 +1,929 @@
 workflows:
-  mobishop-release:
-    name: Kidia Android signed 431
+  kidia-testflight-existing-ipa:
+    name: Kidia verified existing IPA upload
     instance_type: mac_mini_m2
-    max_build_duration: 35
+    max_build_duration: 20
+    integrations:
+      app_store_connect: Kidia TestFlight Build
+    scripts:
+      - name: Verify existing application before upload
+        script: |
+          set -euo pipefail
+          python3 tool/test_verify_ios_signing.py
+          python3 tool/test_prepare_app_store_upload.py
+          python3 tool/prepare_app_store_upload.py
+          python3 tool/test_distribute_testflight377.py
+          python3 tool/test_run_testflight377.py
+          python3 tool/run_testflight377.py
+    artifacts:
+      - build/verified-testflight/app.ipa
+      - build/verified-testflight/distribution-*.json
+    publishing:
+      app_store_connect:
+        auth: integration
+        submit_to_testflight: false
+        submit_to_app_store: false
+  kidia-ios-release:
+    name: Kidia iOS App Store release
+    instance_type: mac_mini_m2
+    max_build_duration: 90
+    integrations:
+      app_store_connect: Kidia TestFlight Build
+    environment:
+      flutter: 3.47.8
+      xcode: latest
+      cocoapods: default
+      ios_signing:
+        provisioning_profiles:
+          - profile: kidia_app_store_apple_profile
+            environment_variable: REGISTERED_IOS_PROFILE
+        certificates:
+          - kidia_app_store_distribution
+      vars:
+        IOS_BUNDLE_ID: app.mobishop.d983d98ad8afd98ad8a7d8b3d8aad988d8b1
+        APPLE_TEAM_ID: AC7BML9GL6
+        IOS_SIGNING_PROFILE_UUID: 9a94234d-1cf0-4084-849e-695f3e56550c
+        IOS_SIGNING_CERTIFICATE_SHA256: d03d24813406cefc2d3c445a044c5a9808d55b24ba34b36604232ea098c2b324
+        STORE_URL: https://kidiastore.com
+        STORE_NAME: كيديا ستور
+        STORE_LOCALE: ar
+        PUSH_CONFIG_URL: https://kidiastore.com/wp-json/mobishop/v1/push/config
+        APP_ICON_URL: https://kidiastore.com/wp-content/uploads/2025/05/cropped-cropped-2-6-1.png
+    scripts:
+      - name: Freeze public iOS sign-in configuration
+        script: |
+          set -euo pipefail
+          python3 tool/test_prepare_native_auth_build.py
+          python3 tool/prepare_native_auth_build.py --output "${CM_BUILD_DIR:?}/.mobishop-native-auth.json" --env-file "${CM_ENV:?}"
+      - name: Configure and test iOS store identity
+        script: |
+          set -euo pipefail
+          test "${STORE_URL:?}" = https://kidiastore.com
+          test "${IOS_BUNDLE_ID:?}" = app.mobishop.d983d98ad8afd98ad8a7d8b3d8aad988d8b1
+          test "${APPLE_TEAM_ID:?}" = AC7BML9GL6
+          test -n "${BUILD_VERSION_NAME:?}"
+          test -n "${BUILD_VERSION_CODE:?}"
+          python3 tool/test_verify_ios_signing.py
+          python3 tool/verify_ios_signing.py --profile "${REGISTERED_IOS_PROFILE:?}"
+          python3 tool/test_configure_ios_store.py
+          python3 tool/configure_ios_store.py
+          python3 tool/prepare_app_measurement.py
+          flutter pub get
+      - name: Generate Kidia native icons
+        script: |
+          set -euo pipefail
+          python3 -m venv "$CM_BUILD_DIR/.icon-tools"
+          "$CM_BUILD_DIR/.icon-tools/bin/pip" install -r tool/requirements-build.txt
+          "$CM_BUILD_DIR/.icon-tools/bin/python" tool/build_app_icons.py
+      - name: Verify Flutter app
+        script: |
+          set -euo pipefail
+          flutter analyze lib test
+          flutter test
+      - name: Apply existing distribution profile
+        script: |
+          xcode-project use-profiles
+      - name: Verify merchant and platform contracts
+        script: |
+          set -euo pipefail
+          python3 -m unittest discover -s tool -p test_native_build_defines81.py
+          python3 tool/verify_commerce_matrix.py --platform "${STORE_PLATFORM:-woocommerce}"
+      - name: Validate actual compiled customer design
+        script: |
+          set -euo pipefail
+          python3 tool/native_build_defines81.py --output "${CM_BUILD_DIR:?}/.mobishop-native-defines.json"
+          flutter test test/core/app_design/compiled_design_preflight297_test.dart \
+            --dart-define=REQUIRE_SAVED_DESIGN=true \
+            --dart-define-from-file="${CM_BUILD_DIR:?}/.mobishop-native-defines.json" \
+            --dart-define="STORE_URL=$STORE_URL" \
+            --dart-define="STORE_NAME=${STORE_NAME:-MobiShop Store}" \
+            --dart-define="STORE_LOCALE=${STORE_LOCALE:-en}" \
+            --dart-define="PUSH_CONFIG_URL=${PUSH_CONFIG_URL:-}"
+      - name: Build signed Kidia IPA
+        script: |
+          set -euo pipefail
+          python3 tool/native_build_defines81.py --output "${CM_BUILD_DIR:?}/.mobishop-native-defines.json"
+          flutter build ipa --release \
+            --build-name="$BUILD_VERSION_NAME" --build-number="$BUILD_VERSION_CODE" \
+            --export-options-plist="$HOME/export_options.plist" \
+            --dart-define-from-file="${CM_BUILD_DIR:?}/.mobishop-native-defines.json" \
+            --dart-define="STORE_URL=$STORE_URL" \
+            --dart-define="STORE_NAME=$STORE_NAME" \
+            --dart-define="STORE_LOCALE=$STORE_LOCALE" \
+            --dart-define="PUSH_CONFIG_URL=$PUSH_CONFIG_URL"
+      - name: Verify exported App Store IPA
+        script: |
+          set -euo pipefail
+          IPA_FILES=(build/ios/ipa/*.ipa)
+          test "${#IPA_FILES[@]}" = 1
+          python3 tool/verify_ios_signing.py --ipa "${IPA_FILES[0]}"
+          python3 tool/upload_measurement_symbols.py
+    artifacts:
+      - build/ios/ipa/*.ipa
+      - build/measurement/ios-dSYMs.zip
+      - build/measurement/ios-symbols-verification.json
+    publishing:
+      app_store_connect:
+        auth: integration
+        submit_to_testflight: false
+        submit_to_app_store: false
+  kidia-ios-testflight:
+    name: Kidia iOS staging TestFlight
+    instance_type: mac_mini_m2
+    max_build_duration: 90
+    integrations:
+      app_store_connect: Kidia TestFlight Build
+    environment:
+      flutter: 3.47.8
+      xcode: latest
+      cocoapods: default
+      ios_signing:
+        provisioning_profiles:
+          - profile: kidia_app_store_apple_profile
+            environment_variable: REGISTERED_IOS_PROFILE
+        certificates:
+          - kidia_app_store_distribution
+      vars:
+        IOS_BUNDLE_ID: app.mobishop.d983d98ad8afd98ad8a7d8b3d8aad988d8b1
+        APPLE_TEAM_ID: AC7BML9GL6
+        IOS_SIGNING_PROFILE_UUID: 9a94234d-1cf0-4084-849e-695f3e56550c
+        IOS_SIGNING_CERTIFICATE_SHA256: d03d24813406cefc2d3c445a044c5a9808d55b24ba34b36604232ea098c2b324
+        STORE_URL: https://staging.kidiastore.com
+        STORE_NAME: كيديا ستور
+        STORE_LOCALE: ar
+        PUSH_CONFIG_URL: https://staging.kidiastore.com/wp-json/mobishop/v1/push/config
+        APP_ICON_URL: https://staging.kidiastore.com/wp-content/uploads/2025/05/cropped-cropped-2-6-1.png
+    scripts:
+      - name: Freeze build version before native configuration
+        script: |
+          set -euo pipefail
+          BUILD_VERSION_CODE="${BUILD_VERSION_CODE:-$(( ${PROJECT_BUILD_NUMBER:?} + 100 ))}"
+          printf 'BUILD_VERSION_CODE=%s\n' "$BUILD_VERSION_CODE" >> "${CM_ENV:?}"
+      - name: Freeze public iOS sign-in configuration
+        script: |
+          set -euo pipefail
+          python3 tool/test_prepare_native_auth_build.py
+          python3 tool/prepare_native_auth_build.py --output "${CM_BUILD_DIR:?}/.mobishop-native-auth.json" --env-file "${CM_ENV:?}"
+      - name: Configure and test iOS store identity
+        script: |
+          set -euo pipefail
+          python3 tool/verify_ios_signing.py --profile "${REGISTERED_IOS_PROFILE:?}"
+          python3 tool/test_configure_ios_store.py
+          python3 tool/configure_ios_store.py
+          python3 tool/prepare_app_measurement.py
+          flutter pub get
+      - name: Generate Kidia native icons
+        script: |
+          set -euo pipefail
+          python3 -m venv "$CM_BUILD_DIR/.icon-tools"
+          "$CM_BUILD_DIR/.icon-tools/bin/pip" install -r tool/requirements-build.txt
+          "$CM_BUILD_DIR/.icon-tools/bin/python" tool/build_app_icons.py
+      - name: Verify Flutter app
+        script: |
+          set -euo pipefail
+          flutter analyze lib test
+          flutter test
+      - name: Apply existing distribution profile
+        script: |
+          xcode-project use-profiles --custom-export-options='{"testFlightInternalTestingOnly": true}'
+      - name: Verify merchant and platform contracts
+        script: |
+          set -euo pipefail
+          python3 -m unittest discover -s tool -p test_native_build_defines81.py
+          python3 tool/verify_commerce_matrix.py --platform "${STORE_PLATFORM:-woocommerce}"
+      - name: Validate actual compiled customer design
+        script: |
+          set -euo pipefail
+          python3 tool/native_build_defines81.py --output "${CM_BUILD_DIR:?}/.mobishop-native-defines.json"
+          flutter test test/core/app_design/compiled_design_preflight297_test.dart \
+            --dart-define-from-file="${CM_BUILD_DIR:?}/.mobishop-native-defines.json" \
+            --dart-define="STORE_URL=$STORE_URL" \
+            --dart-define="STORE_NAME=${STORE_NAME:-MobiShop Store}" \
+            --dart-define="STORE_LOCALE=${STORE_LOCALE:-en}" \
+            --dart-define="PUSH_CONFIG_URL=${PUSH_CONFIG_URL:-}"
+      - name: Build signed Kidia IPA
+        script: |
+          set -euo pipefail
+          python3 tool/native_build_defines81.py --output "${CM_BUILD_DIR:?}/.mobishop-native-defines.json"
+          flutter build ipa --release \
+            --build-name=1.46.69 --build-number="${BUILD_VERSION_CODE:?}" \
+            --export-options-plist="$HOME/export_options.plist" \
+            --dart-define-from-file="${CM_BUILD_DIR:?}/.mobishop-native-defines.json" \
+            --dart-define="STORE_URL=$STORE_URL" \
+            --dart-define="STORE_NAME=$STORE_NAME" \
+            --dart-define="STORE_LOCALE=$STORE_LOCALE" \
+            --dart-define="PUSH_CONFIG_URL=$PUSH_CONFIG_URL"
+      - name: Verify signed application identity
+        script: |
+          set -euo pipefail
+          APP="build/ios/archive/Runner.xcarchive/Products/Applications/Runner.app"
+          codesign --verify --deep --strict "$APP"
+          test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$APP/Info.plist")" = "$IOS_BUNDLE_ID"
+          test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleDisplayName' "$APP/Info.plist")" = "$STORE_NAME"
+          codesign -d --entitlements :- "$APP" > /tmp/kidia-signed-entitlements.plist
+          test "$(/usr/libexec/PlistBuddy -c 'Print aps-environment' /tmp/kidia-signed-entitlements.plist)" = production
+          test "$(/usr/libexec/PlistBuddy -c 'Print application-identifier' /tmp/kidia-signed-entitlements.plist)" = "$APPLE_TEAM_ID.$IOS_BUNDLE_ID"
+          IPA_FILES=(build/ios/ipa/*.ipa)
+          test "${#IPA_FILES[@]}" = 1
+          python3 tool/verify_ios_signing.py --ipa "${IPA_FILES[0]}"
+          python3 tool/upload_measurement_symbols.py
+    artifacts:
+      - build/ios/ipa/*.ipa
+      - build/measurement/ios-dSYMs.zip
+      - build/measurement/ios-symbols-verification.json
+    publishing:
+      app_store_connect:
+        auth: integration
+        submit_to_testflight: false
+        submit_to_app_store: false
+  mobishop-dual-release:
+    name: MobiShop Android and iOS
+    instance_type: mac_mini_m2
+    max_build_duration: 120
+    environment:
+      flutter: 3.47.8
+      xcode: latest
+      cocoapods: default
+      ios_signing:
+        provisioning_profiles:
+          - profile: kidia_app_store_apple_profile
+            environment_variable: REGISTERED_IOS_PROFILE
+        certificates:
+          - kidia_app_store_distribution
+      vars:
+        APPLE_TEAM_ID: AC7BML9GL6
+        IOS_SIGNING_PROFILE_UUID: 9a94234d-1cf0-4084-849e-695f3e56550c
+        IOS_SIGNING_CERTIFICATE_SHA256: d03d24813406cefc2d3c445a044c5a9808d55b24ba34b36604232ea098c2b324
+        MOBISHOP_ANDROID_BUILD_MODE: release
+        MOBISHOP_REQUIRE_RELEASE_SIGNING: "true"
+    cache:
+      cache_paths:
+        - $FLUTTER_ROOT/.pub-cache
+        - $HOME/Library/Caches/CocoaPods
+        - $HOME/.gradle/caches
+    scripts:
+      - name: Freeze build version before native configuration
+        script: |
+          set -euo pipefail
+          BUILD_VERSION_CODE="${BUILD_VERSION_CODE:-$(( ${PROJECT_BUILD_NUMBER:?} + 100 ))}"
+          printf 'BUILD_VERSION_CODE=%s\n' "$BUILD_VERSION_CODE" >> "${CM_ENV:?}"
+      - name: Freeze public iOS sign-in configuration
+        script: |
+          set -euo pipefail
+          python3 tool/test_prepare_native_auth_build.py
+          python3 tool/prepare_native_auth_build.py --output "${CM_BUILD_DIR:?}/.mobishop-native-auth.json" --env-file "${CM_ENV:?}"
+      - name: Validate customer build configuration
+        script: |
+          if [ -z "${STORE_URL:-}" ]; then
+            echo "STORE_URL is required and must be supplied by the MobiShop build request."
+            exit 1
+          fi
+          case "$STORE_URL" in
+            https://*) ;;
+            *)
+              echo "STORE_URL must be a valid HTTPS store origin."
+              exit 1
+              ;;
+          esac
+          if ! printf '%s' "${ANDROID_APPLICATION_ID:-}" | grep -Eq '^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$'; then
+            echo "ANDROID_APPLICATION_ID must be a valid lowercase Android application ID."
+            exit 1
+          fi
+      - name: Verify Android build mode and registered signer
+        script: |
+          set -euo pipefail
+          test "${MOBISHOP_ANDROID_BUILD_MODE:?}" = release
+          python3 tool/test_verify_android_signing.py
+          python3 tool/verify_android_signing.py --prepare --env-file "${CM_ENV:?}"
+      - name: Validate registered iOS identity
+        script: |
+          set -euo pipefail
+          test "${IOS_BUNDLE_ID:?}" = app.mobishop.d983d98ad8afd98ad8a7d8b3d8aad988d8b1
+          test -n "${BUILD_VERSION_NAME:?}"
+          python3 tool/verify_ios_signing.py --profile "${REGISTERED_IOS_PROFILE:?}"
+          python3 tool/test_configure_ios_store.py
+          python3 tool/configure_ios_store.py
+      - name: Install Flutter dependencies
+        script: |
+          set -euo pipefail
+          python3 tool/prepare_app_measurement.py
+          flutter pub get
+      - name: Generate selected store app icons
+        script: |
+          set -euo pipefail
+          python3 -m venv "$CM_BUILD_DIR/.icon-tools"
+          "$CM_BUILD_DIR/.icon-tools/bin/pip" install -r tool/requirements-build.txt
+          "$CM_BUILD_DIR/.icon-tools/bin/python" tool/build_app_icons.py
+      - name: Analyze Flutter project
+        script: flutter analyze lib test
+      - name: Run Flutter tests
+        script: flutter test
+      - name: Verify merchant and platform contracts
+        script: |
+          set -euo pipefail
+          python3 -m unittest discover -s tool -p test_native_build_defines81.py
+          python3 tool/verify_commerce_matrix.py --platform "${STORE_PLATFORM:-woocommerce}"
+      - name: Validate actual compiled customer design
+        script: |
+          set -euo pipefail
+          python3 tool/native_build_defines81.py --output "${CM_BUILD_DIR:?}/.mobishop-native-defines.json"
+          flutter test test/core/app_design/compiled_design_preflight297_test.dart \
+            --dart-define=REQUIRE_SAVED_DESIGN=true \
+            --dart-define-from-file="${CM_BUILD_DIR:?}/.mobishop-native-defines.json" \
+            --dart-define="STORE_URL=$STORE_URL" \
+            --dart-define="STORE_NAME=${STORE_NAME:-MobiShop Store}" \
+            --dart-define="STORE_LOCALE=${STORE_LOCALE:-en}" \
+            --dart-define="PUSH_CONFIG_URL=${PUSH_CONFIG_URL:-}"
+      - name: Build Android APK
+        script: |
+          set -euo pipefail
+          source tool/android_build_version.sh
+          python3 tool/native_build_defines81.py --output "${CM_BUILD_DIR:?}/.mobishop-native-defines.json"
+          ORG_GRADLE_PROJECT_APP_NAME="${STORE_NAME:-MobiShop Store}" \
+          ORG_GRADLE_PROJECT_APPLICATION_ID="$ANDROID_APPLICATION_ID" flutter build apk --release \
+            "${MOBISHOP_BUILD_VERSION_ARGS[@]}" \
+            --dart-define-from-file="${CM_BUILD_DIR:?}/.mobishop-native-defines.json" \
+            --dart-define="STORE_URL=$STORE_URL" \
+            --dart-define="STORE_NAME=${STORE_NAME:-MobiShop Store}" \
+            --dart-define="STORE_LOCALE=${STORE_LOCALE:-en}" \
+            --dart-define="PUSH_CONFIG_URL=${PUSH_CONFIG_URL:-}"
+      - name: Build Android App Bundle
+        script: |
+          set -euo pipefail
+          source tool/android_build_version.sh
+          python3 tool/native_build_defines81.py --output "${CM_BUILD_DIR:?}/.mobishop-native-defines.json"
+          ORG_GRADLE_PROJECT_APP_NAME="${STORE_NAME:-MobiShop Store}" \
+          ORG_GRADLE_PROJECT_APPLICATION_ID="$ANDROID_APPLICATION_ID" flutter build appbundle --release \
+            "${MOBISHOP_BUILD_VERSION_ARGS[@]}" \
+            --dart-define-from-file="${CM_BUILD_DIR:?}/.mobishop-native-defines.json" \
+            --dart-define="STORE_URL=$STORE_URL" \
+            --dart-define="STORE_NAME=${STORE_NAME:-MobiShop Store}" \
+            --dart-define="STORE_LOCALE=${STORE_LOCALE:-en}" \
+            --dart-define="PUSH_CONFIG_URL=${PUSH_CONFIG_URL:-}"
+      - name: Apply existing iOS distribution profile
+        script: |
+          xcode-project use-profiles --custom-export-options='{"testFlightInternalTestingOnly": true}'
+      - name: Build signed iOS IPA
+        script: |
+          set -euo pipefail
+          python3 tool/native_build_defines81.py --output "${CM_BUILD_DIR:?}/.mobishop-native-defines.json"
+          flutter build ipa --release \
+            --build-name="$BUILD_VERSION_NAME" --build-number="${BUILD_VERSION_CODE:?}" \
+            --export-options-plist="$HOME/export_options.plist" \
+            --dart-define-from-file="${CM_BUILD_DIR:?}/.mobishop-native-defines.json" \
+            --dart-define="STORE_URL=$STORE_URL" \
+            --dart-define="STORE_NAME=$STORE_NAME" \
+            --dart-define="STORE_LOCALE=${STORE_LOCALE:-en}" \
+            --dart-define="PUSH_CONFIG_URL=${PUSH_CONFIG_URL:-}"
+      - name: Verify signed iOS identity
+        script: |
+          set -euo pipefail
+          APP="build/ios/archive/Runner.xcarchive/Products/Applications/Runner.app"
+          codesign --verify --deep --strict "$APP"
+          test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$APP/Info.plist")" = "$IOS_BUNDLE_ID"
+          test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleDisplayName' "$APP/Info.plist")" = "$STORE_NAME"
+          codesign -d --entitlements :- "$APP" > /tmp/mobishop-signed-entitlements.plist
+          test "$(/usr/libexec/PlistBuddy -c 'Print aps-environment' /tmp/mobishop-signed-entitlements.plist)" = production
+          test "$(/usr/libexec/PlistBuddy -c 'Print application-identifier' /tmp/mobishop-signed-entitlements.plist)" = "$APPLE_TEAM_ID.$IOS_BUNDLE_ID"
+          IPA_FILES=(build/ios/ipa/*.ipa)
+          test "${#IPA_FILES[@]}" = 1
+          python3 tool/verify_ios_signing.py --ipa "${IPA_FILES[0]}"
+          python3 tool/upload_measurement_symbols.py
+      - name: Package application build files
+        script: |
+          set -euo pipefail
+
+          APK_PATH=$(find build/app/outputs/flutter-apk \
+            -type f -name "*.apk" | head -n 1)
+          AAB_PATH=$(find build/app/outputs/bundle \
+            -type f -name "*.aab" | head -n 1)
+
+          python3 tool/verify_android_signing.py \
+            --apk "$APK_PATH" --aab "$AAB_PATH" \
+            --output "$CM_BUILD_DIR/build/android-build-verification.json"
+
+          PACKAGE_DIR="$CM_BUILD_DIR/build/mobishop-package"
+          OUTPUT_DIR="$CM_BUILD_DIR/build/mobishop-artifacts"
+          rm -rf "$PACKAGE_DIR" "$OUTPUT_DIR"
+          mkdir -p "$PACKAGE_DIR" "$OUTPUT_DIR"
+
+          cp "$APK_PATH" "$PACKAGE_DIR/app-release.apk"
+          cp "$AAB_PATH" "$PACKAGE_DIR/app-release.aab"
+          cp "$CM_BUILD_DIR/build/android-build-verification.json" "$PACKAGE_DIR/android-build-verification.json"
+          IPA_PATH=$(find build/ios/ipa -type f -name '*.ipa' | head -n 1)
+          test -s "$APK_PATH"
+          test -s "$AAB_PATH"
+          test -s "$IPA_PATH"
+          cp "$IPA_PATH" "$PACKAGE_DIR/app-release.ipa"
+          ditto -c -k --sequesterRsrc \
+            "$PACKAGE_DIR" "$OUTPUT_DIR/mobishop-build-files.zip"
+      - name: Mark build successful
+        script: touch "$CM_BUILD_DIR/.mobishop-build-success"
+    artifacts:
+      - build/mobishop-artifacts/mobishop-build-files.zip
+      - build/android-build-verification.json
+    publishing:
+      scripts:
+        - name: Send build result to MobiShop API
+          script: |
+            set -u
+
+            if [ -z "${MOBISHOP_CALLBACK_URL:-}" ] || \
+               [ -z "${MOBISHOP_CALLBACK_TOKEN:-}" ] || \
+               [ -z "${MOBISHOP_REQUEST_ID:-}" ] || \
+               [ -z "${CM_BUILD_ID:-}" ]; then
+              echo "MobiShop callback configuration is missing."
+              exit 1
+            fi
+
+            if [ -f "$CM_BUILD_DIR/.mobishop-build-success" ]; then
+              CALLBACK_STATUS="completed"
+              CALLBACK_PROGRESS="100"
+              CALLBACK_ERROR=""
+            else
+              CALLBACK_STATUS="failed"
+              CALLBACK_PROGRESS="0"
+              CALLBACK_ERROR="Codemagic build failed. Review the Codemagic build log."
+            fi
+
+            CURL_ARGS=(
+              --silent
+              --show-error
+              --fail-with-body
+              --retry 3
+              --retry-delay 2
+              --request POST
+              --header "Authorization: Bearer ${MOBISHOP_CALLBACK_TOKEN}"
+              --form-string "request_id=${MOBISHOP_REQUEST_ID}"
+              --form-string "codemagic_build_id=${CM_BUILD_ID}"
+              --form-string "status=${CALLBACK_STATUS}"
+              --form-string "progress=${CALLBACK_PROGRESS}"
+            )
+
+            if [ -n "$CALLBACK_ERROR" ]; then
+              CURL_ARGS+=(--form-string "error=${CALLBACK_ERROR}")
+            fi
+
+            curl "${CURL_ARGS[@]}" "$MOBISHOP_CALLBACK_URL"
+
+  mobishop-customer-dual-release:
+    name: MobiShop registered customer Android and iOS
+    instance_type: mac_mini_m2
+    max_build_duration: 120
+    environment:
+      flutter: 3.47.8
+      xcode: latest
+      cocoapods: default
+      # The API supplies exactly one registered store-specific secret group.
+      # No customer receives another store's signing material by default.
+      vars:
+        MOBISHOP_ANDROID_BUILD_MODE: release
+        MOBISHOP_REQUIRE_RELEASE_SIGNING: "true"
+    cache:
+      cache_paths:
+        - $FLUTTER_ROOT/.pub-cache
+        - $HOME/Library/Caches/CocoaPods
+        - $HOME/.gradle/caches
+    scripts:
+      - name: Freeze build version before native configuration
+        script: |
+          set -euo pipefail
+          BUILD_VERSION_CODE="${BUILD_VERSION_CODE:-$(( ${PROJECT_BUILD_NUMBER:?} + 100 ))}"
+          printf 'BUILD_VERSION_CODE=%s\n' "$BUILD_VERSION_CODE" >> "${CM_ENV:?}"
+      - name: Freeze public iOS sign-in configuration
+        script: |
+          set -euo pipefail
+          python3 tool/test_prepare_native_auth_build.py
+          python3 tool/prepare_native_auth_build.py --output "${CM_BUILD_DIR:?}/.mobishop-native-auth.json" --env-file "${CM_ENV:?}"
+      - name: Validate customer build configuration
+        script: |
+          if [ -z "${STORE_URL:-}" ]; then
+            echo "STORE_URL is required and must be supplied by the MobiShop build request."
+            exit 1
+          fi
+          case "$STORE_URL" in
+            https://*) ;;
+            *)
+              echo "STORE_URL must be a valid HTTPS store origin."
+              exit 1
+              ;;
+          esac
+          if ! printf '%s' "${ANDROID_APPLICATION_ID:-}" | grep -Eq '^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$'; then
+            echo "ANDROID_APPLICATION_ID must be a valid lowercase Android application ID."
+            exit 1
+          fi
+      - name: Verify Android build mode and registered signer
+        script: |
+          set -euo pipefail
+          test "${MOBISHOP_ANDROID_BUILD_MODE:?}" = release
+          python3 tool/test_verify_android_signing.py
+          python3 tool/verify_android_signing.py --prepare --env-file "${CM_ENV:?}"
+      - name: Validate registered iOS identity
+        script: |
+          set -euo pipefail
+          test -n "${BUILD_VERSION_NAME:?}"
+          python3 tool/test_configure_ios_store.py
+          python3 tool/test_verify_ios_signing.py
+          python3 tool/verify_ios_signing.py --install
+          python3 tool/configure_ios_store.py
+      - name: Install Flutter dependencies
+        script: |
+          set -euo pipefail
+          python3 tool/prepare_app_measurement.py
+          flutter pub get
+      - name: Generate selected store app icons
+        script: |
+          set -euo pipefail
+          python3 -m venv "$CM_BUILD_DIR/.icon-tools"
+          "$CM_BUILD_DIR/.icon-tools/bin/pip" install -r tool/requirements-build.txt
+          "$CM_BUILD_DIR/.icon-tools/bin/python" tool/build_app_icons.py
+      - name: Analyze Flutter project
+        script: flutter analyze lib test
+      - name: Run Flutter tests
+        script: flutter test
+      - name: Verify merchant and platform contracts
+        script: |
+          set -euo pipefail
+          python3 -m unittest discover -s tool -p test_native_build_defines81.py
+          python3 tool/verify_commerce_matrix.py --platform "${STORE_PLATFORM:-woocommerce}"
+      - name: Validate actual compiled customer design
+        script: |
+          set -euo pipefail
+          python3 tool/native_build_defines81.py --output "${CM_BUILD_DIR:?}/.mobishop-native-defines.json"
+          flutter test test/core/app_design/compiled_design_preflight297_test.dart \
+            --dart-define=REQUIRE_SAVED_DESIGN=true \
+            --dart-define-from-file="${CM_BUILD_DIR:?}/.mobishop-native-defines.json" \
+            --dart-define="STORE_URL=$STORE_URL" \
+            --dart-define="STORE_NAME=${STORE_NAME:-MobiShop Store}" \
+            --dart-define="STORE_LOCALE=${STORE_LOCALE:-en}" \
+            --dart-define="PUSH_CONFIG_URL=${PUSH_CONFIG_URL:-}"
+      - name: Build Android APK
+        script: |
+          set -euo pipefail
+          source tool/android_build_version.sh
+          python3 tool/native_build_defines81.py --output "${CM_BUILD_DIR:?}/.mobishop-native-defines.json"
+          ORG_GRADLE_PROJECT_APP_NAME="${STORE_NAME:-MobiShop Store}" \
+          ORG_GRADLE_PROJECT_APPLICATION_ID="$ANDROID_APPLICATION_ID" flutter build apk --release \
+            "${MOBISHOP_BUILD_VERSION_ARGS[@]}" \
+            --dart-define-from-file="${CM_BUILD_DIR:?}/.mobishop-native-defines.json" \
+            --dart-define="STORE_URL=$STORE_URL" \
+            --dart-define="STORE_NAME=${STORE_NAME:-MobiShop Store}" \
+            --dart-define="STORE_LOCALE=${STORE_LOCALE:-en}" \
+            --dart-define="PUSH_CONFIG_URL=${PUSH_CONFIG_URL:-}"
+      - name: Build Android App Bundle
+        script: |
+          set -euo pipefail
+          source tool/android_build_version.sh
+          python3 tool/native_build_defines81.py --output "${CM_BUILD_DIR:?}/.mobishop-native-defines.json"
+          ORG_GRADLE_PROJECT_APP_NAME="${STORE_NAME:-MobiShop Store}" \
+          ORG_GRADLE_PROJECT_APPLICATION_ID="$ANDROID_APPLICATION_ID" flutter build appbundle --release \
+            "${MOBISHOP_BUILD_VERSION_ARGS[@]}" \
+            --dart-define-from-file="${CM_BUILD_DIR:?}/.mobishop-native-defines.json" \
+            --dart-define="STORE_URL=$STORE_URL" \
+            --dart-define="STORE_NAME=${STORE_NAME:-MobiShop Store}" \
+            --dart-define="STORE_LOCALE=${STORE_LOCALE:-en}" \
+            --dart-define="PUSH_CONFIG_URL=${PUSH_CONFIG_URL:-}"
+      - name: Apply existing iOS distribution profile
+        script: |
+          xcode-project use-profiles
+      - name: Build signed iOS IPA
+        script: |
+          set -euo pipefail
+          python3 tool/native_build_defines81.py --output "${CM_BUILD_DIR:?}/.mobishop-native-defines.json"
+          flutter build ipa --release \
+            --build-name="$BUILD_VERSION_NAME" --build-number="${BUILD_VERSION_CODE:?}" \
+            --export-options-plist="$HOME/export_options.plist" \
+            --dart-define-from-file="${CM_BUILD_DIR:?}/.mobishop-native-defines.json" \
+            --dart-define="STORE_URL=$STORE_URL" \
+            --dart-define="STORE_NAME=$STORE_NAME" \
+            --dart-define="STORE_LOCALE=${STORE_LOCALE:-en}" \
+            --dart-define="PUSH_CONFIG_URL=${PUSH_CONFIG_URL:-}"
+      - name: Verify exported store IPA
+        script: |
+          set -euo pipefail
+          IPA_FILES=(build/ios/ipa/*.ipa)
+          test "${#IPA_FILES[@]}" = 1
+          python3 tool/verify_ios_signing.py --ipa "${IPA_FILES[0]}"
+          python3 tool/upload_measurement_symbols.py
+      - name: Package application build files
+        script: |
+          set -euo pipefail
+
+          APK_PATH=$(find build/app/outputs/flutter-apk \
+            -type f -name "*.apk" | head -n 1)
+          AAB_PATH=$(find build/app/outputs/bundle \
+            -type f -name "*.aab" | head -n 1)
+
+          python3 tool/verify_android_signing.py \
+            --apk "$APK_PATH" --aab "$AAB_PATH" \
+            --output "$CM_BUILD_DIR/build/android-build-verification.json"
+
+          PACKAGE_DIR="$CM_BUILD_DIR/build/mobishop-package"
+          OUTPUT_DIR="$CM_BUILD_DIR/build/mobishop-artifacts"
+          rm -rf "$PACKAGE_DIR" "$OUTPUT_DIR"
+          mkdir -p "$PACKAGE_DIR" "$OUTPUT_DIR"
+
+          cp "$APK_PATH" "$PACKAGE_DIR/app-release.apk"
+          cp "$AAB_PATH" "$PACKAGE_DIR/app-release.aab"
+          cp "$CM_BUILD_DIR/build/android-build-verification.json" "$PACKAGE_DIR/android-build-verification.json"
+          IPA_PATH=$(find build/ios/ipa -type f -name '*.ipa' | head -n 1)
+          test -s "$APK_PATH"
+          test -s "$AAB_PATH"
+          test -s "$IPA_PATH"
+          cp "$IPA_PATH" "$PACKAGE_DIR/app-release.ipa"
+          ditto -c -k --sequesterRsrc \
+            "$PACKAGE_DIR" "$OUTPUT_DIR/mobishop-build-files.zip"
+      - name: Mark build successful
+        script: touch "$CM_BUILD_DIR/.mobishop-build-success"
+    artifacts:
+      - build/mobishop-artifacts/mobishop-build-files.zip
+      - build/android-build-verification.json
+    publishing:
+      scripts:
+        - name: Send build result to MobiShop API
+          script: |
+            set -u
+
+            if [ -z "${MOBISHOP_CALLBACK_URL:-}" ] || \
+               [ -z "${MOBISHOP_CALLBACK_TOKEN:-}" ] || \
+               [ -z "${MOBISHOP_REQUEST_ID:-}" ] || \
+               [ -z "${CM_BUILD_ID:-}" ]; then
+              echo "MobiShop callback configuration is missing."
+              exit 1
+            fi
+
+            if [ -f "$CM_BUILD_DIR/.mobishop-build-success" ]; then
+              CALLBACK_STATUS="completed"
+              CALLBACK_PROGRESS="100"
+              CALLBACK_ERROR=""
+            else
+              CALLBACK_STATUS="failed"
+              CALLBACK_PROGRESS="0"
+              CALLBACK_ERROR="Codemagic build failed. Review the Codemagic build log."
+            fi
+
+            CURL_ARGS=(
+              --silent
+              --show-error
+              --fail-with-body
+              --retry 3
+              --retry-delay 2
+              --request POST
+              --header "Authorization: Bearer ${MOBISHOP_CALLBACK_TOKEN}"
+              --form-string "request_id=${MOBISHOP_REQUEST_ID}"
+              --form-string "codemagic_build_id=${CM_BUILD_ID}"
+              --form-string "status=${CALLBACK_STATUS}"
+              --form-string "progress=${CALLBACK_PROGRESS}"
+            )
+
+            if [ -n "$CALLBACK_ERROR" ]; then
+              CURL_ARGS+=(--form-string "error=${CALLBACK_ERROR}")
+            fi
+
+            curl "${CURL_ARGS[@]}" "$MOBISHOP_CALLBACK_URL"
+
+  kidia-managed-dual-release:
+    name: Kidia Android and iOS store builds
+    instance_type: mac_mini_m2
+    max_build_duration: 120
+    environment:
+      flutter: 3.47.8
+      xcode: 26.5
+      cocoapods: default
+      ios_signing:
+        provisioning_profiles:
+          - profile: kidia_app_store_apple_profile
+            environment_variable: REGISTERED_IOS_PROFILE
+        certificates:
+          - kidia_app_store_distribution
+      vars:
+        MOBISHOP_ANDROID_BUILD_MODE: release
+        MOBISHOP_REQUIRE_RELEASE_SIGNING: "true"
+    cache:
+      cache_paths:
+        - $FLUTTER_ROOT/.pub-cache
+        - $HOME/Library/Caches/CocoaPods
+        - $HOME/.gradle/caches
+    scripts:
+      - name: Freeze public iOS sign-in configuration
+        script: |
+          set -euo pipefail
+          python3 tool/test_prepare_native_auth_build.py
+          python3 tool/prepare_native_auth_build.py --output "${CM_BUILD_DIR:?}/.mobishop-native-auth.json" --env-file "${CM_ENV:?}"
+      - name: Validate customer build configuration
+        script: |
+          set -euo pipefail
+          test "${STORE_URL:?}" = https://kidiastore.com
+          test "${ANDROID_APPLICATION_ID:?}" = app.woomobile.store.s6990b322e39646bba188a1e472b6bf64
+          test "${IOS_BUNDLE_ID:?}" = app.mobishop.d983d98ad8afd98ad8a7d8b3d8aad988d8b1
+          test "${APPLE_TEAM_ID:?}" = AC7BML9GL6
+          test "${BUILD_VERSION_CODE:?}" -ge 302
+          if [ -z "${STORE_URL:-}" ]; then
+            echo "STORE_URL is required and must be supplied by the MobiShop build request."
+            exit 1
+          fi
+          case "$STORE_URL" in
+            https://*) ;;
+            *)
+              echo "STORE_URL must be a valid HTTPS store origin."
+              exit 1
+              ;;
+          esac
+          if ! printf '%s' "${ANDROID_APPLICATION_ID:-}" | grep -Eq '^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$'; then
+            echo "ANDROID_APPLICATION_ID must be a valid lowercase Android application ID."
+            exit 1
+          fi
+      - name: Verify Android build mode and registered signer
+        script: |
+          set -euo pipefail
+          test "${MOBISHOP_ANDROID_BUILD_MODE:?}" = release
+          python3 tool/test_verify_android_signing.py
+          python3 tool/verify_android_signing.py --prepare --env-file "${CM_ENV:?}"
+      - name: Validate registered iOS identity
+        script: |
+          set -euo pipefail
+          test -n "${BUILD_VERSION_NAME:?}"
+          python3 tool/test_configure_ios_store.py
+          python3 tool/test_verify_ios_signing.py
+          python3 tool/verify_ios_signing.py --profile "${REGISTERED_IOS_PROFILE:?}"
+          python3 tool/configure_ios_store.py
+      - name: Install Flutter dependencies
+        script: |
+          set -euo pipefail
+          python3 tool/prepare_app_measurement.py
+          flutter pub get
+      - name: Generate selected store app icons
+        script: |
+          set -euo pipefail
+          python3 -m venv "$CM_BUILD_DIR/.icon-tools"
+          "$CM_BUILD_DIR/.icon-tools/bin/pip" install -r tool/requirements-build.txt
+          "$CM_BUILD_DIR/.icon-tools/bin/python" tool/build_app_icons.py
+      - name: Analyze Flutter project
+        script: flutter analyze lib test
+      - name: Run Flutter tests
+        script: flutter test
+      - name: Verify merchant and platform contracts
+        script: |
+          set -euo pipefail
+          python3 -m unittest discover -s tool -p test_native_build_defines81.py
+          python3 tool/verify_commerce_matrix.py --platform "${STORE_PLATFORM:-woocommerce}"
+      - name: Validate actual compiled customer design
+        script: |
+          set -euo pipefail
+          python3 tool/native_build_defines81.py --output "${CM_BUILD_DIR:?}/.mobishop-native-defines.json"
+          flutter test test/core/app_design/compiled_design_preflight297_test.dart \
+            --dart-define=REQUIRE_SAVED_DESIGN=true \
+            --dart-define-from-file="${CM_BUILD_DIR:?}/.mobishop-native-defines.json" \
+            --dart-define="STORE_URL=$STORE_URL" \
+            --dart-define="STORE_NAME=${STORE_NAME:-MobiShop Store}" \
+            --dart-define="STORE_LOCALE=${STORE_LOCALE:-en}" \
+            --dart-define="PUSH_CONFIG_URL=${PUSH_CONFIG_URL:-}"
+      - name: Build Android APK
+        script: |
+          set -euo pipefail
+          python3 tool/test_retry_dependency_download.py
+          source tool/android_build_version.sh
+          python3 tool/native_build_defines81.py --output "${CM_BUILD_DIR:?}/.mobishop-native-defines.json"
+          ORG_GRADLE_PROJECT_APP_NAME="${STORE_NAME:-MobiShop Store}" \
+          ORG_GRADLE_PROJECT_APPLICATION_ID="$ANDROID_APPLICATION_ID" python3 tool/retry_dependency_download.py -- flutter build apk --release \
+            "${MOBISHOP_BUILD_VERSION_ARGS[@]}" \
+            --dart-define-from-file="${CM_BUILD_DIR:?}/.mobishop-native-defines.json" \
+            --dart-define="STORE_URL=$STORE_URL" \
+            --dart-define="STORE_NAME=${STORE_NAME:-MobiShop Store}" \
+            --dart-define="STORE_LOCALE=${STORE_LOCALE:-en}" \
+            --dart-define="PUSH_CONFIG_URL=${PUSH_CONFIG_URL:-}"
+      - name: Build Android App Bundle
+        script: |
+          set -euo pipefail
+          source tool/android_build_version.sh
+          python3 tool/native_build_defines81.py --output "${CM_BUILD_DIR:?}/.mobishop-native-defines.json"
+          ORG_GRADLE_PROJECT_APP_NAME="${STORE_NAME:-MobiShop Store}" \
+          ORG_GRADLE_PROJECT_APPLICATION_ID="$ANDROID_APPLICATION_ID" flutter build appbundle --release \
+            "${MOBISHOP_BUILD_VERSION_ARGS[@]}" \
+            --dart-define-from-file="${CM_BUILD_DIR:?}/.mobishop-native-defines.json" \
+            --dart-define="STORE_URL=$STORE_URL" \
+            --dart-define="STORE_NAME=${STORE_NAME:-MobiShop Store}" \
+            --dart-define="STORE_LOCALE=${STORE_LOCALE:-en}" \
+            --dart-define="PUSH_CONFIG_URL=${PUSH_CONFIG_URL:-}"
+      - name: Apply existing iOS distribution profile
+        script: |
+          xcode-project use-profiles
+      - name: Prepare iOS dependencies with bounded network recovery
+        script: |
+          set -euo pipefail
+          python3 tool/native_build_defines81.py --output "${CM_BUILD_DIR:?}/.mobishop-native-defines.json"
+          python3 tool/retry_dependency_download.py -- flutter build ios --release --config-only \
+            --build-name="$BUILD_VERSION_NAME" --build-number="${BUILD_VERSION_CODE:?}" \
+            --dart-define-from-file="${CM_BUILD_DIR:?}/.mobishop-native-defines.json" \
+            --dart-define="STORE_URL=$STORE_URL" \
+            --dart-define="STORE_NAME=$STORE_NAME" \
+            --dart-define="STORE_LOCALE=${STORE_LOCALE:-en}" \
+            --dart-define="PUSH_CONFIG_URL=${PUSH_CONFIG_URL:-}"
+      - name: Build signed iOS IPA
+        script: |
+          set -euo pipefail
+          python3 tool/native_build_defines81.py --output "${CM_BUILD_DIR:?}/.mobishop-native-defines.json"
+          flutter build ipa --release \
+            --build-name="$BUILD_VERSION_NAME" --build-number="${BUILD_VERSION_CODE:?}" \
+            --export-options-plist="$HOME/export_options.plist" \
+            --dart-define-from-file="${CM_BUILD_DIR:?}/.mobishop-native-defines.json" \
+            --dart-define="STORE_URL=$STORE_URL" \
+            --dart-define="STORE_NAME=$STORE_NAME" \
+            --dart-define="STORE_LOCALE=${STORE_LOCALE:-en}" \
+            --dart-define="PUSH_CONFIG_URL=${PUSH_CONFIG_URL:-}"
+      - name: Verify exported store IPA
+        script: |
+          set -euo pipefail
+          IPA_FILES=(build/ios/ipa/*.ipa)
+          test "${#IPA_FILES[@]}" = 1
+          python3 tool/verify_ios_signing.py --ipa "${IPA_FILES[0]}"
+          python3 tool/upload_measurement_symbols.py
+      - name: Package application build files
+        script: |
+          set -euo pipefail
+
+          APK_PATH=$(find build/app/outputs/flutter-apk \
+            -type f -name "*.apk" | head -n 1)
+          AAB_PATH=$(find build/app/outputs/bundle \
+            -type f -name "*.aab" | head -n 1)
+
+          python3 tool/verify_android_signing.py \
+            --apk "$APK_PATH" --aab "$AAB_PATH" \
+            --output "$CM_BUILD_DIR/build/android-build-verification.json"
+
+          PACKAGE_DIR="$CM_BUILD_DIR/build/mobishop-package"
+          OUTPUT_DIR="$CM_BUILD_DIR/build/mobishop-artifacts"
+          rm -rf "$PACKAGE_DIR" "$OUTPUT_DIR"
+          mkdir -p "$PACKAGE_DIR" "$OUTPUT_DIR"
+
+          cp "$APK_PATH" "$PACKAGE_DIR/app-release.apk"
+          cp "$AAB_PATH" "$PACKAGE_DIR/app-release.aab"
+          cp "$CM_BUILD_DIR/build/android-build-verification.json" "$PACKAGE_DIR/android-build-verification.json"
+          IPA_PATH=$(find build/ios/ipa -type f -name '*.ipa' | head -n 1)
+          test -s "$APK_PATH"
+          test -s "$AAB_PATH"
+          test -s "$IPA_PATH"
+          cp "$IPA_PATH" "$PACKAGE_DIR/app-release.ipa"
+          ditto -c -k --sequesterRsrc \
+            "$PACKAGE_DIR" "$OUTPUT_DIR/mobishop-build-files.zip"
+      - name: Mark build successful
+        script: touch "$CM_BUILD_DIR/.mobishop-build-success"
+    artifacts:
+      - build/mobishop-artifacts/mobishop-build-files.zip
+      - build/app/outputs/flutter-apk/*.apk
+      - build/app/outputs/bundle/release/*.aab
+      - build/ios/ipa/*.ipa
+      - build/measurement/ios-dSYMs.zip
+      - build/measurement/ios-symbols-verification.json
+      - build/android-build-verification.json
+    publishing:
+      scripts:
+        - name: Send build result to MobiShop API
+          script: |
+            set -u
+
+            if [ -z "${MOBISHOP_CALLBACK_URL:-}" ] || \
+               [ -z "${MOBISHOP_CALLBACK_TOKEN:-}" ] || \
+               [ -z "${MOBISHOP_REQUEST_ID:-}" ] || \
+               [ -z "${CM_BUILD_ID:-}" ]; then
+              echo "MobiShop callback configuration is missing."
+              exit 1
+            fi
+
+            if [ -f "$CM_BUILD_DIR/.mobishop-build-success" ]; then
+              CALLBACK_STATUS="completed"
+              CALLBACK_PROGRESS="100"
+              CALLBACK_ERROR=""
+            else
+              CALLBACK_STATUS="failed"
+              CALLBACK_PROGRESS="0"
+              CALLBACK_ERROR="Codemagic build failed. Review the Codemagic build log."
+            fi
+
+            CURL_ARGS=(
+              --silent
+              --show-error
+              --fail-with-body
+              --retry 3
+              --retry-delay 2
+              --request POST
+              --header "Authorization: Bearer ${MOBISHOP_CALLBACK_TOKEN}"
+              --form-string "request_id=${MOBISHOP_REQUEST_ID}"
+              --form-string "codemagic_build_id=${CM_BUILD_ID}"
+              --form-string "status=${CALLBACK_STATUS}"
+              --form-string "progress=${CALLBACK_PROGRESS}"
+            )
+
+            if [ -n "$CALLBACK_ERROR" ]; then
+              CURL_ARGS+=(--form-string "error=${CALLBACK_ERROR}")
+            fi
+
+            curl "${CURL_ARGS[@]}" "$MOBISHOP_CALLBACK_URL"
+
+  mobishop-release:
+    name: Kidia Android signed 432
+    instance_type: mac_mini_m2
+    max_build_duration: 28
     environment:
       # Keep Android on the same validated SDK as the other release workflows.
       flutter: 3.47.8
@@ -24,7 +945,7 @@ workflows:
           test "${ANDROID_APPLICATION_ID:?}" = 'app.woomobile.store.s6990b322e39646bba188a1e472b6bf64'
           test "${MOBISHOP_ANDROID_BUILD_MODE:?}" = release
           test "${MOBISHOP_REQUIRE_RELEASE_SIGNING:?}" = true
-          test "${BUILD_VERSION_CODE:?}" = 431
+          test "${BUILD_VERSION_CODE:?}" = 432
           test "${BUILD_VERSION_NAME:?}" = 1.0.0
           test "${APP_DESIGN_MIN_REVISION:?}" = 165
           test "${MOBISHOP_REQUIRED_ANDROID_LOGIN:?}" = google,facebook_native
@@ -203,3 +1124,102 @@ workflows:
             fi
 
             curl "${CURL_ARGS[@]}" "$MOBISHOP_CALLBACK_URL"
+
+  mobishop-ios-simulator-check:
+    name: Customer iOS simulator verification
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    environment:
+      flutter: 3.47.8
+      xcode: latest
+      cocoapods: default
+    scripts:
+      - name: Freeze public iOS sign-in configuration
+        script: |
+          set -euo pipefail
+          python3 tool/test_prepare_native_auth_build.py
+          python3 tool/prepare_native_auth_build.py --output "${CM_BUILD_DIR:?}/.mobishop-native-auth.json" --env-file "${CM_ENV:?}"
+      - name: Validate public customer configuration
+        script: |
+          set -euo pipefail
+          test -n "${STORE_URL:?}"
+          test -n "${IOS_BUNDLE_ID:?}"
+          test -n "${STORE_NAME:?}"
+          python3 tool/test_configure_ios_store.py
+          python3 tool/configure_ios_store.py --simulator
+          python3 tool/native_build_defines81.py --output "${CM_BUILD_DIR:?}/.mobishop-native-defines.json"
+      - name: Prepare Flutter and selected app icon
+        script: |
+          set -euo pipefail
+          python3 tool/prepare_app_measurement.py
+          flutter pub get
+          python3 -m venv "$CM_BUILD_DIR/.icon-tools"
+          "$CM_BUILD_DIR/.icon-tools/bin/pip" install -r tool/requirements-build.txt
+          "$CM_BUILD_DIR/.icon-tools/bin/python" tool/build_app_icons.py
+      - name: Verify application source
+        script: |
+          set -euo pipefail
+          flutter analyze lib test
+          flutter test
+      - name: Verify merchant and platform contracts
+        script: |
+          set -euo pipefail
+          python3 -m unittest discover -s tool -p test_native_build_defines81.py
+          python3 tool/verify_commerce_matrix.py --platform "${STORE_PLATFORM:-woocommerce}"
+      - name: Validate actual compiled customer design
+        script: |
+          set -euo pipefail
+          python3 tool/native_build_defines81.py --output "${CM_BUILD_DIR:?}/.mobishop-native-defines.json"
+          flutter test test/core/app_design/compiled_design_preflight297_test.dart \
+            --dart-define=REQUIRE_SAVED_DESIGN=true \
+            --dart-define-from-file="${CM_BUILD_DIR:?}/.mobishop-native-defines.json" \
+            --dart-define="STORE_URL=$STORE_URL" \
+            --dart-define="STORE_NAME=${STORE_NAME:-MobiShop Store}" \
+            --dart-define="STORE_LOCALE=${STORE_LOCALE:-en}" \
+            --dart-define="PUSH_CONFIG_URL=${PUSH_CONFIG_URL:-}"
+      - name: Compile iOS simulator application
+        script: |
+          set -euo pipefail
+          flutter build ios --simulator --debug \
+            --dart-define-from-file="${CM_BUILD_DIR:?}/.mobishop-native-defines.json" \
+            --dart-define="STORE_URL=$STORE_URL" \
+            --dart-define="STORE_NAME=$STORE_NAME" \
+            --dart-define="STORE_LOCALE=${STORE_LOCALE:-en}" \
+            --dart-define="PUSH_CONFIG_URL=${PUSH_CONFIG_URL:-}"
+      - name: Launch on iPhone simulator
+        script: |
+          set -euo pipefail
+          xcrun simctl list devices available -j > "$CM_BUILD_DIR/.simulator-devices.json"
+          SIMULATOR_ID=$(python3 -c 'import json,os; data=json.load(open(os.environ["CM_BUILD_DIR"]+"/.simulator-devices.json")); print(next(d["udid"] for runtime,devices in data["devices"].items() if ".iOS-" in runtime for d in devices if d.get("isAvailable") and d["name"].startswith("iPhone")))')
+          xcrun simctl boot "$SIMULATOR_ID" || true
+          xcrun simctl bootstatus "$SIMULATOR_ID" -b
+          xcrun simctl install "$SIMULATOR_ID" build/ios/iphonesimulator/Runner.app
+          mkdir -p build/ios/simulator-artifacts
+          ditto -c -k --keepParent build/ios/iphonesimulator/Runner.app build/ios/simulator-artifacts/Runner-simulator.zip
+          python3 tool/test_verify_ios_simulator.py
+          if ! python3 tool/verify_ios_simulator.py --device "$SIMULATOR_ID" --report build/ios/simulator-artifacts/launch-check.json; then
+            echo 'Startup inspection failed; retain diagnostics and run the independent UI fixtures before the final gate.'
+          fi
+          printf 'IOS_TEST_DEVICE=%s\n' "$SIMULATOR_ID" >> "$CM_ENV"
+      - name: Exercise customer flows on the iOS engine
+        script: |
+          set -euo pipefail
+          flutter test integration_test/ios_customer_flows_test.dart \
+            -d "${IOS_TEST_DEVICE:?}" --reporter expanded \
+            2>&1 | tee build/ios/simulator-artifacts/customer-flow-tests.log
+      - name: Validate simulator results
+        script: |
+          set -euo pipefail
+          python3 -c 'import json; r=json.load(open("build/ios/simulator-artifacts/launch-check.json")); assert r["status"] == "startup_no_detected_fatal_errors", r.get("reason", "Startup failed")'
+    artifacts:
+      - build/ios/simulator-artifacts/Runner-simulator.zip
+      - build/ios/simulator-artifacts/launch.png
+      - build/ios/simulator-artifacts/launch-initial.png
+      - build/ios/simulator-artifacts/launch-initial-screen-text.json
+      - build/ios/simulator-artifacts/launch-check.json
+      - build/ios/simulator-artifacts/launch-stdout.log
+      - build/ios/simulator-artifacts/launch-stderr.log
+      - build/ios/simulator-artifacts/launch-screen-text.json
+      - build/ios/simulator-artifacts/customer-flow-tests.log
+      - build/ios/simulator-artifacts/native-startup.log
+      - build/ios/simulator-artifacts/native-stack.log
