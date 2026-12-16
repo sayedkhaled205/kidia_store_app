@@ -182,9 +182,17 @@ class AppNetworkImage extends StatelessWidget {
     if (reading != null) {
       return FutureBuilder<bool>(
         future: reading,
-        builder: (ctx, state) => state.connectionState == ConnectionState.done
-            ? _nativeImage(ctx, retryKey, onError)
-            : SizedBox(width: width, height: height),
+        builder: (ctx, state) {
+          if (state.connectionState == ConnectionState.done) {
+            return _nativeImage(ctx, retryKey, onError);
+          }
+          // A native cover fetch may already be refreshing this exact URL.
+          // Keep its bundled placeholder visible without starting another GET.
+          if (HomeArtwork.lookup(imageUrl, placeholder: true) != null) {
+            return _loadingImage(ctx);
+          }
+          return SizedBox(width: width, height: height);
+        },
       );
     }
     if (!decodeAtDisplaySize) return _cachedImage(retryKey, onError);

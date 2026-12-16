@@ -6,6 +6,7 @@ import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:mobishop_store_app/shared/widgets/common/app_network_image.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mobishop_store_app/core/network/launch_cover_service.dart';
 import 'package:mobishop_store_app/features/home/data/home_image_prefetch.dart';
 
 const webp = 'UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA';
@@ -207,6 +208,71 @@ void main() {
       },
     );
   }
+  testWidgets(
+    'a pending native refresh keeps only its matching bundled placeholder',
+    (tester) async {
+      final cache = _PendingImages();
+      CachedNetworkImageProvider.defaultCacheManager = cache;
+      addTearDown(cache.stream.close);
+      bundle.cover = 'https://store.example/wp-content/uploads/one-768x768.jpg';
+      bundle.file = '${'f' * 64}.jpg';
+      bundle.deadline = DateTime.now().subtract(const Duration(hours: 1));
+      await HomeArtwork(
+        bundle,
+        covers: true,
+      ).warmCovers(Uri.parse('https://store.example'));
+      final packaged = HomeArtwork.lookup(bundle.cover, placeholder: true)!;
+      final live = Completer<LaunchCoverBytes?>();
+      HomeArtwork.joinLiveCover(bundle.cover, live.future);
+      final pending = HomeArtwork.pending(bundle.cover)!;
+      ImageProvider displayed(MemoryImage image) => HomeArtwork.displayImage(
+        bundle.cover,
+        image,
+        screenPixels: tester.view.physicalSize.width,
+        targetPixels: 120 * tester.view.devicePixelRatio,
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Center(
+            child: AppNetworkImage(
+              imageUrl: bundle.cover,
+              width: 120,
+              height: 120,
+              decodeAtDisplaySize: true,
+            ),
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.image(displayed(packaged)), findsOneWidget);
+      expect(HomeArtwork.lookup(bundle.cover), isNull);
+      expect(
+        HomeArtwork.lookup('${bundle.cover}?v=2', placeholder: true),
+        isNull,
+      );
+      expect(HomeArtwork.pending(bundle.cover), same(pending));
+      expect(cache.requested, isEmpty);
+      final bytes = base64Decode(webp);
+      final until = DateTime.now().add(const Duration(minutes: 1));
+      live.complete((url: bundle.cover, bytes: bytes, validTill: until));
+      await tester.pump();
+      await tester.pump();
+      final fresh = HomeArtwork.lookup(bundle.cover)!;
+      expect(fresh.bytes, same(bytes));
+      expect(find.image(displayed(fresh)), findsOneWidget);
+      expect(find.image(displayed(packaged)), findsNothing);
+      expect(HomeArtwork.pending(bundle.cover), isNull);
+      expect(cache.requested, isEmpty);
+      // Only the packaged placeholder can bridge another refresh. Expired
+      // live bytes must never return, even in placeholder mode.
+      expect(HomeArtwork.lookup(bundle.cover, now: until), isNull);
+      expect(
+        HomeArtwork.lookup(bundle.cover, now: until, placeholder: true),
+        same(packaged),
+      );
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
   test(
     'the first two local reads overlap and finish before warmup returns',
     () async {
