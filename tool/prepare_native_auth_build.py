@@ -2,6 +2,7 @@
 import argparse
 import json
 import os
+import re
 from pathlib import Path
 from urllib.error import HTTPError
 from urllib.request import HTTPRedirectHandler, Request, build_opener
@@ -58,6 +59,7 @@ def prepare(environment, output, fetcher=fetch_public_config):
     # copy sessions, provider secrets or customer data into a build snapshot.
     selected = {'methods': {'apple': apple_required(config)}}
     facebook = facebook_settings(config)
+    android = config
     if platform == 'woocommerce' and environment.get('IOS_BUNDLE_ID') and environment.get('ANDROID_APPLICATION_ID') and not raw:
         android = fetcher(store + '/wp-json/mobishop/v1/auth/native/config?platform=android')
         if (not isinstance(android, dict) or android.get('version') != 1
@@ -67,6 +69,19 @@ def prepare(environment, output, fetcher=fetch_public_config):
         if facebook and android_facebook and facebook != android_facebook:
             raise ValueError('Facebook identities must match across the store build.')
         facebook = facebook or android_facebook
+    if environment.get('ANDROID_APPLICATION_ID') and android.get('methods', {}).get('google') is True:
+        # Match the Android runtime check, including in a dual build where the
+        # primary configuration above is the iOS response.
+        google = android.get('google')
+        server = google.get('server_client_id') if isinstance(google, dict) else None
+        if (not isinstance(server, str) or len(server) > 512
+                or not re.fullmatch(r'[a-zA-Z0-9-]+\.apps\.googleusercontent\.com', server)):
+            raise ValueError('Enabled Google sign-in on Android requires a web client ID.')
+        selected['methods']['google_android'] = True
+    for provider in filter(None, environment.get('MOBISHOP_REQUIRED_ANDROID_LOGIN', '').split(',')):
+        if (provider not in ('google', 'facebook_native') or not environment.get('ANDROID_APPLICATION_ID')
+                or android.get('enabled') is not True or android.get('methods', {}).get(provider) is not True):
+            raise ValueError('A required Android sign-in method is unavailable for this store.')
     if facebook:
         selected['methods']['facebook_native'] = True
         selected['facebook'] = facebook

@@ -121,6 +121,12 @@ def validate_signer(report, expected):
 
 def prepare(environment, env_file):
     expected = identity(environment)
+    commit = environment.get("MOBISHOP_EXPECTED_ANDROID_COMMIT")
+    if commit is not None:
+        if (not re.fullmatch(r"[a-f0-9]{40}", commit) or expected["mode"] != "release"
+                or environment.get("IOS_BUNDLE_ID") or not environment.get("PUSH_CONFIG_URL")
+                or run(["git", "rev-parse", "HEAD"], environment).strip() != commit):
+            raise SigningError("The registered Android release does not match the approved build.")
     if expected["mode"] == "qa":
         if expected["certificate_sha256"]:
             prepare_qa(environment, env_file, expected)
@@ -284,6 +290,30 @@ def apk_signer(signature):
     return {"certificate_sha256": digests.pop().lower(), "subject": subjects.pop()}
 
 
+def verify_native_login(apk, environment):
+    """Check what reached the APK. Registration at Google/Meta is a separate check."""
+    from native_auth_build import facebook_settings, from_environment
+
+    if (environment.get("CM_BUILD_DIR") and environment.get("ANDROID_APPLICATION_ID")
+            and not environment.get("NATIVE_AUTH_CONFIG_FILE")):
+        raise SigningError("The Android build has no frozen native login settings.")
+    config = from_environment(environment)
+    if not config:
+        return None
+    facebook = facebook_settings(config)
+    if facebook:
+        from android_native_login import verify_facebook
+        aapt = sdk_tools(environment) / ("aapt.exe" if os.name == "nt" else "aapt")
+        try:
+            verify_facebook(apk, aapt, facebook)
+        except ValueError:
+            raise SigningError("The Android APK does not match this store's native Facebook settings.") from None
+    return {
+        "facebook_apk_verified": bool(facebook),
+        "google_android_configured": config.get("methods", {}).get("google_android") is True,
+    }
+
+
 def verify_artifacts(apk, bundle, environment):
     expected = identity(environment)
     report = {
@@ -317,6 +347,9 @@ def verify_artifacts(apk, bundle, environment):
         report["artifacts"][kind] = certificate
     if report["artifacts"]["apk"]["certificate_sha256"] != report["artifacts"]["aab"]["certificate_sha256"]:
         raise SigningError("The APK and AAB were signed with different keys.")
+    login = verify_native_login(apk, environment)
+    if login is not None:
+        report["native_login"] = login
     report["release_signing_verified"] = expected["mode"] == "release"
     return report
 

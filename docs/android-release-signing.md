@@ -36,6 +36,35 @@ the words `--release`/`app-release.apk`, to determine signing status.
 
 ## Verified artifact report
 
+For an operator-authorized, Android-only release from the central builder,
+use `CodemagicClient::forRegisteredAndroid` in a single CLI process inside the
+store lock. Bind the client only for the approved ready intent and version,
+then use the portal's Android request. Verify the protected source ref
+`codex/registered-android-<full commit>` points to the reviewed commit before
+dispatch. Record the attempt before sending and reconcile any uncertain result
+with the provider before retrying. The factory accepts an explicit list of
+required Android methods, such as `['google', 'facebook_native']`. The normal
+portal test button retains its QA key. The operator path reuses the registry's
+existing dual-release eligibility checks for stores with server-held Android
+keys, but sends no Apple keys or build targets. The Android workflow checks its
+actual commit and push URL before opening the release key.
+
+The frozen Android settings must contain the web client ID for enabled Google
+sign-in. When the store enables native Facebook, verification reads the APK's
+activity, auto-initialization flag and public resource values. The report's
+`native_login.google_android_configured` and `facebook_apk_verified` describe
+these checks only. Before device acceptance, match the installed package and
+signing certificate to each provider's registration, sign in with an eligible
+device account and verify that a store session opens. QA and store identities
+can differ even when the app name and version are identical.
+
+Run the offline routing checks with
+`php -n tool/combined-build/test_registered_android.php` and the APK fixtures
+with `python -m unittest discover -s tool -p test_android_native_login.py`.
+These tests use synthetic values and make no provider requests.
+
+## Artifact integrity
+
 Before a success callback, CI verifies APK signatures with `apksigner`, exact APK
 package with `aapt`, and every AAB payload entry through Java's cryptographic JAR
 verifier. It checks the AAB manifest package and requires the APK and AAB to share

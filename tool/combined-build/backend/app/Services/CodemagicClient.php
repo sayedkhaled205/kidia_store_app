@@ -3,6 +3,8 @@
 namespace App\Services;
 
 use App\Models\ApkBuild;
+use App\Models\BuildIntent;
+use App\Models\Store;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
@@ -11,8 +13,36 @@ use Throwable;
 
 class CodemagicClient
 {
+    // Only a one-shot operator process may opt in. No request or snapshot
+    // field can turn a normal Android test request into a signed release.
+    private ?array $registeredAndroid = null;
+    private bool $started = false;
+
+    public static function forRegisteredAndroid(Store $store, BuildIntent $intent, int $version, string $commit, array $providers): self
+    {
+        if (PHP_SAPI !== 'cli' || !$store->exists || !$intent->exists || $intent->status !== 'ready'
+            || (string) $intent->store_id !== (string) $store->getKey()
+            || (string) $intent->user_id !== (string) $store->user_id || !$intent->getKey()
+            || $version < 1 || $version > 2100000000 || !preg_match('/^[0-9a-f]{40}$/D', $commit)
+            || array_diff($providers, ['google', 'facebook_native'])) {
+            throw new RuntimeException('A verified Android operator request is required.');
+        }
+        $client = new self();
+        $client->registeredAndroid = [
+            'store' => (string) $store->public_id, 'owner' => (string) $store->user_id,
+            'intent' => (string) $intent->getKey(), 'version' => $version, 'commit' => $commit,
+            'providers' => implode(',', array_unique($providers)),
+        ];
+        return $client;
+    }
+
     public function start(ApkBuild $build): string
     {
+        $android = $this->registeredAndroid;
+        if ($android !== null) {
+            if ($this->started) throw new RuntimeException('This Android request was already attempted.');
+            $this->started = true;
+        }
         $token = (string) config("codemagic.api_token");
         $appId = (string) config("codemagic.app_id");
         $workflowId = (string) config("codemagic.workflow_id");
@@ -38,7 +68,7 @@ class CodemagicClient
                 $targets = $snapshot["build_targets"] ?? [];
                 sort($targets);
                 $dualBuild = $targets === ["android", "ios"];
-                if ($dualBuild) {
+                if ($dualBuild && $android === null) {
                     $firebase = app(StoreNotifications::class)->forActivation($build->activation) ?? $build->activation->firebaseProject;
                     $signing = app(NativeSigningRegistry::class)->dualReleaseIdentity(
                         $build->activation->license->store, $firebase, $build->package_name
@@ -56,6 +86,34 @@ class CodemagicClient
             && isset($snapshot["native_design_revision"])) {
             $branch = (string) config("codemagic.native_runtime_branch", "codex/unified-mobile-build");
         }
+
+        if ($android !== null) {
+            $store = $build->activation->license->store;
+            if ($android['store'] !== (string) $store->public_id || $android['owner'] !== (string) $store->user_id
+                || $android['intent'] !== ($build->metadata['build_intent_id'] ?? null)
+                || ($build->metadata['build_targets'] ?? null) !== ['android']
+                || ($snapshot['builder_project'] ?? null) !== 'central-builder' || !empty($snapshot['build_targets'])
+                || empty($snapshot['native_design_revision']) || $android['version'] !== (int) $build->version_code
+                || $build->store_url !== rtrim($store->site_url, '/') || !$build->push_config_url
+                || ($store->platform === 'woocommerce' && $build->push_config_url !== $build->store_url.'/wp-json/mobishop/v1/push/config')) {
+                throw new RuntimeException('Android request does not match the approved store, intent or version.');
+            }
+            $highest = ApkBuild::query()->whereHas('activation.license', fn($q) => $q->where('store_id', $store->getKey()))
+                ->where('id', '!=', $build->getKey())->max('version_code');
+            if ($android['version'] <= (int) $highest) {
+                throw new RuntimeException('A newer registered Android build number is required.');
+            }
+            $project = app(StoreNotifications::class)->forActivation($build->activation) ?? $build->activation->firebaseProject;
+            $signing = app(NativeSigningRegistry::class)->dualReleaseIdentity($store, $project, $build->package_name);
+            if (!$signing || ($signing['android_signing_provider'] ?? null) !== 'server'
+                || $android['version'] < (int) ($signing['minimum_build_number'] ?? 1)) {
+                throw new RuntimeException('A matching registered server-side Android release identity is required.');
+            }
+            $workflowId = 'mobishop-release';
+            // The operator verifies this protected ref before making the request.
+            $branch = 'codex/registered-android-'.$android['commit'];
+        }
+        $release = $dualBuild || $android !== null;
 
         if ($token === "" || $appId === "" || $workflowId === "" || $branch === "") {
             throw new RuntimeException(
@@ -86,9 +144,9 @@ class CodemagicClient
                         "APPLE_TEAM_ID" => $dualBuild ? $signing['team_id'] : null,
                         "IOS_SIGNING_PROFILE_UUID" => $dualBuild ? $signing['profile_uuid'] : null,
                         "IOS_SIGNING_CERTIFICATE_SHA256" => $dualBuild ? $signing['certificate_sha256'] : null,
-                        "MOBISHOP_ANDROID_BUILD_MODE" => $dualBuild ? 'release' : 'qa',
-                        "MOBISHOP_REQUIRE_RELEASE_SIGNING" => $dualBuild ? 'true' : null,
-                        "ANDROID_SIGNING_CERTIFICATE_SHA256" => $dualBuild ? $signing['android_certificate_sha256'] : null,
+                        "MOBISHOP_ANDROID_BUILD_MODE" => $release ? 'release' : 'qa',
+                        "MOBISHOP_REQUIRE_RELEASE_SIGNING" => $release ? 'true' : null,
+                        "ANDROID_SIGNING_CERTIFICATE_SHA256" => $release ? $signing['android_certificate_sha256'] : null,
                     "APP_ICON_URL" => (string) ($snapshot["app_icon_url"] ?? ""),
                         "BUILD_VERSION_NAME" => (string) $build->version_name,
                         "BUILD_VERSION_CODE" => (string) $build->version_code,
@@ -103,9 +161,13 @@ class CodemagicClient
                 ],
             ];
 
-        if (!$dualBuild) $payload['environment']['variables'] = array_merge($payload['environment']['variables'], app(AndroidQaSigningIdentity::class)->variables((string) $build->package_name));
+        if ($android !== null) {
+            $payload['environment']['variables']['MOBISHOP_EXPECTED_ANDROID_COMMIT'] = $android['commit'];
+            $payload['environment']['variables']['MOBISHOP_REQUIRED_ANDROID_LOGIN'] = $android['providers'];
+        }
+        if (!$release) $payload['environment']['variables'] = array_merge($payload['environment']['variables'], app(AndroidQaSigningIdentity::class)->variables((string) $build->package_name));
 
-        if ($dualBuild && ($signing['android_signing_provider'] ?? '') === 'server') {
+        if ($release && ($signing['android_signing_provider'] ?? '') === 'server') {
             $payload['environment']['variables'] = array_merge($payload['environment']['variables'],
                 app(AndroidReleaseSigningIdentity::class)->variables($build->activation->license->store, $signing));
         }
@@ -120,6 +182,7 @@ class CodemagicClient
                 ->timeout(30)
                 ->post($buildsUrl, $payload);
         } catch (Throwable $exception) {
+            if ($android !== null) throw new RuntimeException('Android build response unknown. Check the provider before any retry.');
             throw new RuntimeException(
                 "Could not connect to Codemagic: ".$exception->getMessage(),
                 0,
@@ -128,6 +191,7 @@ class CodemagicClient
         }
 
         if ($response->failed()) {
+            if ($android !== null) throw new RuntimeException('Android build request rejected (HTTP '.$response->status().').');
             throw new RuntimeException(
                 "Codemagic rejected the build request (HTTP ".$response->status().")"
                 .$this->errorDetails($response),

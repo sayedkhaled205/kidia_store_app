@@ -12,6 +12,40 @@ from verify_ios_signing import identity, validate_entitlements, SigningError
 
 
 class NativeAuthSnapshotTest(unittest.TestCase):
+    def test_registered_login_cannot_silently_degrade_to_browser_when_settings_disappear(self):
+        env = dict(STORE_URL='https://shop.example', ANDROID_APPLICATION_ID='app.customer.shop',
+                   MOBISHOP_REQUIRED_ANDROID_LOGIN='google,facebook_native')
+        with tempfile.TemporaryDirectory() as folder:
+            file = Path(folder) / 'native.json'
+            for config in (dict(version=1, enabled=False, methods={}), self.config):
+                with self.assertRaisesRegex(ValueError, 'required Android'):
+                    prepare(env, file, lambda _: config)
+                self.assertFalse(file.exists())
+            configured = dict(self.config, methods=dict(google=True, facebook_native=True),
+                              facebook=dict(app_id='1234', client_token='example-public-value'))
+            prepare(env, file, lambda _: configured)
+            self.assertTrue(file.exists())
+
+    def test_android_google_requires_its_own_web_client(self):
+        env = {'STORE_URL': 'https://shop.example', 'ANDROID_APPLICATION_ID': 'app.customer.shop'}
+        with tempfile.TemporaryDirectory() as folder:
+            output = Path(folder) / 'native.json'
+            for bad in (None, 17, 'not-a-web-client', 'https://client.apps.googleusercontent.com'):
+                invalid = dict(self.config, methods={'google': True}, google={'server_client_id': bad})
+                with self.subTest(bad=bad), self.assertRaisesRegex(ValueError, 'Android'):
+                    prepare(env, output, lambda _: invalid)
+                self.assertFalse(output.exists())
+            combined = dict(self.env, ANDROID_APPLICATION_ID='app.customer.shop')
+            with self.assertRaisesRegex(ValueError, 'Android'):
+                prepare(combined, output, lambda url: invalid if url.endswith('android') else self.config)
+            good = dict(self.config, methods={'google': True})
+            value = prepare(env, output, lambda _: good)
+            self.assertTrue(value['config']['methods']['google_android'])
+            self.assertNotIn('provider_secret', output.read_text())
+            disabled = dict(invalid, methods={'google': False}, google={})
+            value = prepare(env, output, lambda _: disabled)
+            self.assertNotIn('google_android', value['config']['methods'])
+
     def test_frozen_snapshot_reaches_ios_phone_callback(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

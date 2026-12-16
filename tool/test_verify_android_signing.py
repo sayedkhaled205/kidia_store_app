@@ -9,7 +9,7 @@ from unittest.mock import patch
 import zipfile
 
 from verify_android_signing import (SigningError, apk_signer, bundle_package, certificate_report,
-                                    identity, prepare, validate_signer, verify_artifacts)
+                                    identity, prepare, validate_signer, verify_artifacts, verify_native_login)
 
 
 PACKAGE = "app.example.customer"
@@ -44,6 +44,53 @@ def manifest(package=PACKAGE):
 
 
 class SigningPolicyTests(unittest.TestCase):
+    def test_registered_android_only_requires_approved_source_before_using_key(self):
+        env = dict(release(), MOBISHOP_EXPECTED_ANDROID_COMMIT="a" * 40, PUSH_CONFIG_URL="https://store.example/push")
+        with patch("verify_android_signing.run", return_value="b" * 40) as head, \
+                patch("verify_android_signing.certificate_report") as certificate:
+            with self.assertRaises(SigningError):
+                prepare(env, None)
+            certificate.assert_not_called()
+            head.return_value = "a" * 40 + "\n"
+            for invalid in (dict(env, IOS_BUNDLE_ID="app.example.ios"), dict(env, PUSH_CONFIG_URL=""),
+                            dict(qa(), MOBISHOP_EXPECTED_ANDROID_COMMIT="a" * 40)):
+                with self.assertRaises(SigningError):
+                    prepare(invalid, None)
+            certificate.assert_not_called()
+            certificate.return_value = {"certificate_sha256": DIGEST, "subject": "CN=Customer"}
+            with patch.object(Path, "is_file", return_value=True):
+                prepare(env, None)
+            certificate.assert_called_once()
+
+    def test_managed_android_build_must_keep_frozen_provider_settings(self):
+        env = dict(release(), CM_BUILD_DIR="/builder", STORE_URL="https://store.example")
+        with self.assertRaisesRegex(SigningError, "frozen"):
+            verify_native_login(Path("app.apk"), env)
+
+    def test_signed_apk_with_disabled_facebook_is_rejected_for_enabled_store(self):
+        from prepare_native_auth_build import prepare as freeze
+        env = dict(release(), STORE_URL="https://store.example")
+        config = dict(version=1, enabled=True, methods={"google": True, "facebook_native": True},
+                      google={"server_client_id": "customer.apps.googleusercontent.com"},
+                      facebook={"app_id": "123456", "client_token": "fixture-public-token"})
+        with tempfile.TemporaryDirectory() as folder:
+            file = Path(folder) / "auth.json"
+            freeze(env, file, lambda _: config)
+            env.update(NATIVE_AUTH_CONFIG_FILE=str(file))
+            with patch("verify_android_signing.sdk_tools", return_value=Path("sdk")), \
+                    patch("android_native_login.verify_facebook", return_value=True) as check:
+                report = verify_native_login(Path("app.apk"), env)
+                self.assertEqual(report, {"facebook_apk_verified": True, "google_android_configured": True})
+                self.assertEqual(check.call_args.args[2], config["facebook"])
+                check.side_effect = ValueError("fixture-public-token")
+                with self.assertRaises(SigningError) as caught:
+                    verify_native_login(Path("app.apk"), env)
+                self.assertNotIn("fixture-public-token", str(caught.exception))
+                with self.assertRaises(ValueError):
+                    verify_native_login(Path("app.apk"), dict(env, ANDROID_APPLICATION_ID="other.customer"))
+            freeze(env, file, lambda _: dict(version=1, enabled=False, methods={}))
+            self.assertFalse(verify_native_login(Path("app.apk"), env)["facebook_apk_verified"])
+
     def test_ci_reinjected_release_secret_must_match_prepared_file(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "release.p12"
