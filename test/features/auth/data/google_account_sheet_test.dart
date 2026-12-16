@@ -13,6 +13,7 @@ class _GooglePlatform extends GoogleSignInPlatform {
   final calls = <String>[];
   AuthenticationResults? sheetResult = _proof;
   GoogleSignInExceptionCode? sheetError;
+  bool failCleanup = false;
 
   @override
   Future<void> init(InitParameters params) async {}
@@ -38,7 +39,11 @@ class _GooglePlatform extends GoogleSignInPlatform {
   }
 
   @override
-  Future<void> signOut(SignOutParams params) async => calls.add('clear');
+  Future<void> signOut(SignOutParams params) async {
+    calls.add('clear');
+    if (failCleanup) throw StateError('provider unavailable');
+  }
+
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
@@ -94,18 +99,46 @@ void main() {
       for (final code in [
         GoogleSignInExceptionCode.canceled,
         GoogleSignInExceptionCode.interrupted,
+        GoogleSignInExceptionCode.unknownError,
         GoogleSignInExceptionCode.providerConfigurationError,
       ]) {
         platform.calls.clear();
         platform.sheetError = code;
+        platform.failCleanup = true;
         await expectLater(
           sdk.google(config),
-          throwsA(isA<NativeAuthSdkException>()),
+          throwsA(
+            isA<NativeAuthSdkException>().having(
+              (error) => error.code,
+              'code',
+              code == GoogleSignInExceptionCode.canceled
+                  ? 'cancelled'
+                  : 'google-${code.name}',
+            ),
+          ),
         );
         expect(platform.calls, [
           'sheet',
           'clear',
         ], reason: '$code must not open a second picker');
+
+        // A new tap can recover via the native button once. Even when
+        // clearing stored credentials fails, keep the original result.
+        platform.calls.clear();
+        platform.sheetResult = _proof;
+        platform.sheetError = null;
+        expect(await sdk.google(config), 'test-proof');
+        expect(platform.calls, [
+          if (code == GoogleSignInExceptionCode.providerConfigurationError)
+            'sheet'
+          else
+            'explicit',
+          'clear',
+        ]);
+        platform.calls.clear();
+        expect(await sdk.google(config), 'test-proof');
+        expect(platform.calls, ['sheet', 'clear']);
+        platform.failCleanup = false;
       }
 
       platform.calls.clear();

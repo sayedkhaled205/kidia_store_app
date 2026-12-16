@@ -87,7 +87,10 @@ class _CatalogRecommendationsState
   @override
   void didUpdateWidget(CatalogRecommendations oldWidget) {
     super.didUpdateWidget(oldWidget);
-    final changedRepository = !identical(oldWidget.repository, widget.repository);
+    final changedRepository = !identical(
+      oldWidget.repository,
+      widget.repository,
+    );
     if (changedRepository) _listenForChanges();
     if (changedRepository ||
         oldWidget.relatedTo?.id != widget.relatedTo?.id ||
@@ -275,9 +278,14 @@ class _CatalogRecommendationsState
             builder: (context, snapshot) {
               final copy = CatalogCopy.of(context);
               if (snapshot.connectionState == ConnectionState.waiting) {
-                return const SizedBox(
-                  height: 160,
-                  child: Center(child: CircularProgressIndicator()),
+                // A tap before data arrives is clamped to the old scroll
+                // extent. Reserve a viewport so the heading can already
+                // sit beneath the pinned product tabs on that first tap.
+                return SizedBox(
+                  height: widget.relatedTo == null
+                      ? 160
+                      : MediaQuery.sizeOf(context).height,
+                  child: const Center(child: CircularProgressIndicator()),
                 );
               }
               if (snapshot.hasError) {
@@ -390,6 +398,20 @@ class _CatalogRecommendationsState
         .number('gap', 8)
         .clamp(0, widget.relatedTo == null ? 24 : 32)
         .toDouble();
+    Widget gridCard(BuildContext owner, Widget card, int index, int columns) {
+      // A tap on Recommend jumps straight to the first two rows. Give at
+      // most four covers priority, and leave distant rows off the queue.
+      final related = widget.relatedTo != null;
+      if (index < columns || (related && index < 4 && index < columns * 2)) {
+        return card;
+      }
+      return CatalogPhotoViewport.belowFirstRow(
+        owner,
+        card,
+        boundedLookahead: related,
+      );
+    }
+
     if (shared) {
       Widget card(CatalogProduct product, double width) =>
           SizedBox(width: width, child: widget.cardBuilder(product, true));
@@ -410,7 +432,7 @@ class _CatalogRecommendationsState
       return LayoutBuilder(
         builder: (context, constraints) {
           final count = layoutStyle == 'compact'
-              ? (columns + 1).clamp(2, 3)
+              ? (columns + 1).clamp(2, 3).toInt()
               : columns;
           final width = (constraints.maxWidth - gap * (count - 1)) / count;
           return Wrap(
@@ -418,13 +440,7 @@ class _CatalogRecommendationsState
             runSpacing: gap,
             children: [
               for (var i = 0; i < products.length; i++)
-                if (i < count)
-                  card(products[i], width)
-                else
-                  CatalogPhotoViewport.belowFirstRow(
-                    context,
-                    card(products[i], width),
-                  ),
+                gridCard(context, card(products[i], width), i, count),
             ],
           );
         },
@@ -471,9 +487,7 @@ class _CatalogRecommendationsState
       itemBuilder: (_, int index) {
         final CatalogProduct product = products[index];
         final card = widget.cardBuilder(product, false);
-        return index < crossCount
-            ? card
-            : CatalogPhotoViewport.belowFirstRow(context, card);
+        return gridCard(context, card, index, crossCount);
       },
     );
   }

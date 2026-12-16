@@ -2,10 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mobishop_store_app/core/app_design/app_support_provider.dart';
+import 'package:mobishop_store_app/core/app_design/store_privacy_provider.dart';
+import 'package:mobishop_store_app/core/config/app_config.dart';
 import 'package:mobishop_store_app/core/theme/mobishop_colors.dart';
 import 'package:mobishop_store_app/core/theme/mobishop_radius.dart';
 import 'package:mobishop_store_app/core/theme/mobishop_spacing.dart';
 import 'package:mobishop_store_app/features/account/presentation/customer_phone_format.dart';
+import 'package:mobishop_store_app/features/account/presentation/store_privacy_screen.dart';
 import 'package:mobishop_store_app/features/cart/presentation/widgets/cart_icon_button.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -140,6 +143,9 @@ class _SupportContent extends ConsumerWidget {
           if (index < actions.length - 1)
             const SizedBox(height: MobiShopSpacing.sm),
         ],
+        // Both guests and members can reach support without a policy URL.
+        if (!AppConfig.isCmsPreview && ref.watch(storePrivacyProvider) == null)
+          const PrivacyChoicesButton(),
       ],
     );
   }

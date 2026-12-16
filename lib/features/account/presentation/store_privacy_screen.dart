@@ -1,9 +1,28 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:mobishop_store_app/core/analytics/telemetry_preferences_screen.dart';
+import 'package:mobishop_store_app/core/config/app_config.dart';
 
 import '../domain/privacy_page_block.dart';
 import 'store_privacy_body_loader.dart';
+
+class PrivacyChoicesButton extends StatelessWidget {
+  const PrivacyChoicesButton({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final ar = Localizations.localeOf(context).languageCode == 'ar';
+    return TextButton.icon(
+      key: const Key('privacy-choices'),
+      onPressed: () => Navigator.of(context).push<void>(
+        MaterialPageRoute(builder: (_) => const TelemetryPreferencesScreen()),
+      ),
+      icon: const Icon(Icons.tune),
+      label: Text(ar ? 'اختيارات الخصوصية' : 'Privacy choices'),
+    );
+  }
+}
 
 /// Full scrollable screen showing the merchant's real published privacy
 /// page content (not a browser/webview and not site navigation chrome).
@@ -48,6 +67,11 @@ class _StorePrivacyScreenState extends ConsumerState<StorePrivacyScreen> {
           widget.documentTitle ?? (ar ? 'سياسة الخصوصية' : 'Privacy Policy'),
         ),
       ),
+      // App preferences stay reachable even while the policy is offline.
+      bottomNavigationBar:
+          widget.documentTitle == null && !AppConfig.isCmsPreview
+          ? const SafeArea(top: false, child: PrivacyChoicesButton())
+          : null,
       body: FutureBuilder<List<PrivacyBlock>>(
         future: _future,
         builder: (context, snapshot) {

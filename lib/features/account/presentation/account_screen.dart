@@ -18,7 +18,6 @@ import 'package:mobishop_store_app/features/page_builder/presentation/widgets/cm
 import 'app_language_tile.dart';
 import 'store_privacy_link.dart';
 import 'account_deletion_screen.dart';
-import '../../../core/analytics/telemetry_preferences_screen.dart';
 
 class AccountScreen extends ConsumerWidget {
   const AccountScreen({super.key});
@@ -71,7 +70,7 @@ class AccountScreen extends ConsumerWidget {
     final CmsPageComponent menuSettings = pageLayout.element('account_menu');
     final List<_AccountAction> visibleActions = _visibleActions(menuSettings);
     final bool flat = menuSettings.boolean('compact_family', false);
-    final bool compactIos = Theme.of(context).platform == TargetPlatform.iOS;
+    final bool isIos = Theme.of(context).platform == TargetPlatform.iOS;
 
     return CmsPageScaffold(
       layout: pageLayout,
@@ -86,158 +85,167 @@ class AccountScreen extends ConsumerWidget {
       ],
       body: SafeArea(
         top: false,
-        child: ListView(
-          padding: EdgeInsetsDirectional.fromSTEB(
-            cmsContentHorizontalPadding(pageLayout),
-            compactIos ? 4 : MobiShopSpacing.md,
-            cmsContentHorizontalPadding(pageLayout),
-            compactIos ? 4 : MobiShopSpacing.xs,
-          ),
-          children: <Widget>[
-            if (summarySettings.enabled)
-              CmsElementFrame(
-                component: summarySettings,
-                child: _AccountHeader(
-                  session: session,
-                  loading: authState.isLoading,
-                  isArabic: isArabic,
-                  onSignIn: () => context.push('/auth'),
-                  avatarSize: summarySettings.number('avatar_size', 66),
-                  guestTitle: cmsFooterLabel(
-                    summarySettings.string('guest_title', ''),
-                    isArabic
-                        ? 'تسجيل الدخول / إنشاء حساب'
-                        : 'Sign in / Register',
-                    const [
-                      'Sign in / Register',
-                      'Sign in / Create account',
-                      'تسجيل الدخول / إنشاء حساب',
-                    ],
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            // Use the space left by the actual header, tabs and system bars.
+            // Keep natural text heights and allow scrolling only on overflow.
+            final compact = isIos || constraints.maxHeight < 680;
+            return ListView(
+              primary: false,
+              padding: EdgeInsetsDirectional.fromSTEB(
+                cmsContentHorizontalPadding(pageLayout),
+                compact ? 4 : MobiShopSpacing.md,
+                cmsContentHorizontalPadding(pageLayout),
+                compact ? 4 : MobiShopSpacing.xs,
+              ),
+              children: <Widget>[
+                if (summarySettings.enabled)
+                  CmsElementFrame(
+                    component: summarySettings,
+                    child: _AccountHeader(
+                      compact: compact,
+                      session: session,
+                      loading: authState.isLoading,
+                      isArabic: isArabic,
+                      onSignIn: () => context.push('/auth'),
+                      avatarSize: summarySettings.number('avatar_size', 66),
+                      guestTitle: cmsFooterLabel(
+                        summarySettings.string('guest_title', ''),
+                        isArabic
+                            ? 'تسجيل الدخول / إنشاء حساب'
+                            : 'Sign in / Register',
+                        const [
+                          'Sign in / Register',
+                          'Sign in / Create account',
+                          'تسجيل الدخول / إنشاء حساب',
+                        ],
+                      ),
+                      showEmail: summarySettings.boolean('show_email', true),
+                      cardStyle: summarySettings.string(
+                        'card_style',
+                        'elevated',
+                      ),
+                    ),
                   ),
-                  showEmail: summarySettings.boolean('show_email', true),
-                  cardStyle: summarySettings.string('card_style', 'elevated'),
-                ),
-              ),
-            if (authState.hasError) ...<Widget>[
-              const SizedBox(height: MobiShopSpacing.sm),
-              _SessionNotice(
-                message: isArabic
-                    ? 'تعذر قراءة جلسة الحساب. يمكنك تسجيل الدخول من جديد.'
-                    : 'Could not restore the account session. You can sign in again.',
-              ),
-            ],
-            if (menuSettings.enabled)
-              SizedBox(height: compactIos ? 4 : MobiShopSpacing.lg),
-            if (menuSettings.enabled)
-              CmsElementFrame(
-                component: menuSettings,
-                child: Card(
-                  elevation: flat ? 0 : null,
-                  margin: flat
-                      ? const EdgeInsets.symmetric(horizontal: 16)
-                      : null,
-                  shape: flat ? const RoundedRectangleBorder() : null,
-                  clipBehavior: Clip.antiAlias,
-                  child: Column(
-                    children: <Widget>[
-                      for (
-                        int index = 0;
-                        index < visibleActions.length;
-                        index++
-                      ) ...<Widget>[
-                        _AccountActionTile(
-                          action: visibleActions[index],
-                          flat: flat,
-                          isArabic: isArabic,
-                          onTap: () => _openAction(
-                            context,
-                            ref: ref,
-                            session: session,
-                            action: visibleActions[index],
+                if (authState.hasError) ...<Widget>[
+                  const SizedBox(height: MobiShopSpacing.sm),
+                  _SessionNotice(
+                    message: isArabic
+                        ? 'تعذر قراءة جلسة الحساب. يمكنك تسجيل الدخول من جديد.'
+                        : 'Could not restore the account session. You can sign in again.',
+                  ),
+                ],
+                if (menuSettings.enabled)
+                  SizedBox(height: compact ? 4 : MobiShopSpacing.lg),
+                if (menuSettings.enabled)
+                  CmsElementFrame(
+                    component: menuSettings,
+                    child: Card(
+                      elevation: flat ? 0 : null,
+                      margin: flat
+                          ? const EdgeInsets.symmetric(horizontal: 16)
+                          : null,
+                      shape: flat ? const RoundedRectangleBorder() : null,
+                      clipBehavior: Clip.antiAlias,
+                      child: Column(
+                        children: <Widget>[
+                          for (
+                            int index = 0;
+                            index < visibleActions.length;
+                            index++
+                          ) ...<Widget>[
+                            _AccountActionTile(
+                              action: visibleActions[index],
+                              compact: compact,
+                              flat: flat,
+                              isArabic: isArabic,
+                              onTap: () => _openAction(
+                                context,
+                                ref: ref,
+                                session: session,
+                                action: visibleActions[index],
+                              ),
+                            ),
+                            if (!flat && index < visibleActions.length - 1)
+                              Divider(height: compact ? 8 : null),
+                          ],
+                          if (!flat && visibleActions.isNotEmpty)
+                            Divider(height: compact ? 8 : null),
+                          if (compact)
+                            Theme(
+                              data: Theme.of(context).copyWith(
+                                visualDensity: const VisualDensity(
+                                  vertical: -2,
+                                ),
+                              ),
+                              child: const AppLanguageTile(),
+                            )
+                          else
+                            const AppLanguageTile(),
+                        ],
+                      ),
+                    ),
+                  ),
+                Row(
+                  children: [
+                    const Expanded(child: StorePrivacyLink()),
+                    if (session != null &&
+                        !AppConfig.isCmsPreview &&
+                        AppConfig.commercePlatform ==
+                            CommercePlatform.wooCommerce)
+                      Expanded(
+                        child: TextButton.icon(
+                          key: const Key('account-delete'),
+                          onPressed: () => Navigator.of(context).push(
+                            MaterialPageRoute(
+                              builder: (_) => AccountDeletionScreen(
+                                userId: session.user.id,
+                              ),
+                            ),
+                          ),
+                          icon: const Icon(Icons.person_remove_outlined),
+                          label: Text(
+                            isArabic ? 'حذف الحساب' : 'Delete account',
                           ),
                         ),
-                        if (!flat && index < visibleActions.length - 1)
-                          Divider(height: compactIos ? 8 : null),
-                      ],
-                      if (!flat && visibleActions.isNotEmpty)
-                        Divider(height: compactIos ? 8 : null),
-                      if (compactIos)
-                        Theme(
-                          data: Theme.of(context).copyWith(
-                            visualDensity: const VisualDensity(vertical: -2),
-                          ),
-                          child: const AppLanguageTile(),
-                        )
-                      else
-                        const AppLanguageTile(),
-                    ],
-                  ),
+                      ),
+                  ],
                 ),
-              ),
-            const SizedBox(height: 12),
-            if (!AppConfig.isCmsPreview)
-              TextButton.icon(
-                key: const Key('account-privacy-choices'),
-                onPressed: () => Navigator.of(context).push(MaterialPageRoute(
-                  builder: (_) => const TelemetryPreferencesScreen())),
-                icon: const Icon(Icons.tune),
-                label: Text(isArabic ? 'اختيارات الخصوصية' : 'Privacy choices'),
-              ),
-            Row(
-              children: [
-                const Expanded(child: StorePrivacyLink()),
                 if (session != null &&
-                    !AppConfig.isCmsPreview &&
-                    AppConfig.commercePlatform ==
-                        CommercePlatform.wooCommerce)
-                  Expanded(
-                    child: TextButton.icon(
-                      key: const Key('account-delete'),
-                      onPressed: () => Navigator.of(context).push(
-                        MaterialPageRoute(
-                          builder: (_) =>
-                              AccountDeletionScreen(userId: session.user.id),
+                    pageLayout.element('logout_button').enabled) ...<Widget>[
+                  if (!compact) const SizedBox(height: MobiShopSpacing.xs),
+                  CmsElementFrame(
+                    component: pageLayout.element('logout_button'),
+                    child: Center(
+                      child: OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(
+                          minimumSize: Size(0, ui.number('logout_height')),
+                          padding: EdgeInsets.symmetric(
+                            horizontal: ui.number('logout_padding'),
+                            vertical: 8,
+                          ),
+                          textStyle: TextStyle(
+                            fontSize: ui.number('logout_font_size'),
+                          ),
+                          iconSize: ui.number('logout_icon_size'),
+                        ),
+                        key: const Key('account-sign-out'),
+                        onPressed: () => _signOut(context, ref, isArabic),
+                        icon: const Icon(Icons.logout_rounded),
+                        label: Text(
+                          ui.text(
+                            'logout_label',
+                            isArabic,
+                            isArabic ? 'تسجيل الخروج' : 'Sign out',
+                          ),
                         ),
                       ),
-                      icon: const Icon(Icons.person_remove_outlined),
-                      label: Text(isArabic ? 'حذف الحساب' : 'Delete account'),
                     ),
                   ),
+                ],
               ],
-            ),
-            if (session != null &&
-                pageLayout.element('logout_button').enabled) ...<Widget>[
-              SizedBox(height: compactIos ? 0 : MobiShopSpacing.xs),
-              CmsElementFrame(
-                component: pageLayout.element('logout_button'),
-                child: Center(
-                  child: OutlinedButton.icon(
-                    style: OutlinedButton.styleFrom(
-                      minimumSize: Size(0, ui.number('logout_height')),
-                      padding: EdgeInsets.symmetric(
-                        horizontal: ui.number('logout_padding'),
-                        vertical: 8,
-                      ),
-                      textStyle: TextStyle(
-                        fontSize: ui.number('logout_font_size'),
-                      ),
-                      iconSize: ui.number('logout_icon_size'),
-                    ),
-                    key: const Key('account-sign-out'),
-                    onPressed: () => _signOut(context, ref, isArabic),
-                    icon: const Icon(Icons.logout_rounded),
-                    label: Text(
-                      ui.text(
-                        'logout_label',
-                        isArabic,
-                        isArabic ? 'تسجيل الخروج' : 'Sign out',
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ],
+            );
+          },
         ),
       ),
     );
@@ -310,6 +318,7 @@ class AccountScreen extends ConsumerWidget {
 
 class _AccountHeader extends StatelessWidget {
   const _AccountHeader({
+    required this.compact,
     required this.session,
     required this.loading,
     required this.isArabic,
@@ -320,6 +329,7 @@ class _AccountHeader extends StatelessWidget {
     required this.cardStyle,
   });
 
+  final bool compact;
   final AuthSession? session;
   final bool loading;
   final bool isArabic;
@@ -345,9 +355,7 @@ class _AccountHeader extends StatelessWidget {
       child: Padding(
         padding: EdgeInsets.symmetric(
           horizontal: MobiShopSpacing.md,
-          vertical: Theme.of(context).platform == TargetPlatform.iOS
-              ? 4
-              : MobiShopSpacing.md,
+          vertical: compact ? 4 : MobiShopSpacing.md,
         ),
         child: Row(
           children: <Widget>[
@@ -452,20 +460,21 @@ class _AccountHeader extends StatelessWidget {
 class _AccountActionTile extends StatelessWidget {
   const _AccountActionTile({
     required this.action,
+    required this.compact,
     this.flat = false,
     required this.isArabic,
     required this.onTap,
   });
 
   final _AccountAction action;
+  final bool compact;
   final bool flat;
   final bool isArabic;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final compactCards =
-        !flat && Theme.of(context).platform == TargetPlatform.iOS;
+    final compactCards = !flat && compact;
     return ListTile(
       key: Key('account-action-${action.id}'),
       visualDensity: compactCards ? const VisualDensity(vertical: -1) : null,
@@ -473,9 +482,7 @@ class _AccountActionTile extends StatelessWidget {
         horizontal: MobiShopSpacing.md,
         vertical: compactCards ? 0 : MobiShopSpacing.xs,
       ),
-      minTileHeight: flat
-          ? (Theme.of(context).platform == TargetPlatform.iOS ? 48 : 64)
-          : null,
+      minTileHeight: flat ? (compact ? 48 : 64) : null,
       leading: flat
           ? Icon(action.icon, size: 24, color: MobiShopColors.textPrimary)
           : Container(

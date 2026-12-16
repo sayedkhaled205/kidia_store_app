@@ -18,6 +18,12 @@ class CatalogImage {
   // Only use an explicitly supplied high-resolution variant for cards.
   // Product details keep the original; small thumbnails are never promoted.
   Uri get cardSource => cardVariant ?? source;
+
+  // Some catalogs omit the thumbnail or repeat the full gallery URL.
+  // Reuse an advertised compact image for the small tiles in either case.
+  Uri get thumbnailSource => thumbnail != null && thumbnail != source
+      ? thumbnail!
+      : compactVariant ?? source;
   final String name;
   final String alt;
 }

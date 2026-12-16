@@ -414,12 +414,15 @@ class CatalogProductListState {
 const Object _notProvided = Object();
 
 class CatalogProductListController extends ChangeNotifier {
-  CatalogProductListController(this._repository, {required this.request})
-    : _state = CatalogProductListState(
-        search: request.search.trim(),
-        filters: _filtersForRequest(request, request.initialFilters),
-        sort: request.initialSort,
-      ) {
+  CatalogProductListController(
+    this._repository, {
+    required this.request,
+    this.onSearchMatch,
+  }) : _state = CatalogProductListState(
+         search: request.search.trim(),
+         filters: _filtersForRequest(request, request.initialFilters),
+         sort: request.initialSort,
+       ) {
     if (_repository is CatalogChangeSource) {
       _catalogSubscription = (_repository as CatalogChangeSource).catalogChanges
           .listen((_) => unawaited(refreshSourceData()));
@@ -427,9 +430,12 @@ class CatalogProductListController extends ChangeNotifier {
   }
 
   final CatalogRepository _repository;
+  final void Function(CatalogProduct)? onSearchMatch;
   final CatalogProductListRequest request;
   CatalogProductListState _state;
   int _operation = 0;
+  int? _freshSearchOperation;
+  int? _preparedSearchProduct;
   int _filterOperation = 0;
   bool _sizesPending = false;
   bool _sizeMetadataFailed = false;
@@ -447,28 +453,14 @@ class CatalogProductListController extends ChangeNotifier {
     if (_disposed || (categoryId != null && categoryId <= 0)) return;
     final selected = categoryId == request.categoryId ? null : categoryId;
     if (_state.selectedChildCategoryId == selected) return;
-    ++_operation;
-    _replace(
-      _state.copyWith(
+    await _loadInitial(
+      refresh: false,
+      changedQuery: _state.copyWith(
         selectedChildCategoryId: selected,
-        items: const [],
-        page: 0,
-        totalItems: 0,
-        totalPages: 0,
-        cursorPagination: false,
-        cursorHasNextPage: false,
-        cursorHasPreviousPage: false,
-        isInitialLoading: true,
-        isRefreshing: false,
-        isLoadingMore: false,
-        error: null,
-        loadMoreError: null,
-        filterData: null,
         availableSizes: const [],
         availableColors: const [],
       ),
     );
-    await loadInitial();
   }
 
   Future<CatalogFilterOptions> loadFilterOptions() {
@@ -480,8 +472,115 @@ class CatalogProductListController extends ChangeNotifier {
         : Future.value(const CatalogFilterOptions());
   }
 
-  bool get isAwaitingSearch {
-    return request.searchOnly && _state.search.trim().isEmpty;
+  bool get isAwaitingSearch => _awaitingSearch(_state);
+
+  bool _awaitingSearch(CatalogProductListState state) =>
+      request.searchOnly && state.search.trim().isEmpty;
+
+  void _markSearchPage(int operation, CatalogPage<CatalogProduct> page) {
+    if (request.searchOnly &&
+        _state.search.isNotEmpty &&
+        !page.fromSnapshot &&
+        page.page == 1 &&
+        !page.hasNextPage &&
+        page.items.length == 1 &&
+        (page.totalItems ?? 1) == 1 &&
+        page.discardedItems == 0) {
+      _freshSearchOperation = operation;
+      // Start the confirmed result cover before optional facets. The active
+      // operation has already been checked and the page is never a snapshot.
+      if (_queuedSourceRefresh == null) {
+        onSearchMatch?.call(page.items.single);
+      }
+    }
+  }
+
+  CatalogProduct? get _singleSearchMatch {
+    if (!_isCurrent(_operation) ||
+        _freshSearchOperation != _operation ||
+        _state.items.length != 1 ||
+        _queuedSourceRefresh != null ||
+        _repository is! CatalogVariationPreviewSource) {
+      return null;
+    }
+    final product = _state.items.single;
+    if (product.id <= 0 ||
+        _preparedSearchProduct == product.id ||
+        product.sku.trim().toLowerCase() != _state.search.toLowerCase()) {
+      return null;
+    }
+    return product;
+  }
+
+  static CatalogProductAttribute? _colorOf(CatalogProduct product) =>
+      product.hasVariations
+      ? product.attributes
+            .where(
+              (attribute) =>
+                  attribute.hasVariations &&
+                  _isColorAttribute(attribute) &&
+                  attribute.terms.isNotEmpty,
+            )
+            .firstOrNull
+      : null;
+
+  // A confirmed result has a budget of one optional read. Color tiles
+  // take priority over recommendations, even if their request fails.
+  CatalogProduct? takeRelatedSearchMatch() {
+    final product = _singleSearchMatch;
+    if (product == null ||
+        product.categories.isEmpty ||
+        _colorOf(product) != null) {
+      return null;
+    }
+    _preparedSearchProduct = product.id;
+    return product;
+  }
+
+  Future<Set<Uri>> takeSearchColorThumbnails() async {
+    final product = _singleSearchMatch;
+    if (product == null) return const {};
+    final operation = _operation;
+    final color = _colorOf(product);
+    if (color == null) return const {};
+    _preparedSearchProduct = product.id;
+    try {
+      final variations = await (_repository as CatalogVariationPreviewSource)
+          .previewVariations(product.id);
+      if (!_isCurrent(operation) || _queuedSourceRefresh != null) {
+        return const {};
+      }
+      final urls = <Uri>{};
+      for (final term in color.terms.take(2)) {
+        for (final variation in variations) {
+          final image = variation.image;
+          final thumb = image?.thumbnail;
+          if (image == null ||
+              thumb == null ||
+              thumb == image.source ||
+              thumb.scheme != 'https' ||
+              thumb.host.isEmpty ||
+              thumb.userInfo.isNotEmpty) {
+            continue;
+          }
+          if (variation.attributes.any(
+            (a) =>
+                (a.taxonomy.isNotEmpty
+                    ? a.taxonomy == color.taxonomy
+                    : a.name == color.name) &&
+                a.value.isNotEmpty &&
+                (a.value == term.slug || a.value == term.name),
+          )) {
+            urls.add(thumb);
+            break;
+          }
+        }
+      }
+      return urls;
+    } catch (_) {
+      // The route can retry independently. Search results stay usable.
+      return const {};
+    }
   }
 
   /// Refresh source values without rebuilding the controller, losing filters,
@@ -588,6 +687,7 @@ class CatalogProductListController extends ChangeNotifier {
           : totalItems == 0
           ? 0
           : (totalItems / request.pageSize).ceil();
+      if (originalPage == 1) _markSearchPage(operation, latest);
       _replace(
         _state.copyWith(
           items: List<CatalogProduct>.unmodifiable(
@@ -636,46 +736,46 @@ class CatalogProductListController extends ChangeNotifier {
   Future<void> _loadInitial({
     required bool refresh,
     bool awaitFilters = false,
+    CatalogProductListState? changedQuery,
   }) async {
+    if (_disposed) return;
+    final operation = ++_operation;
     final filterOperation = ++_filterOperation;
-    _sizesPending = !isAwaitingSearch;
+    final next = changedQuery ?? _state;
+    final awaitingSearch = _awaitingSearch(next);
+    _sizesPending = !awaitingSearch;
     _sizeMetadataFailed = false;
-    final fallbackSizes = _state.availableSizes;
-    if (isAwaitingSearch) {
-      _replace(
-        _state.copyWith(
-          items: const <CatalogProduct>[],
-          page: 0,
-          totalItems: 0,
-          totalPages: 0,
-          cursorPagination: false,
-          cursorHasNextPage: false,
-          cursorHasPreviousPage: false,
-          isInitialLoading: false,
-          isRefreshing: false,
-          error: null,
-          loadMoreError: null,
-          filterData: null,
-          availableSizes: const [],
-          availableColors: const [],
-        ),
-      );
-      return;
-    }
+    final fallbackSizes = next.availableSizes;
 
-    final int operation = ++_operation;
+    // Publish the new controls and the loading grid in the same notification.
+    // A refresh of the same query can keep its cards. A changed query cannot
+    // expose the previous products, count or pagination while awaiting page 1.
+    final initial = changedQuery != null || awaitingSearch
+        ? next.copyWith(
+            items: const [],
+            page: 0,
+            totalItems: 0,
+            totalPages: 0,
+            cursorPagination: false,
+            cursorHasNextPage: false,
+            cursorHasPreviousPage: false,
+          )
+        : next;
     _replace(
-      _state.copyWith(
+      initial.copyWith(
         filterData: null,
-        // The same size scope stays valid while optional facts load. Scope
-        // changes clear it before entering this method.
-        isInitialLoading: !refresh || _state.items.isEmpty,
-        isRefreshing: refresh && _state.items.isNotEmpty,
+        // The same size scope stays valid while optional facts load.
+        availableSizes: awaitingSearch ? const [] : null,
+        availableColors: awaitingSearch ? const [] : null,
+        isInitialLoading:
+            !awaitingSearch && (!refresh || initial.items.isEmpty),
+        isRefreshing: !awaitingSearch && refresh && initial.items.isNotEmpty,
         isLoadingMore: false,
         error: null,
         loadMoreError: null,
       ),
     );
+    if (awaitingSearch || !_isCurrent(operation)) return;
 
     final CatalogProductQuery query = _query(page: 1, includeFilters: true);
     final CatalogProductQuery filterQuery = _query(
@@ -684,13 +784,30 @@ class CatalogProductListController extends ChangeNotifier {
       excludeSizes: true,
     );
 
+    // On first opening a plain category, users can reach Size as soon
+    // as the cards appear. Give products the first request, then overlap
+    // the same single collection-data read with them. Never delay the grid
+    // or expose partial sizes based on only one page of products.
+    Future<CatalogFilterData?>? categoryFacets;
     try {
-      final CatalogPage<CatalogProduct> page = await _repository.getProducts(
-        query,
-      );
+      final products = _repository.getProducts(query);
+      if (!refresh &&
+          _state.page == 0 &&
+          query.categoryIds.length == 1 &&
+          request.categoryId == query.categoryIds.single &&
+          request.collection.isEmpty &&
+          request.brandId == null &&
+          request.tagId == null &&
+          query.search.isEmpty &&
+          _state.filters.isEmpty) {
+        categoryFacets = _loadFilterData(filterQuery);
+      }
+      final page = await products;
       if (!_isCurrent(operation)) {
         return;
       }
+
+      _markSearchPage(operation, page);
 
       _replace(
         _state.copyWith(
@@ -731,10 +848,12 @@ class CatalogProductListController extends ChangeNotifier {
       return;
     }
 
-    // Give products the first network request and publish them before starting
-    // optional filter counts. Paging does not supersede the filter scope.
+    // In all other flows keep optional counts behind product publication.
+    // Paging does not supersede the filter scope.
     if (_disposed || filterOperation != _filterOperation) return;
-    final fetchFilters = _loadFilterData(filterQuery).then((data) {
+    final fetchFilters = (categoryFacets ?? _loadFilterData(filterQuery)).then((
+      data,
+    ) {
       if (_disposed || filterOperation != _filterOperation) return;
       _sizesPending = false;
       _sizeMetadataFailed = data == null;
@@ -861,9 +980,10 @@ class CatalogProductListController extends ChangeNotifier {
     if (_state.sort == sort) {
       return;
     }
-    _operation++;
-    _replace(_state.copyWith(sort: sort));
-    await loadInitial();
+    await _loadInitial(
+      refresh: false,
+      changedQuery: _state.copyWith(sort: sort),
+    );
   }
 
   Future<void> applyFilters(CatalogProductFilters filters) async {
@@ -871,7 +991,6 @@ class CatalogProductListController extends ChangeNotifier {
     if (_state.filters == filters) {
       return;
     }
-    _operation++;
     final previous = _state.filters;
     final scopeChanged =
         previous.onSaleOnly != filters.onSaleOnly ||
@@ -881,15 +1000,14 @@ class CatalogProductListController extends ChangeNotifier {
         !listEquals(previous.tags, filters.tags);
     final sizeScopeChanged =
         scopeChanged || !listEquals(previous.colors, filters.colors);
-    _replace(
-      _state.copyWith(
+    await _loadInitial(
+      refresh: false,
+      changedQuery: _state.copyWith(
         filters: filters,
         availableSizes: sizeScopeChanged ? const [] : null,
         availableColors: scopeChanged ? const [] : null,
-        filterData: sizeScopeChanged ? null : _state.filterData,
       ),
     );
-    await loadInitial();
   }
 
   static CatalogProductFilters _filtersForRequest(
@@ -912,19 +1030,14 @@ class CatalogProductListController extends ChangeNotifier {
         (_state.items.isNotEmpty || _state.isInitialLoading)) {
       return;
     }
-    _operation++;
-    _replace(
-      _state.copyWith(
+    await _loadInitial(
+      refresh: false,
+      changedQuery: _state.copyWith(
         search: search,
         availableSizes: search != _state.search ? const [] : null,
         availableColors: search != _state.search ? const [] : null,
-        filterData: search != _state.search ? null : _state.filterData,
-        items: search.isEmpty && request.searchOnly
-            ? const <CatalogProduct>[]
-            : _state.items,
       ),
     );
-    await loadInitial();
   }
 
   Future<CatalogFilterData?> _loadFilterData(CatalogProductQuery query) async {

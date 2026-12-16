@@ -82,6 +82,21 @@ class _CatalogSearchOverlay extends StatefulWidget {
 
 class _CatalogSearchOverlayState extends State<_CatalogSearchOverlay> {
   late final TextEditingController _controller;
+  bool _measuredEdit = false;
+
+  // QA only. Report the edit-to-frame interval without the query or key.
+  void _measureFirstEdit(String value) {
+    if (_measuredEdit || value.isEmpty) return;
+    _measuredEdit = true;
+    final timer = Stopwatch()..start();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        debugPrint(
+          'SearchTiming edit_to_frame_us ${timer.elapsedMicroseconds}',
+        );
+      }
+    });
+  }
 
   @override
   void initState() {
@@ -134,38 +149,51 @@ class _CatalogSearchOverlayState extends State<_CatalogSearchOverlay> {
                 child: SizedBox(
                   key: const Key('catalog-search-field-frame'),
                   height: 48,
-                  child: TextField(
-                    key: const Key('catalog-search-overlay-field'),
-                    controller: _controller,
-                    autofocus: true,
-                    autocorrect: false,
-                    textAlignVertical: TextAlignVertical.center,
-                    textInputAction: TextInputAction.search,
-                    onSubmitted: (_) => _submit(),
-                    decoration: InputDecoration(
-                      isDense: true,
-                      contentPadding: const EdgeInsetsDirectional.only(
-                        start: 12,
-                        end: 4,
-                      ),
-                      hintText: copy.searchHint,
-                      hintFadeDuration: Duration.zero,
-                      prefixIcon: const Icon(Icons.search_rounded, size: 24),
-                      prefixIconConstraints: const BoxConstraints(
-                        minWidth: 42,
-                        minHeight: 40,
-                      ),
-                      suffixIconConstraints: const BoxConstraints.tightFor(
-                        width: 44,
-                        height: 44,
-                      ),
-                      suffixIcon: IconButton(
-                        key: const Key('catalog-search-overlay-submit'),
-                        tooltip: copy.search,
-                        visualDensity: VisualDensity.compact,
-                        padding: EdgeInsets.zero,
-                        onPressed: _submit,
-                        icon: const Icon(Icons.arrow_forward_rounded, size: 24),
+                  child: RepaintBoundary(
+                    child: TextField(
+                      key: const Key('catalog-search-overlay-field'),
+                      controller: _controller,
+                      autofocus: true,
+                      onChanged: AppConfig.isTestBuild
+                          ? _measureFirstEdit
+                          : null,
+                      autocorrect: false,
+                      textAlignVertical: TextAlignVertical.center,
+                      textInputAction: TextInputAction.search,
+                      onSubmitted: (_) => _submit(),
+                      decoration: InputDecoration(
+                        // This field takes focus as soon as the overlay opens.
+                        // Paint its final outline before autofocus runs.
+                        enabledBorder: InputDecorationTheme.of(
+                          context,
+                        ).focusedBorder,
+                        isDense: true,
+                        contentPadding: const EdgeInsetsDirectional.only(
+                          start: 12,
+                          end: 4,
+                        ),
+                        hintText: copy.searchHint,
+                        hintFadeDuration: Duration.zero,
+                        prefixIcon: const Icon(Icons.search_rounded, size: 24),
+                        prefixIconConstraints: const BoxConstraints(
+                          minWidth: 42,
+                          minHeight: 40,
+                        ),
+                        suffixIconConstraints: const BoxConstraints.tightFor(
+                          width: 44,
+                          height: 44,
+                        ),
+                        suffixIcon: IconButton(
+                          key: const Key('catalog-search-overlay-submit'),
+                          tooltip: copy.search,
+                          visualDensity: VisualDensity.compact,
+                          padding: EdgeInsets.zero,
+                          onPressed: _submit,
+                          icon: const Icon(
+                            Icons.arrow_forward_rounded,
+                            size: 24,
+                          ),
+                        ),
                       ),
                     ),
                   ),

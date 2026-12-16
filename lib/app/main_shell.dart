@@ -121,19 +121,41 @@ class _MainShellState extends ConsumerState<MainShell>
     if (AppConfig.isTestBuild) {
       WidgetsBinding.instance.addTimingsCallback(_recordFrames);
     }
-    ref.read(mobileAnalyticsProvider).trackInBackground('app_open');
-    // Start the public login configuration after the first frame, while the
-    // customer browses. Opening sign-in then reuses the same in-flight/result.
-    if ((AppConfig.isCmsPreview || AppConfig.hasConfiguredStore) &&
-        AppConfig.commercePlatform == CommercePlatform.wooCommerce) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted) return;
-        unawaited(
-          ref
-              .read(nativeAuthConfigProvider.future)
-              .then<void>((_) {}, onError: (Object _, StackTrace _) {}),
-        );
-      });
+    final warmLogin =
+        (AppConfig.isCmsPreview || AppConfig.hasConfiguredStore) &&
+        AppConfig.commercePlatform == CommercePlatform.wooCommerce;
+    void prepareLogin() {
+      if (!mounted || !warmLogin) return;
+      unawaited(
+        ref
+            .read(nativeAuthConfigProvider.future)
+            .then<void>((_) {}, onError: (Object _, StackTrace _) {}),
+      );
+    }
+
+    void opened() {
+      if (mounted) {
+        ref.read(mobileAnalyticsProvider).trackInBackground('app_open');
+      }
+    }
+
+    // Let the native storefront paint before optional background reads.
+    // Explicit sign-in still reads the config immediately.
+    if (!kIsWeb &&
+        defaultTargetPlatform == TargetPlatform.android &&
+        AppConfig.appDesignBundle.isNotEmpty &&
+        !AppConfig.isCmsPreview) {
+      unawaited(
+        WidgetsBinding.instance.waitUntilFirstFrameRasterized.then((_) {
+          opened();
+          prepareLogin();
+        }),
+      );
+    } else {
+      opened();
+      if (warmLogin) {
+        WidgetsBinding.instance.addPostFrameCallback((_) => prepareLogin());
+      }
     }
     // Layout providers own completion-based 15-second polling. A second shell
     // timer would invalidate slow initial reads before the page can open.

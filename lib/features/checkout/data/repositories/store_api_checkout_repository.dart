@@ -81,23 +81,22 @@ class StoreApiCheckoutRepository
         // basket/configuration read can create a guest basket or time out.
         throw _unresolvedAttempt();
       }
-      final Cart cart = await cartRepository.getCart();
+      // Only the cart GET owns the cart token. Configuration and protection
+      // read the same authenticated session independently. Drain all three
+      // inside the attempt lock before exposing any part of the form.
+      final cartRead = Future<Cart>.sync(cartRepository.getCart);
+      final configurationRead = _loadPresentationConfiguration();
+      final protectionRead = _checkoutProtectionAvailable();
+      await Future.wait<Object>([cartRead, configurationRead, protectionRead]);
+      final Cart cart = await cartRead;
       final (
         definitions,
         paymentLabels,
         savedAddresses,
         adapters,
         differentShipping,
-      ) = await _loadPresentationConfiguration();
-      bool enforced = false;
-      if (requireServerSafety || safetyTransport != null) {
-        try {
-          enforced = (await _loadSafetyCapability()).enforced;
-        } on CheckoutRepositoryException {
-          // Read-only checkout fields remain usable while activation/recovery
-          // is unavailable. The UI and placeOrder both disable unsafe checkout.
-        }
-      }
+      ) = await configurationRead;
+      final enforced = await protectionRead;
       _assertCurrentSession();
       return CheckoutState(
         cart: cart,
@@ -605,6 +604,16 @@ class StoreApiCheckoutRepository
         ),
         stackTrace,
       );
+    }
+  }
+
+  Future<bool> _checkoutProtectionAvailable() async {
+    if (!requireServerSafety && safetyTransport == null) return false;
+    try {
+      return (await _loadSafetyCapability()).enforced;
+    } on CheckoutRepositoryException {
+      // The form stays read-only. Submission still checks the live capability.
+      return false;
     }
   }
 

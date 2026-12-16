@@ -921,7 +921,7 @@ workflows:
             curl "${CURL_ARGS[@]}" "$MOBISHOP_CALLBACK_URL"
 
   mobishop-release:
-    name: Kidia Android signed 432
+    name: Kidia Android signed 442
     instance_type: mac_mini_m2
     max_build_duration: 28
     environment:
@@ -945,15 +945,15 @@ workflows:
           test "${ANDROID_APPLICATION_ID:?}" = 'app.woomobile.store.s6990b322e39646bba188a1e472b6bf64'
           test "${MOBISHOP_ANDROID_BUILD_MODE:?}" = release
           test "${MOBISHOP_REQUIRE_RELEASE_SIGNING:?}" = true
-          test "${BUILD_VERSION_CODE:?}" = 432
+          test "${BUILD_VERSION_CODE:?}" = 442
           test "${BUILD_VERSION_NAME:?}" = 1.0.0
-          test "${APP_DESIGN_MIN_REVISION:?}" = 165
+          test "${APP_DESIGN_MIN_REVISION:?}" = 166
           test "${MOBISHOP_REQUIRED_ANDROID_LOGIN:?}" = google,facebook_native
           test "${PUSH_CONFIG_URL:?}" = 'https://kidiastore.com/wp-json/mobishop/v1/push/config'
           test "${ANDROID_SIGNING_CERTIFICATE_SHA256:?}" = '3916d4d606324a64682a4aa592aba2678fd238c37d8eb9beb21d47f72fae7e74'
           test "${MOBISHOP_EXPECTED_ANDROID_COMMIT:?}" = "$(git rev-parse HEAD)"
           test -z "${IOS_BUNDLE_ID:-}"
-          python3 -c 'import hashlib,os; assert hashlib.sha256(os.environ["APP_DESIGN_BUNDLE"].encode()).hexdigest()=="3439867f9ee372805cedcb4c343c64ab0423afa3919882dc5a81117db3e390a0"'
+          python3 -c 'import hashlib,os; assert hashlib.sha256(os.environ["APP_DESIGN_BUNDLE"].encode()).hexdigest()=="527c52f0e2428fdc5564f17032f2f3d8c77efaea8d96d3025f50ead26877fa3e"'
           if [ -z "${STORE_URL:-}" ]; then
             echo "STORE_URL is required and must be supplied by the MobiShop build request."
             exit 1

@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'package:mobishop_store_app/features/catalog/domain/entities/catalog_page.dart';
+import 'package:mobishop_store_app/features/catalog/domain/queries/catalog_product_query.dart';
 import '../../../support/viewport_rotation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -21,6 +23,7 @@ import 'package:mobishop_store_app/features/catalog/domain/entities/catalog_cate
 import 'package:mobishop_store_app/features/catalog/domain/entities/catalog_filter_options.dart';
 import 'package:mobishop_store_app/features/catalog/domain/entities/catalog_product.dart';
 import 'package:mobishop_store_app/features/catalog/presentation/widgets/catalog_product_card.dart';
+import 'package:mobishop_store_app/features/catalog/presentation/widgets/catalog_recommendations.dart';
 import 'package:mobishop_store_app/features/catalog/domain/repositories/catalog_repository.dart';
 import 'package:mobishop_store_app/features/page_builder/domain/cms_page_layout.dart';
 import 'package:mobishop_store_app/features/page_builder/presentation/providers/cms_page_layout_providers.dart';
@@ -31,7 +34,78 @@ import 'package:mobishop_store_app/features/page_builder/presentation/widgets/pr
 
 import '../support/product_test_data.dart';
 
+class _PendingRecommendations extends ProductFakeCatalogRepository {
+  final ready = Completer<void>();
+
+  @override
+  Future<CatalogPage<CatalogProduct>> getProducts(
+    CatalogProductQuery query,
+  ) async {
+    await ready.future;
+    return super.getProducts(query);
+  }
+}
+
 void main() {
+  testWidgets('early Recommend tap keeps the first two rows in view', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(412, 890);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final repository = _PendingRecommendations()
+      ..relatedProducts = List.generate(
+        12,
+        (i) => CatalogProduct(
+          id: 500 + i,
+          name: 'Suggested item $i',
+          slug: 'suggested-$i',
+          type: 'simple',
+          prices: testMoney,
+        ),
+      );
+    await tester.pumpWidget(
+      _testApp(
+        ProductDetailScreen(
+          productId: simpleProduct.id,
+          repository: repository,
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    final tab = find.text('Recommend');
+    await tester.ensureVisible(tab);
+    await tester.pump();
+    await tester.tap(tab);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+    repository.ready.complete();
+    await tester.pumpAndSettle();
+    final title = tester.getRect(
+      find.byKey(const Key('related-products-button')),
+    );
+    final viewport = tester.getRect(
+      find.byKey(const Key('product-detail-scroll')),
+    );
+    final tabBottom = tester.getBottomLeft(tab).dy;
+    expect(title.top, inInclusiveRange(tabBottom, tabBottom + 80));
+    final cards = find.byType(CatalogProductCard);
+    for (var i = 0; i < 4; i++) {
+      // Card footers vary across merchant themes. Verify the actual photo
+      // region of every visible card below the tab, including row two.
+      final region = find.descendant(
+        of: cards.at(i),
+        matching: find.byType(AspectRatio),
+      );
+      final bounds = tester.getRect(region.first);
+      expect(bounds.top, greaterThanOrEqualTo(title.bottom));
+      expect(bounds.bottom, lessThanOrEqualTo(viewport.bottom));
+    }
+    expect(repository.relatedQueries, hasLength(1));
+  });
+
   for (final locale in ['en', 'ar']) {
     testWidgets('brand and product type links follow platform in $locale', (
       tester,
@@ -724,6 +798,10 @@ void main() {
         (main.placeholder as CachedProductImagePreview).imageUrl,
         'https://example.com/card-41.png',
       );
+      expect(
+        (main.placeholder as CachedProductImagePreview).fallbackImageUrl,
+        'https://example.com/compact-41.png',
+      );
       expect(find.byKey(const Key('add-to-cart-button')), findsNothing);
       expect(find.text(simpleProduct.name), findsNothing);
       expect(repository.productCalls, 1);
@@ -1011,7 +1089,11 @@ void main() {
           thumbnail: Uri.parse('https://example.com/thumb-a.jpg'),
           cardVariant: Uri.parse('https://example.com/card-a.jpg'),
         ),
-        CatalogImage(source: Uri.parse('https://example.com/original-b.jpg')),
+        CatalogImage(
+          source: Uri.parse('https://example.com/original-b.jpg'),
+          compactVariant: Uri.parse('https://example.com/compact-b.jpg'),
+        ),
+        CatalogImage(source: Uri.parse('https://example.com/original-c.jpg')),
       ];
       final product = CatalogProduct(
         id: 91,
@@ -1059,7 +1141,8 @@ void main() {
           .toList();
       expect(thumbnails.map((w) => w.imageUrl), [
         images[0].thumbnail.toString(),
-        images[1].source.toString(),
+        images[1].compactVariant.toString(),
+        images[2].source.toString(),
       ]);
       expect(thumbnails.every((w) => w.decodeAtDisplaySize), isTrue);
       final main = tester.widget<AppNetworkImage>(
@@ -1090,7 +1173,11 @@ void main() {
     tester,
   ) async {
     _useTallSurface(tester);
-    final red = CatalogImage(source: Uri.parse('https://example.com/red.jpg'));
+    final red = CatalogImage(
+      source: Uri.parse('https://example.com/red.jpg'),
+      thumbnail: Uri.parse('https://example.com/red.jpg'),
+      compactVariant: Uri.parse('https://example.com/red-compact.jpg'),
+    );
     final blue = CatalogImage(
       source: Uri.parse('https://example.com/blue.jpg'),
     );
@@ -1135,6 +1222,14 @@ void main() {
     final controller = tester
         .widget<ProductOptionTiles>(find.byType(ProductOptionTiles).first)
         .controller;
+    final redTile = find.descendant(
+      of: find.byKey(const Key('product-option-pa_color-red')),
+      matching: find.byType(AppNetworkImage),
+    );
+    expect(
+      tester.widget<AppNetworkImage>(redTile).imageUrl,
+      red.compactVariant.toString(),
+    );
     await tester.tap(find.byKey(const Key('product-option-pa_color-red')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
@@ -1369,6 +1464,7 @@ void main() {
             enabled ? findsWidgets : findsNothing,
           );
           expect(find.text('Overview'), findsOneWidget);
+          expect(find.byType(CatalogRecommendations), findsOneWidget);
           if (enabled) {
             await tester.tap(
               find.text(customLabel ? 'Customer opinions' : 'Reviews').first,
@@ -2620,6 +2716,11 @@ Widget _testApp(Widget home, {Locale? locale, CmsPageLayout? productLayout}) {
       cmsPageLayoutProvider('product').overrideWithValue(
         AsyncData(productLayout ?? CmsPageLayout.fallback('product')),
       ),
+      // Recommendations also read the catalog's shared card style. The
+      // platform matrix intentionally supplies no merchant design bundle.
+      cmsPageLayoutProvider(
+        'catalog',
+      ).overrideWithValue(AsyncData(CmsPageLayout.fallback('catalog'))),
     ],
     child: MaterialApp(
       locale: locale,
@@ -2642,6 +2743,9 @@ class _PendingImageRepository extends ProductFakeCatalogRepository
           CatalogImage(
             source: Uri.parse('https://example.com/original-$productId.png'),
             cardVariant: Uri.parse('https://example.com/card-$productId.png'),
+            compactVariant: Uri.parse(
+              'https://example.com/compact-$productId.png',
+            ),
           ),
           if (imageCount > 1)
             CatalogImage(

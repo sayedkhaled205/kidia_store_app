@@ -818,6 +818,7 @@ final class GoogleAccountPickerBackend implements NativeGoogleBackend {
   Future<void>? _initialized;
   String? _configuration;
   bool _busy = false;
+  bool _useButtonOnRetry = false;
 
   @override
   Future<String> authenticate({
@@ -849,7 +850,21 @@ final class GoogleAccountPickerBackend implements NativeGoogleBackend {
       }
       String? token;
       if (defaultTargetPlatform == TargetPlatform.android) {
-        token = await androidPicker(serverClientId);
+        // Credential Manager can dismiss the sheet without a result. Respect
+        // dismissal. Only a new user action may open the explicit button flow.
+        final useButton = _useButtonOnRetry;
+        _useButtonOnRetry = false;
+        if (!useButton) {
+          try {
+            token = await androidPicker(serverClientId);
+          } on GoogleSignInException catch (error) {
+            _useButtonOnRetry =
+                error.code == GoogleSignInExceptionCode.canceled ||
+                error.code == GoogleSignInExceptionCode.interrupted ||
+                error.code == GoogleSignInExceptionCode.unknownError;
+            rethrow;
+          }
+        }
       }
       token ??= (await google.authenticate()).authentication.idToken;
       if (token == null || token.isEmpty) {
@@ -858,7 +873,12 @@ final class GoogleAccountPickerBackend implements NativeGoogleBackend {
       return token;
     } finally {
       try {
-        if (_initialized != null) await google.signOut();
+        if (_initialized != null) {
+          await google.signOut().timeout(const Duration(seconds: 2));
+        }
+      } catch (_) {
+        // Provider cleanup must not replace a proof or mask a cancellation.
+        // The merchant still verifies every proof before creating a session.
       } finally {
         _busy = false;
       }

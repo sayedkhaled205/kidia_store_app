@@ -49,7 +49,9 @@ def design():
 def newest():
     doc = design()
     doc["home"]["blocks"] = [{"type": "product_grid", "enabled": True,
-                              "catalog_query": {"kind": "products", "mode": "latest", "sort": "newest"}}]
+                              "data": {"limit": "all", "catalog_settings": {"products_per_page": "12"}},
+                              "catalog_query": {"kind": "products", "mode": "latest",
+                                                "sort": "newest", "limit": 8}}]
     return doc
 
 
@@ -234,8 +236,13 @@ class ArtworkTest(unittest.TestCase):
         calls = self.client.return_value.request.call_args_list
         self.assertEqual(len(calls), 3)
         self.assertEqual(calls[0].args, ("GET", "/wp-json/wc/store/v1/products?"
-                                         "page=1&per_page=2&orderby=date&order=desc&_fields=images"))
-        self.assertEqual(calls[0].kwargs["headers"], {"Accept": "application/json", "X-MobiShop-Channel": "mobile"})
+                                         "page=1&per_page=12&orderby=date&order=desc"
+                                         "&_fields=id%2Cname%2Cprices%2Cimages%2Cis_in_stock"
+                                         "%2Caverage_rating%2Creview_count%2Cbrands%2Cextensions"))
+        self.assertEqual(calls[0].kwargs["headers"], {
+            "Accept": "application/json", "X-MobiShop-Channel": "mobile",
+            "Cache-Control": "no-cache, no-store, must-revalidate", "Pragma": "no-cache",
+        })
         self.assertEqual(calls[2].args, ("GET", normalized[len(ORIGIN):]))
         self.dns.assert_called_once()
         # A new first section invalidates cached artwork even if a later grid qualifies.
@@ -245,6 +252,51 @@ class ArtworkTest(unittest.TestCase):
         self.assertFalse((self.out/name).exists())
         self.assertEqual(json.loads((self.out/"covers.json").read_bytes()), {})
         self.dns.assert_called_once()
+
+    def test_matching_page_size_and_grid_limits(self):
+        for data, expected in (
+                ({}, 8),
+                ({"limit": "all"}, 8),
+                ({"catalog_settings": {"products_per_page": 24}}, 8),
+                ({"limit": "all", "catalog_settings": {"products_per_page": 24}}, 24),
+                ({"limit": "5", "catalog_settings": {"products_per_page": "12"}}, 5),
+                ({"limit": "all", "catalog_settings": {"products_per_page": 1}}, 1)):
+            with self.subTest(data=data):
+                doc = newest()
+                doc["home"]["blocks"][0]["data"] = data
+                self.get.return_value = products()
+                artwork.prepare_assets(doc, ORIGIN, self.out)
+                self.assertIn(f"?page=1&per_page={expected}&", self.client.return_value.request.call_args.args[1])
+
+    def test_skip_extra_filters_invalid_sizes_and_large_pages(self):
+        for key, value in (("brand_id", 3), ("limit", True), ("limit", 101),
+                           ("limit", 0), ("limit", "12"), ("limit", None)):
+            doc = newest()
+            doc["home"]["blocks"][0]["catalog_query"][key] = value
+            artwork.prepare_assets(doc, ORIGIN, self.out)
+        for size in (0, -1, "25", 100):
+            doc = newest()
+            doc["home"]["blocks"][0]["data"]["catalog_settings"]["products_per_page"] = size
+            artwork.prepare_assets(doc, ORIGIN, self.out)
+        self.dns.assert_not_called()
+        self.client.assert_not_called()
+
+    def test_full_page_keeps_only_first_two_public_cover_keys_and_refreshes(self):
+        names = [PREFIX + str(i) + ".jpg" for i in range(12)]
+        for urls in (names, names[::-1]):
+            rows = [{"name": "private-to-response", "prices": {"price": "1234"},
+                     "images": [{"srcset": url + " 768w"}], "extensions": {"extra": "x"*12000}}
+                    for url in urls]
+            self.get.side_effect = [
+                Response(mime="application/json", body=json.dumps(rows).encode()),
+                Response(mime="image/jpeg", body=JPEG), Response(mime="image/jpeg", body=JPEG)]
+            artwork.prepare_assets(newest(), ORIGIN, self.out)
+            covers = json.loads((self.out/"covers.json").read_bytes())
+            self.assertEqual(set(covers), set(urls[:2]))
+            self.assertTrue(all(set(record) == {"file", "validUntil"} for record in covers.values()))
+            self.assertEqual({p.name for p in self.out.iterdir()},
+                             {"manifest.json", "covers.json", hashlib.sha256(JPEG).hexdigest()+".jpg"})
+        self.assertEqual(self.client.call_count, 6)
 
     def test_no_lookup_for_disabled_manual_unsupported_or_changed_sort(self):
         for key, value in (("enabled", False), ("type", "product_carousel"),
@@ -262,6 +314,7 @@ class ArtworkTest(unittest.TestCase):
                          Response(mime="application/json", body=b"not-json"),
                          Response(mime="application/json", body=b"x"*(artwork.JSON_LIMIT+1)),
                          Response(mime="application/json", body=b'[{"images":[]},null]'),
+                         products(*[PREFIX+"excess.jpg 768w"]*13),
                          products(PREFIX+"small.jpg 300w", PREFIX+"other.webp 768w")):
             self.get.side_effect = [response]
             artwork.prepare_assets(newest(), ORIGIN, self.out)

@@ -118,8 +118,7 @@ class ProductOptionTiles extends StatelessWidget {
                             padding: const EdgeInsets.all(2),
                             child: AppNetworkImage(
                               decodeAtDisplaySize: true,
-                              imageUrl: (image.thumbnail ?? image.source)
-                                  .toString(),
+                              imageUrl: image.thumbnailSource.toString(),
                               fit: BoxFit.cover,
                               borderRadius: BorderRadius.circular(corner - 2),
                               errorWidget: const Icon(

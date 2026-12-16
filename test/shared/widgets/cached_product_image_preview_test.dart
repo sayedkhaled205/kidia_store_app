@@ -205,6 +205,7 @@ void main() {
       MaterialApp(
         home: CachedProductImagePreview(
           imageUrl: 'https://example.com/a.jpg',
+          fallbackImageUrl: 'https://example.com/compact.jpg',
           cacheManager: manager,
         ),
       ),
@@ -221,6 +222,67 @@ void main() {
       isTrue,
     );
     expect(manager.callCount, 1);
+    expect(tester.takeException(), isNull);
+  });
+
+  for (final expired in [false, true]) {
+    testWidgets(
+      'cached compact preview fills a ${expired ? 'stale' : 'missing'} card',
+      (tester) async {
+        final manager = _FakeCacheManager();
+        const primary = 'https://example.com/primary.jpg';
+        const compact = 'https://example.com/compact.jpg';
+        final file = _cachedFile(await _validPngBytes(tester));
+        manager
+            .completerFor(primary)
+            .complete(expired ? _expiredInfo(file, primary) : null);
+        manager.completerFor(compact).complete(_validInfo(file, compact));
+        await tester.pumpWidget(
+          MaterialApp(
+            home: CachedProductImagePreview(
+              imageUrl: primary,
+              fallbackImageUrl: compact,
+              cacheManager: manager,
+            ),
+          ),
+        );
+        await _pumpUntilImageDecoded(tester);
+        expect(manager.calledUrls, [primary, compact]);
+        expect(
+          tester
+              .widgetList<RawImage>(find.byType(RawImage))
+              .any((image) => image.image != null),
+          isTrue,
+        );
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
+  testWidgets('superseded compact preview cannot replace a new one', (
+    tester,
+  ) async {
+    final manager = _FakeCacheManager();
+    const primary = 'https://example.com/primary.jpg';
+    const old = 'https://example.com/old.jpg';
+    const next = 'https://example.com/next.jpg';
+    final file = _cachedFile(await _validPngBytes(tester));
+    manager.completerFor(primary).complete(null);
+    Widget host(String fallback) => MaterialApp(
+      home: CachedProductImagePreview(
+        imageUrl: primary,
+        fallbackImageUrl: fallback,
+        cacheManager: manager,
+      ),
+    );
+    await tester.pumpWidget(host(old));
+    await tester.pumpWidget(host(next));
+    manager.completerFor(old).complete(_validInfo(file, old));
+    await _pumpSettledFrames(tester);
+    expect(manager.calledUrls, [primary, old, primary, next]);
+    expect(find.byType(AppNetworkImageLoading), findsOneWidget);
+    manager.completerFor(next).complete(null);
+    await tester.pump();
     expect(tester.takeException(), isNull);
   });
 
@@ -343,7 +405,9 @@ void main() {
       await tester.pumpWidget(appFor('https://example.com/a.jpg'));
       manager
           .completerFor('https://example.com/a.jpg')
-          .complete(_validInfo(_cachedFile(bytesA), 'https://example.com/a.jpg'));
+          .complete(
+            _validInfo(_cachedFile(bytesA), 'https://example.com/a.jpg'),
+          );
       await _pumpUntilImageDecoded(tester);
       expect(
         tester
@@ -378,7 +442,9 @@ void main() {
       // The stale url B completion must be ignored now that url C is current.
       manager
           .completerFor('https://example.com/b.jpg')
-          .complete(_validInfo(_cachedFile(bytesA), 'https://example.com/b.jpg'));
+          .complete(
+            _validInfo(_cachedFile(bytesA), 'https://example.com/b.jpg'),
+          );
       await _pumpSettledFrames(tester);
       expect(
         tester
@@ -390,7 +456,9 @@ void main() {
 
       manager
           .completerFor('https://example.com/c.jpg')
-          .complete(_validInfo(_cachedFile(bytesC), 'https://example.com/c.jpg'));
+          .complete(
+            _validInfo(_cachedFile(bytesC), 'https://example.com/c.jpg'),
+          );
       await _pumpUntilImageDecoded(tester);
       expect(
         tester
@@ -418,7 +486,9 @@ void main() {
       await tester.pumpWidget(app());
       manager
           .completerFor('https://example.com/a.jpg')
-          .complete(_validInfo(_cachedFile(bytes), 'https://example.com/a.jpg'));
+          .complete(
+            _validInfo(_cachedFile(bytes), 'https://example.com/a.jpg'),
+          );
       await _pumpUntilImageDecoded(tester);
       expect(manager.callCount, 1);
 

@@ -130,6 +130,65 @@ void main() {
   );
 
   for (final shared in [true, false]) {
+    testWidgets(
+      'product recommendations load two rows and skip distant covers, shared $shared',
+      (tester) async {
+        final repo = FakeWishlistCatalogRepository(
+          onGetProducts: (_) async => catalogPage(_items),
+        );
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              sharedProductCardProvider.overrideWithValue(
+                shared ? _settings : null,
+              ),
+            ],
+            child: MaterialApp(
+              home: Scaffold(
+                body: SizedBox(
+                  width: 320,
+                  height: 300,
+                  child: SingleChildScrollView(
+                    controller: scroll,
+                    child: Column(
+                      children: [
+                        const SizedBox(height: 800),
+                        CatalogRecommendations(
+                          repository: repo,
+                          relatedTo: simpleProduct,
+                          settings: _settings,
+                          horizontalPadding: 0,
+                          cardBuilder: (item, _) => _photo(item.id),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final priority = [for (var i = 1; i <= 4; i++) _url(i)];
+        expect(cache.requests, unorderedEquals(priority));
+        scroll.jumpTo(1);
+        await tester.pumpAndSettle();
+        expect(cache.requests, unorderedEquals(priority));
+
+        // Jump past row three. It should load only when we return to it.
+        scroll.jumpTo(scroll.position.maxScrollExtent);
+        await tester.pumpAndSettle();
+        expect(cache.requests, containsAll([_url(11), _url(12)]));
+        expect(cache.requests, isNot(contains(_url(5))));
+        scroll.jumpTo(1120);
+        await tester.pumpAndSettle();
+        expect(cache.requests, containsAll([_url(5), _url(6)]));
+        expect(cache.requests.toSet(), hasLength(cache.requests.length));
+        expect(repo.productQueries, hasLength(1));
+        expect(tester.takeException(), isNull);
+      },
+    );
+
     testWidgets('recommendations use the outer viewport, shared $shared', (
       tester,
     ) async {

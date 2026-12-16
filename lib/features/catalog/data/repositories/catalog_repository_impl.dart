@@ -20,6 +20,7 @@ class CatalogRepositoryImpl
         CatalogChangeSource,
         CatalogFilterOptionsSource,
         CatalogProductOpenSource,
+        CatalogVariationPreviewSource,
         CatalogProductImagePreviewSource {
   CatalogRepositoryImpl(
     this._remoteDataSource, {
@@ -191,6 +192,19 @@ class CatalogRepositoryImpl
             (await _remoteDataSource.fetchProduct(productId)).toEntity(),
       ),
     );
+  }
+
+  @override
+  Future<List<CatalogVariation>> previewVariations(int productId) async {
+    final source = _remoteDataSource;
+    if (productId <= 0 || source is! StoreApiCatalogRemoteDataSource) {
+      return const [];
+    }
+    // Share the public bridge transport, never the repository's 20s stock
+    // cache. A failed preview must allow the detail route to retry immediately.
+    final revision = _revision;
+    final rows = await source.fetchVariations(productId, previewOnly: true);
+    return revision == _revision ? rows : const [];
   }
 
   @override

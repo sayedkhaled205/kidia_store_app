@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
 import 'package:flutter/gestures.dart';
 import 'package:mobishop_store_app/core/config/app_config.dart';
 import 'package:mobishop_store_app/core/commerce/commerce_connection.dart';
@@ -600,7 +601,9 @@ class _ProductContentState extends State<_ProductContent> {
       if (destination != null) {
         Scrollable.ensureVisible(
           destination,
-          duration: const Duration(milliseconds: 110),
+          duration: target == 'recommend' && _quickProductNavigation
+              ? const Duration(milliseconds: 65)
+              : const Duration(milliseconds: 110),
           curve: Curves.easeOutCubic,
           // A long grid makes a fractional alignment scroll past its title.
           // Anchor its leading edge below the pinned tabs.
@@ -1511,17 +1514,23 @@ class _ProductGalleryState extends State<_ProductGallery> {
           itemBuilder: (BuildContext context, int index) {
             final int imageIndex = index % widget.images.length;
             final CatalogImage image = widget.images[imageIndex];
+            // Small cards may have loaded the compact URL instead of the
+            // larger card variant. Neither replaces the original gallery URL.
+            final previews = {?image.cardVariant, ?image.compactVariant}
+              ..remove(image.source);
             final Widget imageWidget = AppNetworkImage(
               key: Key('product-image-$imageIndex'),
               imageUrl: image.source.toString(),
-              placeholder:
-                  image.cardVariant != null && image.cardVariant != image.source
-                  ? CachedProductImagePreview(
-                      imageUrl: image.cardVariant.toString(),
+              placeholder: previews.isEmpty
+                  ? null
+                  : CachedProductImagePreview(
+                      imageUrl: previews.first.toString(),
+                      fallbackImageUrl: previews.length > 1
+                          ? previews.last.toString()
+                          : null,
                       fit: fit,
                       backgroundColor: galleryBackground,
-                    )
-                  : null,
+                    ),
               width: double.infinity,
               height: double.infinity,
               fit: fit,
@@ -1638,10 +1647,7 @@ class _ProductGalleryState extends State<_ProductGallery> {
                   );
                 },
                 child: AppNetworkImage(
-                  imageUrl:
-                      (widget.images[index].thumbnail ??
-                              widget.images[index].source)
-                          .toString(),
+                  imageUrl: widget.images[index].thumbnailSource.toString(),
                   decodeAtDisplaySize: true,
                   width: 54,
                   height: 54,
@@ -1708,6 +1714,25 @@ CatalogSizeChart? _visibleSizeChart(
   return chart;
 }
 
+bool get _quickProductNavigation =>
+    !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+
+// Render the already-loaded chart immediately. Keep the Material route for back gestures.
+// Other platforms retain the transition supplied by their theme.
+class _SizeChartRoute extends MaterialPageRoute<String> {
+  _SizeChartRoute({required super.builder});
+
+  @override
+  Duration get transitionDuration => _quickProductNavigation
+      ? Duration.zero
+      : super.transitionDuration;
+
+  @override
+  Duration get reverseTransitionDuration => _quickProductNavigation
+      ? Duration.zero
+      : super.reverseTransitionDuration;
+}
+
 class _SizeChartButton extends ConsumerWidget {
   const _SizeChartButton({
     required this.controller,
@@ -1742,7 +1767,7 @@ class _SizeChartButton extends ConsumerWidget {
       ),
       onPressed: () async {
         final choice = await Navigator.of(context).push<String>(
-          MaterialPageRoute(
+          _SizeChartRoute(
             builder: (routeContext) => Consumer(
               builder: (context, ref, _) {
                 if (controller.product?.hasSizeGuideService == true &&

@@ -1,5 +1,6 @@
 import 'package:mobishop_store_app/features/catalog/domain/entities/catalog_filter_options.dart';
 import 'store_api_filter_options.dart';
+import 'package:mobishop_store_app/core/network/public_catalog_cache.dart';
 import 'package:mobishop_store_app/core/network/store_api_client.dart';
 import 'package:mobishop_store_app/features/catalog/data/models/catalog_category_model.dart';
 import 'package:mobishop_store_app/features/catalog/data/models/catalog_filter_data_model.dart';
@@ -93,15 +94,26 @@ class StoreApiCatalogRemoteDataSource
   }
 
   @override
-  Future<List<CatalogVariationModel>> fetchVariations(int productId) async {
+  Future<List<CatalogVariationModel>> fetchVariations(
+    int productId, {
+    bool previewOnly = false,
+  }) async {
     if (productId <= 0) {
       throw const FormatException('A product id must be positive.');
     }
 
+    // Only speculate on a transport that coalesces an overlapping tap and
+    // rechecks invalidated responses. A snapshot can be an offline fallback.
+    if (previewOnly && _client is! PublicCatalogCache) return const [];
     try {
       final StoreApiResponse bridgeResponse = await _client.get(
         '$_variationBridgePath/$productId/variations',
       );
+      if (previewOnly &&
+          (bridgeResponse.fromSnapshot ||
+              (bridgeResponse.statusCode ?? 200) != 200)) {
+        return const [];
+      }
       if (bridgeResponse.data is! List) {
         throw const FormatException(
           'The variation bridge response must be an array.',
@@ -125,6 +137,7 @@ class StoreApiCatalogRemoteDataSource
       // compatible while the new bridge supplies authoritative stock data.
     }
 
+    if (previewOnly) return const [];
     final CatalogProductModel parent = await fetchProduct(productId);
     if (parent.variations.isEmpty) {
       return const <CatalogVariationModel>[];

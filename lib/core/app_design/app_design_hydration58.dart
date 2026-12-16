@@ -266,21 +266,37 @@ Future<List<String>> firstHomeCovers58(
     final query = Map<String, dynamic>.from(json['catalog_query'] as Map);
     if (query['mode'] == 'ids') break;
     onFirstPage(json['id'] as String);
-    final block = await _hydrateCatalogBlock58(
-      templates != null && identical(templates.saved, saved)
-          ? templates._forLocale(templates._savedLocale).blocks[index]
-          : HomeBlockModel.fromJson(json, locale: saved['locale'] as String),
+    final block = templates != null && identical(templates.saved, saved)
+        ? templates._forLocale(templates._savedLocale).blocks[index]
+        : HomeBlockModel.fromJson(json, locale: saved['locale'] as String);
+    if (block is! ProductGridBlock && block is! ProductCarouselBlock) {
+      return const [];
+    }
+    validateCatalogQuery58(query, categories: false);
+    final grid = block is ProductGridBlock ? block : null;
+    final paginates =
+        grid != null && (grid.loadAll || grid.catalogSettings != null);
+    final limit = query['limit'] as int;
+    final request = homeProductQuery58(
+      query,
+      page: 1,
+      perPage: paginates
+          ? homeProductBatchSize58(grid, repository, fallback: limit)
+          : limit,
+    );
+    final result = await _firstProductPage58(
+      request,
       query,
       repository,
-      _CatalogReadLimiter(1, null),
+      paginates,
     );
-    final items = switch (block) {
-      ProductGridBlock b => b.items,
-      ProductCarouselBlock b => b.items,
-      _ => const <HomeProductItem>[],
-    };
+    // Prefetch needs two URLs, not every gallery, price and badge on the page.
     return [
-      for (final item in items.take(2)) item.compactCoverUrl ?? item.imageUrl,
+      for (final product in result.items.take(2))
+        (product.primaryImage?.compactVariant ??
+                    product.primaryImage?.cardSource)
+                ?.toString() ??
+            '',
     ];
   }
   return const [];
@@ -417,6 +433,19 @@ Future<HomeLayout> hydrateSavedHome58(
   }
 }
 
+Future<CatalogPage<CatalogProduct>> _firstProductPage58(
+  CatalogProductQuery request,
+  Map<String, dynamic> query,
+  CatalogRepository repository,
+  bool paginates,
+) async {
+  final result = await (paginates && repository is ShopifyCatalogRepository
+      ? repository.getHomeProducts(request, after: null)
+      : repository.getProducts(request));
+  validateHomeBrandProducts58(result.items, query);
+  return result;
+}
+
 Future<HomeBlock> _hydrateCatalogBlock58(
   HomeBlock block,
   Map<String, dynamic> query,
@@ -501,11 +530,8 @@ Future<HomeBlock> _hydrateCatalogBlock58(
     final request = homeProductQuery58(query, page: 1, perPage: batch);
     final result = await limiter.shared(
       'products:${jsonEncode(request.toStoreApiQuery())}',
-      () => paginates && repository is ShopifyCatalogRepository
-          ? repository.getHomeProducts(request, after: null)
-          : repository.getProducts(request),
+      () => _firstProductPage58(request, query, repository, paginates),
     );
-    validateHomeBrandProducts58(result.items, query);
     productQuery = request;
     page = result.map(homeProductFromCatalog);
   }

@@ -170,6 +170,16 @@ void main() {
       );
       await tester.tap(find.byKey(const Key('product-size-chart')));
       await tester.pumpAndSettle();
+      final cell = find.text('62.5');
+      expect(cell, findsOneWidget);
+      expect(
+        find.ancestor(of: cell, matching: find.byType(InkWell)),
+        findsNothing,
+      );
+      final route = ModalRoute.of(tester.element(cell));
+      if (Theme.of(tester.element(cell)).platform == TargetPlatform.android) {
+        expect(route?.transitionDuration, Duration.zero);
+      }
       await tester.tap(find.text('One size'));
       await tester.pumpAndSettle();
       expect(find.text('62.5'), findsOneWidget);
