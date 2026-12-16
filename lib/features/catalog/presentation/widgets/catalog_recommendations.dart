@@ -278,9 +278,14 @@ class _CatalogRecommendationsState
             builder: (context, snapshot) {
               final copy = CatalogCopy.of(context);
               if (snapshot.connectionState == ConnectionState.waiting) {
-                return const SizedBox(
-                  height: 160,
-                  child: Center(child: CircularProgressIndicator()),
+                // A tap before data arrives is clamped to the old scroll
+                // extent. Reserve a viewport so the heading can already
+                // sit beneath the pinned product tabs on that first tap.
+                return SizedBox(
+                  height: widget.relatedTo == null
+                      ? 160
+                      : MediaQuery.sizeOf(context).height,
+                  child: const Center(child: CircularProgressIndicator()),
                 );
               }
               if (snapshot.hasError) {

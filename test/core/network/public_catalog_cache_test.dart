@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mobishop_store_app/core/network/public_catalog_cache.dart';
 import 'package:mobishop_store_app/core/network/store_api_client.dart';
 import 'package:mobishop_store_app/core/network/store_api_exception.dart';
+import 'package:mobishop_store_app/features/catalog/domain/queries/catalog_product_query.dart';
 
 class Reader implements StoreApiClient {
   int calls = 0;
@@ -47,6 +48,169 @@ void main() {
     'orderby': 'popularity',
     'order': 'desc',
   };
+
+  const shortcut = {
+    'page': 1,
+    'per_page': 12,
+    'category': '30',
+    'orderby': 'date',
+    'order': 'desc',
+  };
+  const rail = '/wp-json/mobishop/v1/category-page';
+  const firstPage = {'page': 1, 'per_page': 100, '_mobile_cache_bust': 33};
+
+  final related = CatalogProductQuery(
+    categoryIds: [41, 55],
+    excludeIds: [13],
+    sort: CatalogSort.popularity,
+    perPage: 12,
+  ).toStoreApiQuery();
+  test(
+    'related uses one free slot, exposes four rows and joins exact read',
+    () async {
+      final reader = Reader()
+        ..read = () async =>
+            const StoreApiResponse(data: [1, 2, 3, 4, 5], statusCode: 200);
+      final cache = PublicCatalogCache(reader, store: 'store');
+      final seen = <dynamic>[];
+      await cache.prepareList(popular);
+      await cache.prepareList(deals);
+      await cache.prepareRelated(related, onRows: seen.addAll);
+      expect(reader.calls, 2);
+      expect(seen, isEmpty);
+      cache.discardPreparedLists();
+      await Future.wait([
+        cache.prepareRelated(related, onRows: seen.addAll),
+        cache.prepareRelated({
+          ...related,
+          'exclude': '12',
+        }, onRows: seen.addAll),
+      ]);
+      expect(reader.calls, 3);
+      expect(seen, [1, 2, 3, 4]);
+      expect((await SharedPreferences.getInstance()).getKeys(), isEmpty);
+      final response = await cache.get(path, queryParameters: related);
+      expect(response.data, [1, 2, 3, 4, 5]);
+      await cache.prepareRelated({
+        ...related,
+        'exclude': '99',
+      }, onRows: seen.addAll);
+      expect(reader.calls, 3);
+    },
+  );
+
+  test(
+    'related refuses filters, fallback, invalid IDs and non-first pages',
+    () async {
+      final reader = Reader();
+      final cache = PublicCatalogCache(reader, store: 'store');
+      for (final invalid in [
+        {...related}..remove('category'),
+        {...related, 'category': '0,31'},
+        {...related, 'category': '41,41'},
+        {...related, 'exclude': '13,12'},
+        {...related, 'exclude': 13},
+        {...related, 'orderby': 'date'},
+        {...related, 'order': 'asc'},
+        {...related, 'page': 2},
+        {...related, 'per_page': 13},
+        {...related, 'search': 'coats'},
+      ]) {
+        await cache.prepareRelated(invalid, onRows: (_) {});
+      }
+      expect(reader.calls, 0);
+    },
+  );
+
+  for (final cause in ['publish', 'elapsed', 'pause']) {
+    test('related discards pending media and rows after $cause', () async {
+      var now = DateTime(2026);
+      final held = Completer<StoreApiResponse>();
+      final reader = Reader()..read = () => held.future;
+      final cache = PublicCatalogCache(reader, store: 'store', now: () => now);
+      final seen = <dynamic>[];
+      final task = cache.prepareRelated(related, onRows: seen.addAll);
+      await Future<void>.delayed(Duration.zero);
+      expect(reader.calls, 1);
+      if (cause == 'publish') cache.invalidate();
+      if (cause == 'pause') cache.discardPreparedLists();
+      if (cause == 'elapsed') now = now.add(const Duration(seconds: 12));
+      held.complete(const StoreApiResponse(data: [1], statusCode: 200));
+      await task;
+      expect(seen, isEmpty);
+      await cache.get(path, queryParameters: related);
+      expect(reader.calls, 2);
+    });
+  }
+
+  test(
+    'rail is optional, single-use, and leaves both card slots free',
+    () async {
+      final reader = Reader();
+      final cache = PublicCatalogCache(reader, store: 'store');
+      final held = Completer<StoreApiResponse>();
+      final original = reader.read;
+      reader.read = () => reader.calls == 2 ? held.future : original();
+      final seen = <dynamic>[];
+      await cache.prepareList(
+        shortcut,
+        fromPromotion: true,
+        withCategoryRail: true,
+        onRows: seen.addAll,
+      );
+      expect(seen, isNotEmpty);
+      expect(reader.calls, 2);
+      const banner = {'page': 1, 'per_page': 12, 'search': 'summer'};
+      await cache.prepareList(
+        banner,
+        fromPromotion: true,
+        withCategoryRail: true,
+      );
+      expect(reader.calls, 3);
+      expect((await SharedPreferences.getInstance()).getKeys(), isEmpty);
+      final join = cache.get(rail, queryParameters: firstPage);
+      await cache.get(path, queryParameters: shortcut);
+      await cache.get(path, queryParameters: banner);
+      expect(reader.calls, 3);
+      held.complete(const StoreApiResponse(statusCode: 200, data: [17]));
+      expect((await join).data, [17]);
+      await cache.get(rail, queryParameters: {...firstPage, 'page': 2});
+      expect(reader.calls, 4);
+    },
+  );
+
+  for (final cause in ['publish', 'pause', 'elapsed', 'failure', 'search']) {
+    test(
+      'rail requires a fresh public category shortcut after $cause',
+      () async {
+        var now = DateTime(2026);
+        final reader = Reader();
+        final cache = PublicCatalogCache(
+          reader,
+          store: 'store',
+          now: () => now,
+        );
+        final original = reader.read;
+        if (cause == 'failure') reader.read = () async => throw offline;
+        await cache.prepareList(
+          cause == 'search'
+              ? {'page': 1, 'per_page': 12, 'search': 'sale'}
+              : shortcut,
+          fromPromotion: true,
+          withCategoryRail: true,
+        );
+        await Future<void>.delayed(Duration.zero);
+        expect(reader.calls, cause == 'search' ? 1 : 2);
+        reader.read = original;
+        if (cause == 'publish') cache.invalidate();
+        if (cause == 'pause') cache.discardPreparedLists();
+        if (cause == 'elapsed') now = now.add(const Duration(seconds: 12));
+        final before = reader.calls;
+        await cache.get(rail, queryParameters: firstPage);
+        expect(reader.calls, before + 1);
+      },
+    );
+  }
 
   test('only a live and unused promotion can warm its leading pair', () async {
     final reader = Reader();

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
 import 'package:flutter/gestures.dart';
 import 'package:mobishop_store_app/core/config/app_config.dart';
 import 'package:mobishop_store_app/core/commerce/commerce_connection.dart';
@@ -598,7 +599,9 @@ class _ProductContentState extends State<_ProductContent> {
       if (destination != null) {
         Scrollable.ensureVisible(
           destination,
-          duration: const Duration(milliseconds: 110),
+          duration: target == 'recommend' && _quickProductNavigation
+              ? const Duration(milliseconds: 65)
+              : const Duration(milliseconds: 110),
           curve: Curves.easeOutCubic,
           // A long grid makes a fractional alignment scroll past its title.
           // Anchor its leading edge below the pinned tabs.
@@ -1354,9 +1357,11 @@ class _RelatedProductsSectionState extends State<_RelatedProductsSection> {
                 ),
               ),
               if (snapshot.connectionState == ConnectionState.waiting)
-                const SizedBox(
-                  height: 180,
-                  child: Center(child: CircularProgressIndicator()),
+                // Keep the tab destination reachable before the first
+                // network response increases the grid's scroll extent.
+                SizedBox(
+                  height: MediaQuery.sizeOf(context).height,
+                  child: const Center(child: CircularProgressIndicator()),
                 )
               else if (snapshot.hasError)
                 SizedBox(
@@ -1843,6 +1848,25 @@ CatalogSizeChart? _visibleSizeChart(
   return chart;
 }
 
+bool get _quickProductNavigation =>
+    !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+
+// Preserve Material's back gesture and route semantics for this short trip.
+// Other platforms retain the transition supplied by their theme.
+class _SizeChartRoute extends MaterialPageRoute<String> {
+  _SizeChartRoute({required super.builder});
+
+  @override
+  Duration get transitionDuration => _quickProductNavigation
+      ? const Duration(milliseconds: 105)
+      : super.transitionDuration;
+
+  @override
+  Duration get reverseTransitionDuration => _quickProductNavigation
+      ? const Duration(milliseconds: 65)
+      : super.reverseTransitionDuration;
+}
+
 class _SizeChartButton extends ConsumerWidget {
   const _SizeChartButton({
     required this.controller,
@@ -1902,7 +1926,7 @@ class _SizeChartButton extends ConsumerWidget {
           return;
         }
         final choice = await Navigator.of(context).push<String>(
-          MaterialPageRoute(
+          _SizeChartRoute(
             builder: (routeContext) => Consumer(
               builder: (context, ref, _) {
                 if (controller.product?.hasSizeGuideRevisionFile == true &&

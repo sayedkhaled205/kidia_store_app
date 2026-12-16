@@ -2,7 +2,10 @@ import 'dart:async';
 import 'dart:collection';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:shared_preferences/shared_preferences.dart';
+
+import '../config/app_config.dart';
 import 'catalog_snapshot.dart';
 import 'store_api_client.dart';
 import 'store_api_exception.dart';
@@ -38,17 +41,100 @@ class PublicCatalogCache implements StoreApiClient {
   static const _lookahead = Duration(seconds: 12);
   final _prepared = <String, ({DateTime at, Future<StoreApiResponse> read})>{};
 
+  // CategoryProductsRail reads the same first public CMS category page for
+  // every category. Its cache-buster is transport-only (see _listKey).
+  static const _railPath = '/wp-json/mobishop/v1/category-page';
+  static const _railPage = {'page': 1, 'per_page': 100};
+  static final _railKey = _listKey(_railPath, _railPage);
+
+  // Fixed event labels only. Never print a store, URL, query or product.
+  static String? _shortcutLabel(String path, Map<String, dynamic>? query) {
+    if (query == null || query['page'] != 1) return null;
+    if (path == _railPath) return 'rail';
+    if (path == '/wp-json/wc/store/v1/products' &&
+        query.containsKey('category') &&
+        !query.containsKey('_fields')) {
+      if (query.containsKey('exclude')) return 'related';
+      return 'category';
+    }
+    return null;
+  }
+
+  bool _relatedRequested = false;
   int _preparationEpoch = 0;
   void discardPreparedLists() {
     _preparationEpoch++;
     _prepared.clear();
   }
 
-  /// At most two first pages of public cards. An unused reply never reaches
-  /// preferences or the product/detail cache. Only a matching read can use it.
+  bool _canPrepare(String key, int epoch) =>
+      _preparationEpoch == epoch &&
+      !_prepared.containsKey(key) &&
+      !_pending.containsKey(key) &&
+      !_queuedRefreshes.containsKey(key) &&
+      (!_entries.containsKey(key) || _invalidated.contains(key));
+
+  /// A single exact product match may use a free card slot for the first
+  /// related page. Match CatalogProductQuery's comma-joined categories and
+  /// one excluded product. Never speculate on the unfiltered fallback.
+  Future<void> prepareRelated(
+    Map<String, dynamic> parameters, {
+    required void Function(List<dynamic>) onRows,
+  }) async {
+    if (_relatedRequested || parameters.length != 6) return;
+    final count = parameters['per_page'];
+    final categories = parameters['category'];
+    final exclude = parameters['exclude'];
+    if (parameters['page'] is! int ||
+        parameters['page'] != 1 ||
+        count is! int ||
+        count < 1 ||
+        count > 12 ||
+        parameters['orderby'] != 'popularity' ||
+        parameters['order'] != 'desc' ||
+        categories is! String ||
+        categories.length > 512 ||
+        exclude is! String) {
+      return;
+    }
+    final id = RegExp(r'^[1-9][0-9]{0,17}$');
+    final ids = categories.split(',');
+    if (!id.hasMatch(exclude) ||
+        !ids.every(id.hasMatch) ||
+        ids.toSet().length != ids.length) {
+      return;
+    }
+
+    const path = '/wp-json/wc/store/v1/products';
+    final query = Map<String, dynamic>.unmodifiable(parameters);
+    final epoch = _preparationEpoch;
+    await (_loaded ??= _load());
+    final key = _listKey(path, query);
+    final now = _now();
+    _prepared.removeWhere((_, item) => now.difference(item.at) >= _lookahead);
+    if (_relatedRequested ||
+        !_canPrepare(key, epoch) ||
+        _prepared.keys.where((k) => k != _railKey).length >= 2) {
+      return;
+    }
+    _relatedRequested = true;
+    await _preparePage(
+      path,
+      query,
+      key,
+      now,
+      epoch,
+      onRows: onRows,
+      rowLimit: 4,
+    );
+  }
+
+  /// Up to two first pages of public cards and one optional category rail.
+  /// Unused replies stay in memory and only a matching read can use them.
   Future<void> prepareList(
     Map<String, dynamic> parameters, {
     bool fromPromotion = false,
+    bool withCategoryRail = false,
     void Function(List<dynamic>)? onRows,
   }) async {
     const path = '/wp-json/wc/store/v1/products';
@@ -56,6 +142,7 @@ class PublicCatalogCache implements StoreApiClient {
     final count = query['per_page'];
     if (query['page'] != 1 || count is! int || count < 1 || count > 24) return;
     final recent = query['orderby'] == 'date' && query['order'] == 'desc';
+    var prepareRail = false;
     if (fromPromotion) {
       // Only a public, store-configured Home action can opt in here. Typed
       // searches, multi-category routes, filters and page two never speculate.
@@ -72,6 +159,7 @@ class PublicCatalogCache implements StoreApiClient {
           category is String &&
           RegExp(r'^[1-9][0-9]{0,17}$').hasMatch(category);
       if (!searchAction && !categoryAction) return;
+      prepareRail = categoryAction && withCategoryRail;
     } else {
       final popular =
           query.length == 4 &&
@@ -85,18 +173,48 @@ class PublicCatalogCache implements StoreApiClient {
     final key = _listKey(path, query);
     final now = _now();
     _prepared.removeWhere((_, item) => now.difference(item.at) >= _lookahead);
-    if (_preparationEpoch != epoch ||
-        _prepared.containsKey(key) ||
-        _pending.containsKey(key) ||
-        _queuedRefreshes.containsKey(key) ||
-        _entries.containsKey(key) && !_invalidated.contains(key)) {
-      return;
-    }
-    if (_prepared.length >= 2) {
+    if (!_canPrepare(key, epoch)) return;
+    final cards = _prepared.keys.where((k) => k != _railKey);
+    if (cards.length >= 2) {
       // A newly selected tab takes priority over unvisited Home destinations.
       if (fromPromotion) return;
-      _prepared.remove(_prepared.keys.first);
+      _prepared.remove(cards.first);
     }
+    final products = _preparePage(
+      path,
+      query,
+      key,
+      now,
+      epoch,
+      onRows: fromPromotion ? onRows : null,
+    );
+    // Start cards first. A slow or unsupported rail must never delay their
+    // thumbnails, fetch later pages or trigger a speculative Store API fallback.
+    if (prepareRail && _canPrepare(_railKey, epoch)) {
+      unawaited(
+        _preparePage(
+          _railPath,
+          {..._railPage, '_mobile_cache_bust': now.millisecondsSinceEpoch},
+          _railKey,
+          now,
+          epoch,
+        ),
+      );
+    }
+    await products;
+  }
+
+  Future<void> _preparePage(
+    String path,
+    Map<String, dynamic> query,
+    String key,
+    DateTime now,
+    int epoch, {
+    void Function(List<dynamic>)? onRows,
+    int rowLimit = 2,
+  }) async {
+    final label = AppConfig.isTestBuild ? _shortcutLabel(path, query) : null;
+    if (label != null) debugPrint('HomeTiming shortcut_${label}_start');
     final read = Future<StoreApiResponse>.sync(
       () => network.get(path, queryParameters: query),
     );
@@ -108,22 +226,30 @@ class PublicCatalogCache implements StoreApiClient {
     try {
       final response = await read;
       final rows = response.data;
+      if (label != null) {
+        final result = rows is List && response.statusCode == 200
+            ? 'complete'
+            : 'invalid';
+        debugPrint(
+          'HomeTiming shortcut_${label}_$result ${_now().difference(now).inMilliseconds}',
+        );
+      }
       if (rows is! List || response.statusCode != 200) {
         forget();
-      } else if (fromPromotion &&
-          onRows != null &&
+      } else if (onRows != null &&
           _preparationEpoch == epoch &&
           identical(_prepared[key]?.read, read) &&
           _now().difference(now) < _lookahead) {
         // An abandoned, superseded or consumed page must not initiate media.
         // The immutable slice prevents a media consumer changing the list.
         try {
-          onRows(List<dynamic>.unmodifiable(rows.take(2)));
+          onRows(List<dynamic>.unmodifiable(rows.take(rowLimit)));
         } catch (_) {
           // Optional artwork cannot invalidate a successful listing.
         }
       }
     } catch (_) {
+      if (label != null) debugPrint('HomeTiming shortcut_${label}_error');
       forget();
     }
   }
@@ -255,6 +381,15 @@ class PublicCatalogCache implements StoreApiClient {
     final ready = elapsed != null && !elapsed.isNegative && elapsed < _lookahead
         ? prepared?.read
         : null;
+    if (AppConfig.isTestBuild) {
+      final label = _shortcutLabel(path, queryParameters);
+      if (label != null) {
+        final result = ready != null && generation == _generation
+            ? 'join ${elapsed?.inMilliseconds}'
+            : 'miss';
+        debugPrint('HomeTiming shortcut_${label}_$result');
+      }
+    }
     Future<StoreApiResponse> refresh() => _refresh(
       key,
       path,

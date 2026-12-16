@@ -49,15 +49,20 @@ class _HomePageState extends ConsumerState<HomePage> {
   HomeCatalogViewport? _currentCatalogViewport;
   bool _browseAhead = false;
   Timer? _promotionTimer;
+  AppLifecycleListener? _shortcutResume;
   bool _allowBanner = false;
 
   // Only the leading, fully visible shortcut strip and one later on-screen
   // promotion qualify. Rebuilding Home or rotating more slides cannot refill
   // either slot. A new catalog revision still invalidates unused responses.
-  void _prepareThumbnails(HomeBlock block, List<dynamic> rows) {
+  void _prepareThumbnails(
+    HomeBlock block,
+    List<dynamic> rows, {
+    bool allowFirstLayout = false,
+  }) {
     if (!mounted ||
         !_visibleBlocks.contains(block) ||
-        _visiblePromotion(block) == null) {
+        _visiblePromotion(block, allowFirstLayout: allowFirstLayout) == null) {
       return;
     }
     // Follow exactly the card model's advertised small variant. Never
@@ -91,6 +96,7 @@ class _HomePageState extends ConsumerState<HomePage> {
 
   Future<void> _prepareShortcut([int retries = 6]) async {
     if (!mounted) return;
+    if (AppConfig.isTestBuild) debugPrint('HomeTiming shortcut_check');
     final first = _visibleBlocks.firstOrNull;
     if (first is! QuickLinksBlock ||
         first.autoPlay ||
@@ -102,38 +108,84 @@ class _HomePageState extends ConsumerState<HomePage> {
     if (action == null || action.type != 'category') return;
     final id = int.tryParse(action.value.trim());
     if (id == null || id <= 0) return;
-    // A restored catalog may still be reconciling stock. Its revision
-    // invalidates prepared pages, so let the existing check finish first.
-    if (ref.exists(nativeStoreLiveUpdatesProvider) &&
-        ref.read(nativeStoreLiveUpdatesProvider).isReconciling) {
+    // A first-install permission sheet can cover the only scheduled check.
+    // Retry once it closes, but never start work if Home went off screen.
+    if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.inactive) {
+      _shortcutResume ??= AppLifecycleListener(
+        onStateChange: (state) {
+          if (state == AppLifecycleState.inactive) return;
+          _shortcutResume?.dispose();
+          _shortcutResume = null;
+          if (mounted && state == AppLifecycleState.resumed) {
+            _promotionTimer = Timer(
+              const Duration(milliseconds: 250),
+              () => _prepareShortcut(retries),
+            );
+          }
+        },
+      );
+      return;
+    }
+    // A pending viewport read or a temporary overlay may settle without
+    // another Home rebuild. Recheck only while still at the visible top.
+    // Never retry an actual request, or race the initial stock check.
+    void defer(String reason) {
+      if (AppConfig.isTestBuild) {
+        debugPrint('HomeTiming shortcut_wait_$reason $retries');
+      }
       if (retries > 0 &&
           WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed &&
-          (ModalRoute.isCurrentOf(context) ?? false) &&
-          TickerMode.valuesOf(context).enabled &&
-          _scrollController.hasClients &&
-          _scrollController.offset == 0) {
+          (!_scrollController.hasClients || _scrollController.offset == 0)) {
+        // A modal can outlive the first frame. Retry the visibility check,
+        // never the request. _visiblePromotion still rejects covered pages.
         _promotionTimer = Timer(
-          const Duration(milliseconds: 350),
+          // Layout can finish just after the first frame. A quick first
+          // recheck avoids holding a visible link behind a full backoff.
+          Duration(
+            milliseconds: reason == 'viewport' && retries == 6 ? 80 : 350,
+          ),
           () => _prepareShortcut(retries - 1),
         );
       }
+    }
+
+    if (ref.exists(nativeStoreLiveUpdatesProvider) &&
+        ref.read(nativeStoreLiveUpdatesProvider).isReconciling) {
+      defer('revision');
       return;
     }
     final locale = Localizations.localeOf(context).toLanguageTag();
-    if (ref.read(homeLayoutProvider(locale)).isLoading ||
-        _currentCatalogViewport?.hasPendingDemand == true ||
+    final home = ref.read(homeLayoutProvider(locale));
+    final opening = home.isLoading && !home.hasValue;
+    if ((!opening &&
+            (home.isLoading ||
+                _currentCatalogViewport?.hasPendingDemand == true)) ||
         _currentCatalogViewport?.needsRefresh == true) {
-      // The next completed Home render will schedule the check itself.
-      _promotionTimer = null;
+      defer('home');
+      if (retries == 0) _promotionTimer = null;
       return;
     }
-    final target = _visiblePromotion(first);
-    if (target == null) return;
+    final target = _visiblePromotion(first, allowFirstLayout: opening);
+    if (target == null) {
+      defer('viewport');
+      return;
+    }
     final query = CatalogProductQuery(perPage: target.size, categoryIds: [id]);
+    // The child rail sits above the grid. Loading its first page on tap makes
+    // the entire grid jump after the product cards have already painted.
+    final categories = ref.read(cmsPageLayoutProvider('category')).value;
+    final settings = categories?.settings['category_general'];
     await target.cache.prepareList(
       query.toStoreApiQuery(),
       fromPromotion: true,
-      onRows: (rows) => _prepareThumbnails(first, rows),
+      withCategoryRail:
+          categories?.enabled == true &&
+          settings is Map &&
+          settings['navigation_mode'] == 'products_with_children',
+      // A fast category can beat Home's first product response. Re-check
+      // the same visible design and enqueue only its two small thumbnails.
+      onRows: (rows) =>
+          _prepareThumbnails(first, rows, allowFirstLayout: opening),
     );
     if (!mounted) return;
     // Leave a quiet interval after the category response. Only an actual
@@ -192,14 +244,18 @@ class _HomePageState extends ConsumerState<HomePage> {
     return false;
   }
 
-  ({PublicCatalogCache cache, int size})? _visiblePromotion(HomeBlock block) {
+  ({PublicCatalogCache cache, int size})? _visiblePromotion(
+    HomeBlock block, {
+    bool allowFirstLayout = false,
+  }) {
     if (WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed ||
         !(ModalRoute.isCurrentOf(context) ?? false) ||
         !TickerMode.valuesOf(context).enabled ||
         !_scrollController.hasClients ||
         _scrollController.position.isScrollingNotifier.value ||
         _scrollController.offset != 0 ||
-        _currentCatalogViewport?.hasPendingDemand != false ||
+        (!allowFirstLayout &&
+            _currentCatalogViewport?.hasPendingDemand != false) ||
         _currentCatalogViewport?.needsRefresh != false ||
         !ref.exists(catalogStoreApiClientProvider)) {
       return null;
@@ -222,10 +278,20 @@ class _HomePageState extends ConsumerState<HomePage> {
     final locale = Localizations.localeOf(context).toLanguageTag();
     final home = ref.read(homeLayoutProvider(locale));
     final design = ref.read(portableAppDesign58Provider);
-    if (home.isLoading ||
+    // A published shortcut can be fully tappable before its unrelated
+    // product rows arrive. Check the exact in-progress design, never a
+    // previous revision, and keep normal checks for images and banners.
+    final initial = allowFirstLayout && home.isLoading && !home.hasValue;
+    final layoutIdentity = initial
+        ? ref
+              .read(homeLayoutProgressProvider(locale))
+              .value
+              ?.catalogDesignIdentity
+        : home.value?.catalogDesignIdentity;
+    if ((home.isLoading && !initial) ||
         home.hasError ||
         design == null ||
-        !identical(home.value?.catalogDesignIdentity, design) ||
+        !identical(layoutIdentity, design) ||
         ref.read(nativeHomeOriginProvider) == null) {
       return null;
     }
@@ -271,6 +337,7 @@ class _HomePageState extends ConsumerState<HomePage> {
   @override
   void dispose() {
     _promotionTimer?.cancel();
+    _shortcutResume?.dispose();
     _previewScrollSubscription?.cancel();
     _previewFocusSubscription?.cancel();
     _scrollController.dispose();
@@ -405,14 +472,15 @@ class _HomePageState extends ConsumerState<HomePage> {
           !AppConfig.isCmsPreview &&
           defaultTargetPlatform == TargetPlatform.android &&
           catalogDemand != null &&
-          canReuseHome &&
-          !homeLayoutAsync.isLoading &&
+          ((canReuseHome && !homeLayoutAsync.isLoading) ||
+              (homeLayoutAsync.isLoading &&
+                  !homeLayoutAsync.hasValue &&
+                  identical(layout.catalogDesignIdentity, savedDesign))) &&
           ref.read(nativeHomeOriginProvider) != null) {
-        // The first complete Home has loaded. Let its visible rows register
-        // their demand before checking the shortcut, without a full second
-        // of delay on an otherwise idle page.
+        // The startup catalog already has the first request. Allow the
+        // visible shortcut to prepare without waiting for its last image.
         _promotionTimer = Timer(
-          const Duration(milliseconds: 250),
+          const Duration(milliseconds: 120),
           _prepareShortcut,
         );
       }

@@ -31,6 +31,12 @@ abstract interface class CatalogProductOpenSource {
   void beginProductOpen(int productId);
 }
 
+/// Optional public image hints. A preview must not commit a purchase matrix
+/// or trigger the ordinary product/variation fallback on an older store.
+abstract interface class CatalogVariationPreviewSource {
+  Future<List<CatalogVariation>> previewVariations(int productId);
+}
+
 /// Optional capability for repositories that keep a recently read product's
 /// images around after it would otherwise be considered expired, so a
 /// product page can show the known photo while a fresh read is in flight.

@@ -1,6 +1,13 @@
 import 'dart:async';
 import 'dart:collection';
+import 'package:mobishop_store_app/features/page_builder/presentation/providers/cms_page_layout_providers.dart';
+import 'package:mobishop_store_app/features/catalog/data/models/catalog_image_model.dart';
+import 'package:mobishop_store_app/features/catalog/presentation/providers/catalog_providers.dart';
+import 'package:mobishop_store_app/core/network/public_catalog_cache.dart';
 
+import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:mobishop_store_app/core/config/app_config.dart';
 import 'package:mobishop_store_app/features/page_builder/presentation/widgets/preview_edit_region.dart';
 import 'package:mobishop_store_app/features/catalog/presentation/widgets/catalog_color_sheet.dart';
 import 'package:flutter/material.dart';
@@ -376,8 +383,11 @@ class _ProductListContent extends StatelessWidget {
                   vertical: 4,
                 ),
                 child: Text(
-                  !state.isInitialLoading && state.error == null && state.totalItems != null
-                      ? '${copy.products} (${state.totalItems})' : ' ',
+                  !state.isInitialLoading &&
+                          state.error == null &&
+                          state.totalItems != null
+                      ? '${copy.products} (${state.totalItems})'
+                      : ' ',
                   key: const Key('catalog-page-count'),
                   textAlign: TextAlign.center,
                 ),
@@ -444,6 +454,8 @@ class _ProductListContent extends StatelessWidget {
           else ...<Widget>[
             if (pageLayout.element('product_grid').enabled)
               _CatalogProductGrid(
+                controller: controller,
+                searchController: searchController,
                 items: state.items,
                 settings: pageLayout.element('product_grid'),
                 pageLayout: pageLayout,
@@ -534,12 +546,22 @@ class _CatalogToolbar extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final CatalogCopy copy = CatalogCopy.of(context);
     final showBrand = settings.boolean('filter_brand', true);
-    // The optional brand directory can span multiple pages. Leave the first
-    // product read alone unless the shopper opens the filters while waiting.
+    // A single exact SKU is usually opened immediately. Keep the multi-page
+    // directory off its image path. openFilters can load it on demand.
+    final exactSku =
+        controller.request.searchOnly &&
+        state.page == 1 &&
+        !state.hasNextPage &&
+        (state.totalItems ?? 1) == 1 &&
+        state.items.length == 1 &&
+        state.search.trim().isNotEmpty &&
+        state.items.single.sku.trim().toLowerCase() ==
+            state.search.trim().toLowerCase();
     if (showBrand &&
         settings.boolean('show_filter', true) &&
         !state.isInitialLoading &&
-        state.error == null) {
+        state.error == null &&
+        !exactSku) {
       ref.watch(catalogFilterBrandsProvider);
     }
     // Keep an active selection reachable for reset, even after an empty result.
@@ -982,8 +1004,8 @@ class _CatalogCards extends ListBase<StoreProductCardData> {
   int get length => products.length;
 
   @override
-  StoreProductCardData operator [](int index) => _built[index] ??=
-      StoreProductCardData.catalog(
+  StoreProductCardData operator [](int index) =>
+      _built[index] ??= StoreProductCardData.catalog(
         products[index],
         shared: shared,
         preferCompactCover: true,
@@ -999,20 +1021,131 @@ class _CatalogCards extends ListBase<StoreProductCardData> {
 
 class _CatalogProductGrid extends ConsumerStatefulWidget {
   const _CatalogProductGrid({
+    required this.controller,
+    required this.searchController,
     required this.items,
     required this.settings,
     required this.pageLayout,
   });
+  final CatalogProductListController controller;
+  final TextEditingController searchController;
   final List<CatalogProduct> items;
   final CmsPageComponent settings;
   final CmsPageLayout pageLayout;
 
   @override
-  ConsumerState<_CatalogProductGrid> createState() => _CatalogProductGridState();
+  ConsumerState<_CatalogProductGrid> createState() =>
+      _CatalogProductGridState();
 }
 
 class _CatalogProductGridState extends ConsumerState<_CatalogProductGrid> {
   _CatalogCards? _cards;
+
+  Future<void> _prepareRelated(
+    CatalogProduct product,
+    bool Function() visible,
+  ) async {
+    if (!ref.exists(catalogStoreApiClientProvider)) return;
+    final cache = ref.read(catalogStoreApiClientProvider);
+    if (cache is! PublicCatalogCache) return;
+    final layout = await ref.read(cmsPageLayoutProvider('product').future);
+    if (!mounted ||
+        !visible() ||
+        !layout.enabled ||
+        !ref.exists(catalogStoreApiClientProvider) ||
+        !identical(cache, ref.read(catalogStoreApiClientProvider))) {
+      return;
+    }
+    final settings = layout.element('related_products');
+    if (!settings.enabled) return;
+    // The shared product page requests four items.
+    const limit = 4;
+    final query = CatalogProductQuery(
+      perPage: limit,
+      sort: CatalogSort.popularity,
+      categoryIds: product.categories.map((c) => c.id),
+      excludeIds: [product.id],
+    );
+    cache
+        .prepareRelated(
+          query.toStoreApiQuery(),
+          onRows: (rows) {
+            if (!visible()) return;
+            final origin = Uri.tryParse(AppConfig.apiBaseUrl);
+            if (origin == null ||
+                origin.scheme != 'https' ||
+                origin.host.isEmpty) {
+              return;
+            }
+            final urls = <String>{};
+            for (final row in rows.take(4)) {
+              if (row is! Map) continue;
+              final images = row['images'];
+              if (images is! List || images.isEmpty) continue;
+              final image = CatalogImageModel.tryParse(images.first);
+              final url = image?.compactVariant;
+              if (url == null ||
+                  url == image?.source ||
+                  url.scheme != 'https' ||
+                  url.host.isEmpty ||
+                  url.origin != origin.origin ||
+                  url.userInfo.isNotEmpty ||
+                  url.hasQuery ||
+                  url.hasFragment ||
+                  !url.path.startsWith('/wp-content/uploads/') ||
+                  !RegExp(
+                    r'\.(jpe?g|webp)$',
+                    caseSensitive: false,
+                  ).hasMatch(url.path) ||
+                  !urls.add(url.toString())) {
+                continue;
+              }
+              Future.sync(
+                () => CachedNetworkImageProvider.defaultCacheManager
+                    .getSingleFile(url.toString()),
+              ).ignore();
+            }
+          },
+        )
+        .ignore();
+  }
+
+  void _prepareSearchResult() {
+    final controller = widget.controller;
+    final items = widget.items;
+    if (kIsWeb ||
+        AppConfig.isCmsPreview ||
+        !controller.request.searchOnly ||
+        items.length != 1) {
+      return;
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      bool visible() =>
+          mounted &&
+          identical(controller, widget.controller) &&
+          identical(items, controller.state.items) &&
+          widget.searchController.text.trim().toLowerCase() ==
+              controller.state.search.toLowerCase() &&
+          ModalRoute.isCurrentOf(context) == true;
+      if (!visible()) return;
+      final related = controller.takeRelatedSearchMatch();
+      if (related != null) {
+        _prepareRelated(related, visible).ignore();
+        return;
+      }
+      final thumbnails = await controller.takeSearchColorThumbnails();
+      if (!visible()) return;
+      // Use the tile's normal shared disk cache. Never decode a full photo
+      // or delay the results frame for an optional preview.
+      for (final url in thumbnails) {
+        Future.sync(
+          () => CachedNetworkImageProvider.defaultCacheManager.getSingleFile(
+            url.toString(),
+          ),
+        ).ignore();
+      }
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -1023,6 +1156,7 @@ class _CatalogProductGridState extends ConsumerState<_CatalogProductGrid> {
     if (!identical(_cards?.products, items) ||
         _cards?.shared != (shared != null)) {
       _cards = _CatalogCards(items, shared != null);
+      _prepareSearchResult();
     }
     return CatalogProductGrid(
       items: _cards!,

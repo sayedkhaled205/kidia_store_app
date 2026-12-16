@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'package:mobishop_store_app/features/catalog/domain/entities/catalog_page.dart';
+import 'package:mobishop_store_app/features/catalog/domain/queries/catalog_product_query.dart';
 import '../../../support/viewport_rotation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -31,7 +33,78 @@ import 'package:mobishop_store_app/features/page_builder/presentation/widgets/pr
 
 import '../support/product_test_data.dart';
 
+class _PendingRecommendations extends ProductFakeCatalogRepository {
+  final ready = Completer<void>();
+
+  @override
+  Future<CatalogPage<CatalogProduct>> getProducts(
+    CatalogProductQuery query,
+  ) async {
+    await ready.future;
+    return super.getProducts(query);
+  }
+}
+
 void main() {
+  testWidgets('early Recommend tap keeps the first two rows in view', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(412, 890);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final repository = _PendingRecommendations()
+      ..relatedProducts = List.generate(
+        12,
+        (i) => CatalogProduct(
+          id: 500 + i,
+          name: 'Suggested item $i',
+          slug: 'suggested-$i',
+          type: 'simple',
+          prices: testMoney,
+        ),
+      );
+    await tester.pumpWidget(
+      _testApp(
+        ProductDetailScreen(
+          productId: simpleProduct.id,
+          repository: repository,
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    final tab = find.text('Recommend');
+    await tester.ensureVisible(tab);
+    await tester.pump();
+    await tester.tap(tab);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+    repository.ready.complete();
+    await tester.pumpAndSettle();
+    final title = tester.getRect(
+      find.byKey(const Key('related-products-button')),
+    );
+    final viewport = tester.getRect(
+      find.byKey(const Key('product-detail-scroll')),
+    );
+    final tabBottom = tester.getBottomLeft(tab).dy;
+    expect(title.top, inInclusiveRange(tabBottom, tabBottom + 80));
+    final cards = find.byType(CatalogProductCard);
+    for (var i = 0; i < 4; i++) {
+      // Card footers vary across merchant themes. Verify the actual photo
+      // region of every visible card below the tab, including row two.
+      final region = find.descendant(
+        of: cards.at(i),
+        matching: find.byType(AspectRatio),
+      );
+      final bounds = tester.getRect(region.first);
+      expect(bounds.top, greaterThanOrEqualTo(title.bottom));
+      expect(bounds.bottom, lessThanOrEqualTo(viewport.bottom));
+    }
+    expect(repository.relatedQueries, hasLength(1));
+  });
+
   for (final locale in ['en', 'ar']) {
     testWidgets('brand and product type links follow platform in $locale', (
       tester,

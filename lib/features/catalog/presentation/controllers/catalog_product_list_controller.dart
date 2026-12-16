@@ -430,6 +430,8 @@ class CatalogProductListController extends ChangeNotifier {
   final CatalogProductListRequest request;
   CatalogProductListState _state;
   int _operation = 0;
+  int? _freshSearchOperation;
+  int? _preparedSearchProduct;
   int _filterOperation = 0;
   bool _sizesPending = false;
   bool _sizeMetadataFailed = false;
@@ -482,6 +484,107 @@ class CatalogProductListController extends ChangeNotifier {
 
   bool get isAwaitingSearch {
     return request.searchOnly && _state.search.trim().isEmpty;
+  }
+
+  void _markSearchPage(int operation, CatalogPage<CatalogProduct> page) {
+    if (request.searchOnly &&
+        _state.search.isNotEmpty &&
+        !page.fromSnapshot &&
+        page.page == 1 &&
+        !page.hasNextPage &&
+        page.items.length == 1 &&
+        (page.totalItems ?? 1) == 1 &&
+        page.discardedItems == 0) {
+      _freshSearchOperation = operation;
+    }
+  }
+
+  CatalogProduct? get _singleSearchMatch {
+    if (!_isCurrent(_operation) ||
+        _freshSearchOperation != _operation ||
+        _state.items.length != 1 ||
+        _queuedSourceRefresh != null ||
+        _repository is! CatalogVariationPreviewSource) {
+      return null;
+    }
+    final product = _state.items.single;
+    if (product.id <= 0 ||
+        _preparedSearchProduct == product.id ||
+        product.sku.trim().toLowerCase() != _state.search.toLowerCase()) {
+      return null;
+    }
+    return product;
+  }
+
+  static CatalogProductAttribute? _colorOf(CatalogProduct product) =>
+      product.hasVariations
+      ? product.attributes
+            .where(
+              (attribute) =>
+                  attribute.hasVariations &&
+                  _isColorAttribute(attribute) &&
+                  attribute.terms.isNotEmpty,
+            )
+            .firstOrNull
+      : null;
+
+  // A confirmed result has a budget of one optional read. Color tiles
+  // take priority over recommendations, even if their request fails.
+  CatalogProduct? takeRelatedSearchMatch() {
+    final product = _singleSearchMatch;
+    if (product == null ||
+        product.categories.isEmpty ||
+        _colorOf(product) != null) {
+      return null;
+    }
+    _preparedSearchProduct = product.id;
+    return product;
+  }
+
+  Future<Set<Uri>> takeSearchColorThumbnails() async {
+    final product = _singleSearchMatch;
+    if (product == null) return const {};
+    final operation = _operation;
+    final color = _colorOf(product);
+    if (color == null) return const {};
+    _preparedSearchProduct = product.id;
+    try {
+      final variations = await (_repository as CatalogVariationPreviewSource)
+          .previewVariations(product.id);
+      if (!_isCurrent(operation) || _queuedSourceRefresh != null) {
+        return const {};
+      }
+      final urls = <Uri>{};
+      for (final term in color.terms.take(2)) {
+        for (final variation in variations) {
+          final image = variation.image;
+          final thumb = image?.thumbnail;
+          if (image == null ||
+              thumb == null ||
+              thumb == image.source ||
+              thumb.scheme != 'https' ||
+              thumb.host.isEmpty ||
+              thumb.userInfo.isNotEmpty) {
+            continue;
+          }
+          if (variation.attributes.any(
+            (a) =>
+                (a.taxonomy.isNotEmpty
+                    ? a.taxonomy == color.taxonomy
+                    : a.name == color.name) &&
+                a.value.isNotEmpty &&
+                (a.value == term.slug || a.value == term.name),
+          )) {
+            urls.add(thumb);
+            break;
+          }
+        }
+      }
+      return urls;
+    } catch (_) {
+      // The route can retry independently. Search results stay usable.
+      return const {};
+    }
   }
 
   /// Refresh source values without rebuilding the controller, losing filters,
@@ -588,6 +691,7 @@ class CatalogProductListController extends ChangeNotifier {
           : totalItems == 0
           ? 0
           : (totalItems / request.pageSize).ceil();
+      if (originalPage == 1) _markSearchPage(operation, latest);
       _replace(
         _state.copyWith(
           items: List<CatalogProduct>.unmodifiable(
@@ -684,13 +788,30 @@ class CatalogProductListController extends ChangeNotifier {
       excludeSizes: true,
     );
 
+    // On first opening a plain category, users can reach Size as soon
+    // as the cards appear. Give products the first request, then overlap
+    // the same single collection-data read with them. Never delay the grid
+    // or expose partial sizes based on only one page of products.
+    Future<CatalogFilterData?>? categoryFacets;
     try {
-      final CatalogPage<CatalogProduct> page = await _repository.getProducts(
-        query,
-      );
+      final products = _repository.getProducts(query);
+      if (!refresh &&
+          _state.page == 0 &&
+          query.categoryIds.length == 1 &&
+          request.categoryId == query.categoryIds.single &&
+          request.collection.isEmpty &&
+          request.brandId == null &&
+          request.tagId == null &&
+          query.search.isEmpty &&
+          _state.filters.isEmpty) {
+        categoryFacets = _loadFilterData(filterQuery);
+      }
+      final page = await products;
       if (!_isCurrent(operation)) {
         return;
       }
+
+      _markSearchPage(operation, page);
 
       _replace(
         _state.copyWith(
@@ -731,10 +852,12 @@ class CatalogProductListController extends ChangeNotifier {
       return;
     }
 
-    // Give products the first network request and publish them before starting
-    // optional filter counts. Paging does not supersede the filter scope.
+    // In all other flows keep optional counts behind product publication.
+    // Paging does not supersede the filter scope.
     if (_disposed || filterOperation != _filterOperation) return;
-    final fetchFilters = _loadFilterData(filterQuery).then((data) {
+    final fetchFilters = (categoryFacets ?? _loadFilterData(filterQuery)).then((
+      data,
+    ) {
       if (_disposed || filterOperation != _filterOperation) return;
       _sizesPending = false;
       _sizeMetadataFailed = data == null;

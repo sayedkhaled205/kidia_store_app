@@ -243,6 +243,45 @@ void main() {
 
   group('CatalogProductListController', () {
     test(
+      'first category overlaps a single size read behind the cards request',
+      () async {
+        final calls = <String>[];
+        final products = Completer<CatalogPage<CatalogProduct>>();
+        final facets = Completer<CatalogFilterData>();
+        final repository = _FakeCatalogRepository(
+          products: (query) {
+            calls.add('cards');
+            return products.future;
+          },
+          filters: (query) {
+            calls.add('sizes');
+            expect(query.categoryIds, [7]);
+            return facets.future;
+          },
+        );
+        final controller = CatalogProductListController(
+          repository,
+          request: const CatalogProductListRequest(categoryId: 7),
+        );
+        addTearDown(controller.dispose);
+        final loading = controller.loadInitial();
+        await Future<void>.delayed(Duration.zero);
+        expect(calls, ['cards', 'sizes']);
+        expect(controller.state.items, isEmpty);
+        products.complete(
+          _page(repository.productQueries.single, items: [_product(10)]),
+        );
+        await loading;
+        expect(controller.state.items.single.id, 10);
+        expect(controller.state.filterData, isNull);
+        facets.complete(const CatalogFilterData(minimumPriceMinor: '50'));
+        await Future<void>.delayed(Duration.zero);
+        expect(controller.state.filterData?.minimumPriceMinor, '50');
+        expect(calls, ['cards', 'sizes']);
+      },
+    );
+
+    test(
       'initial products publish before optional facets are requested',
       () async {
         final products = Completer<CatalogPage<CatalogProduct>>();
