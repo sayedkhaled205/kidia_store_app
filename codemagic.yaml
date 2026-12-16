@@ -1064,6 +1064,8 @@ workflows:
           python3 tool/verify_android_signing.py \
             --apk "$APK_PATH" --aab "$AAB_PATH" \
             --output "$CM_BUILD_DIR/build/android-build-verification.json"
+          python3 tool/verify_android_signing.py --apk "$APK_PATH" \
+            --check-google "$ANDROID_APPLICATION_ID" "66:B0:DA:A4:6F:78:E4:71:3C:61:12:CE:B6:F6:77:D5:A2:C6:2B:89"
 
           PACKAGE_DIR="$CM_BUILD_DIR/build/mobishop-package"
           OUTPUT_DIR="$CM_BUILD_DIR/build/mobishop-artifacts"

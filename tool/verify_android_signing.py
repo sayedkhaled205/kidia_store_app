@@ -24,6 +24,10 @@ KEY_FIELDS = ("CM_KEYSTORE_PASSWORD", "CM_KEY_ALIAS", "CM_KEY_PASSWORD")
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def requires_google(environment):
+    return "google" in environment.get("MOBISHOP_REQUIRED_ANDROID_LOGIN", "").split(",")
+
+
 def identity(environment):
     mode = environment.get("MOBISHOP_ANDROID_BUILD_MODE", "")
     if mode not in ("qa", "release"):
@@ -35,6 +39,8 @@ def identity(environment):
     credentials = [environment.get(field, "") for field in KEY_FIELDS]
     sources = [environment.get("CM_KEYSTORE_PATH", ""), environment.get("CM_KEYSTORE", "")]
     if mode == "qa":
+        if requires_google(environment):
+            raise SigningError("Registered Google sign-in checks require the store signing identity.")
         if any(credentials + sources) or digest or environment.get("MOBISHOP_REQUIRE_RELEASE_SIGNING") == "true":
             raise SigningError("A test build must not receive release signing credentials or identity.")
         qa_key = environment.get("MOBISHOP_QA_KEYSTORE", "")
@@ -287,7 +293,26 @@ def apk_signer(signature):
     counts = re.findall(r"^Number of signers: (\d+)$", signature, re.M)
     if counts != ["1"] or len(digests) != 1 or len(subjects) != 1:
         raise SigningError("The APK must have one verified signing identity.")
-    return {"certificate_sha256": digests.pop().lower(), "subject": subjects.pop()}
+    result = {"certificate_sha256": digests.pop().lower(), "subject": subjects.pop()}
+    # Google Android OAuth clients identify the certificate by SHA-1. Never
+    # substitute that provider identifier for the release SHA-256 check.
+    fingerprints = set(re.findall(prefix + r"SHA-1 digest: (.+)$", signature, re.M))
+    if len(fingerprints) == 1:
+        fingerprint = fingerprints.pop()
+        if re.fullmatch(r"[a-fA-F0-9]{40}", fingerprint):
+            result["certificate_sha1"] = fingerprint.lower()
+    return result
+
+
+def check_google_client(apk, environment, package, sha1):
+    """Compare a signed APK with one Android OAuth client from the store's project."""
+    if not re.fullmatch(r"(?:[0-9a-fA-F]{2}:){19}[0-9a-fA-F]{2}|[0-9a-fA-F]{40}", sha1):
+        raise SigningError("Expected the SHA-1 fingerprint from the Android OAuth client.")
+    actual = apk_report(apk, environment)
+    if actual["package"] != package:
+        raise SigningError("APK package differs from the Google Android client.")
+    if actual.get("certificate_sha1") != sha1.replace(":", "").lower():
+        raise SigningError("APK signing fingerprint does not match the Google Android client.")
 
 
 def verify_native_login(apk, environment):
@@ -348,21 +373,34 @@ def verify_artifacts(apk, bundle, environment):
     if report["artifacts"]["apk"]["certificate_sha256"] != report["artifacts"]["aab"]["certificate_sha256"]:
         raise SigningError("The APK and AAB were signed with different keys.")
     login = verify_native_login(apk, environment)
+    if requires_google(environment) and not (login and login["google_android_configured"]):
+        raise SigningError("Required Google sign-in is missing from this Android build.")
     if login is not None:
         report["native_login"] = login
+        if login["google_android_configured"]:
+            report["google_sign_in_acceptance"] = "unverified_qa" if report["test_only"] else "device_test_required"
+            report["notice"] += " Verify the Google Android client against this APK and test store sign-in on a device."
     report["release_signing_verified"] = expected["mode"] == "release"
     return report
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--prepare", action="store_true")
+    action = parser.add_mutually_exclusive_group()
+    action.add_argument("--prepare", action="store_true")
+    action.add_argument("--check-google", nargs=2, metavar=("PACKAGE", "SHA1"),
+                        help="Match --apk against the Android OAuth client shown in Google Cloud.")
     parser.add_argument("--env-file", type=Path)
     parser.add_argument("--apk", type=Path)
     parser.add_argument("--aab", type=Path)
     parser.add_argument("--output", type=Path)
     args = parser.parse_args()
-    if args.prepare:
+    if args.check_google:
+        if not args.apk or args.aab or args.output or args.env_file:
+            parser.error("Use --check-google PACKAGE SHA1 with --apk only.")
+        check_google_client(args.apk, os.environ, *args.check_google)
+        print("Google Android client matches APK package and signer. Device sign-in still required.")
+    elif args.prepare:
         prepare(os.environ, args.env_file)
     elif args.apk and args.aab and args.output:
         report = verify_artifacts(args.apk, args.aab, os.environ)
