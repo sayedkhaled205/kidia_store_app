@@ -247,6 +247,23 @@ class CmsPageLayout {
     );
   }
 
+	static const Map<String, dynamic> _recommendationDefaults = <String, dynamic>{
+		'title': 'You may also like',
+		'title_size': 18,
+		'title_weight': '700',
+		'columns': 2,
+		'gap': 8,
+		'image_ratio': .82,
+		'enable_image_swipe': false,
+		'limit': 12,
+		'show_name': false,
+		'show_price': true,
+		'show_quick_add': true,
+		'section_padding': 16,
+		'title_bottom_spacing': 18,
+		'background_color': '#FFFFFF',
+	};
+
 	static Map<String, dynamic> _fallbackProductSettings(String id) {
 		const Map<String, Map<String, dynamic>> settings = <String, Map<String, dynamic>>{
 			'product_tabs': <String, dynamic>{'sticky': true, 'tabs_json': '[{"label":"Overview","target":"overview","enabled":true},{"label":"Reviews","target":"reviews","enabled":true},{"label":"Recommend","target":"recommend","enabled":true}]', 'active_color': '#1D1D1D', 'inactive_color': '#6B6B6B', 'indicator_width': 96, 'height': 64},
@@ -256,7 +273,7 @@ class CmsPageLayout {
 			'purchase_bar': <String, dynamic>{'show_quantity': false},
 			'description': <String, dynamic>{'accordion': true, 'details_label': 'Product Details', 'show_description': true, 'show_attributes': true},
 			'reviews': <String, dynamic>{'title': 'Reviews', 'show_summary': true, 'show_fit_summary': true, 'fit_small_percent': 1, 'fit_true_percent': 99, 'fit_large_percent': 0},
-			'related_products': <String, dynamic>{'title': 'You may also like', 'columns': 2, 'gap': 2, 'image_ratio': .75, 'enable_image_swipe': false, 'show_price': true, 'show_quick_add': true},
+			'related_products': _recommendationDefaults,
 		};
 		return settings[id] ?? const <String, dynamic>{'background_color': '#FFFFFF'};
 	}
@@ -282,22 +299,6 @@ class CmsPageLayout {
 			'bottom_spacing': 96,
 			'background_color': '#FFFFFF',
 		};
-		const Map<String, dynamic> recommendations = <String, dynamic>{
-			'title': 'You may also like',
-			'title_size': 20,
-			'title_weight': '700',
-			'columns': 2,
-			'gap': 8,
-			'image_ratio': .82,
-			'enable_image_swipe': false,
-			'limit': 4,
-			'show_name': false,
-			'show_price': true,
-			'show_quick_add': true,
-			'section_padding': 16,
-			'title_bottom_spacing': 18,
-			'background_color': '#FFFFFF',
-		};
 		if (id == 'sign_in_state') {
 			return <String, dynamic>{
 				...messageBase,
@@ -318,7 +319,7 @@ class CmsPageLayout {
 				'button_action': 'shopping',
 			};
 		}
-		if (id.endsWith('_recommendations')) return recommendations;
+		if (id.endsWith('_recommendations')) return _recommendationDefaults;
 		if (id == 'wishlist_grid') {
 			return const <String, dynamic>{
 				'columns': 2,

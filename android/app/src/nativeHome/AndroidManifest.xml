@@ -10,5 +10,17 @@
         <!-- Keep GPU acceleration with Skia for saved native Woo designs.
              Recheck launch and scrolling when upgrading the Flutter engine. -->
         <meta-data android:name="io.flutter.embedding.android.EnableImpeller" android:value="false" />
+        <activity android:name=".MainActivity">
+            <meta-data android:name="flutter_deeplinking_enabled" android:value="true" />
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <!-- The path suffix is validated as a positive ID before use. -->
+                <data android:scheme="https"
+                      android:host="${mobishopProductHost}"
+                      android:pathPattern="/app/product/..*" />
+            </intent-filter>
+        </activity>
     </application>
 </manifest>

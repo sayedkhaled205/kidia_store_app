@@ -65,6 +65,7 @@ class DioStoreApiClient implements StoreApiClient {
   final Uri _storeUri;
   final Dio _dio;
   bool _checkedLaunchCards = false;
+  bool _checkedLaunchProduct = false;
 
   static const _launchChannel = MethodChannel('app.woomobile/home_cards');
   static const _launchQuery = {
@@ -161,6 +162,36 @@ class DioStoreApiClient implements StoreApiClient {
     }
   }
 
+  // A cold product link may have started one anonymous read. Only the exact
+  // public GET for this saved Woo store can consume it. A missing, stale or
+  // unexpected packet falls through to the ordinary network request.
+  Future<StoreApiResponse?> _takeLaunchProduct(Uri requested, int id) async {
+    try {
+      final packet = await _launchChannel
+          .invokeMapMethod<String, dynamic>('takeProduct', id.toString())
+          .timeout(const Duration(milliseconds: 4300), onTimeout: () => null);
+      if (packet == null || packet['uri'] != requested.toString()) return null;
+      final bytes = packet['body'];
+      if (bytes is! Uint8List || bytes.length > 512 * 1024) return null;
+      final product = jsonDecode(utf8.decode(bytes));
+      if (product is! Map ||
+          product['id'] is! int ||
+          product['id'] != id ||
+          product['name'] is! String ||
+          product['images'] is! List ||
+          product['prices'] is! Map ||
+          product['is_in_stock'] is! bool) {
+        return null;
+      }
+      if (AppConfig.isTestBuild) {
+        debugPrint('CatalogTiming android_product_joined');
+      }
+      return StoreApiResponse(data: product, statusCode: 200);
+    } catch (_) {
+      return null;
+    }
+  }
+
   @override
   Future<StoreApiResponse> get(
     String path, {
@@ -176,6 +207,27 @@ class DioStoreApiClient implements StoreApiClient {
       _checkedLaunchCards = true;
       final response = await _takeLaunchCards(requestUri);
       if (response != null) return response;
+    }
+
+    if (!kIsWeb &&
+        !AppConfig.isCmsPreview &&
+        defaultTargetPlatform == TargetPlatform.android &&
+        !_checkedLaunchProduct &&
+        (queryParameters == null || queryParameters.isEmpty) &&
+        requestUri.scheme == 'https' &&
+        requestUri.userInfo.isEmpty &&
+        !requestUri.hasQuery &&
+        !requestUri.hasFragment &&
+        requestUri.origin == LaunchCoverService.activeOrigin) {
+      final match = RegExp(
+        r'^/wp-json/wc/store/v1/products/([1-9][0-9]{0,18})$',
+      ).firstMatch(requestUri.path);
+      final id = match == null ? null : int.tryParse(match[1]!);
+      if (id != null && id > 0) {
+        _checkedLaunchProduct = true;
+        final response = await _takeLaunchProduct(requestUri, id);
+        if (response != null) return response;
+      }
     }
 
     try {

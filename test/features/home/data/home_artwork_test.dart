@@ -20,10 +20,12 @@ class _Bundle extends CachingAssetBundle {
   bool missing = false;
   String cover = 'https://store.example/wp-content/uploads/one.jpg';
   int images = 0;
+  final loads = <String>[];
   String? otherCover;
   Completer<void>? hold;
   @override
   Future<ByteData> load(String key) async {
+    loads.add(key);
     if (key == 'assets/home_artwork/covers.json') {
       return ByteData.sublistView(
         Uint8List.fromList(
@@ -95,6 +97,18 @@ void main() {
       HomeArtwork.forget(url);
       HomeArtwork.forget(bundle.cover);
     });
+  });
+  test('priming reads only the local indexes and reuses both loads', () async {
+    final fresh = _Bundle();
+    HomeArtwork.primeManifests(fresh);
+    final indexes = [
+      'assets/home_artwork/manifest.json',
+      'assets/home_artwork/covers.json',
+    ];
+    expect(fresh.loads, indexes);
+    await Future.wait(indexes.map((file) => fresh.loadString(file)));
+    expect(fresh.loads, indexes);
+    expect(fresh.images, 0);
   });
   test('packaged artwork uses the same bytes and absolute deadline', () async {
     expect(await art.seed(url), isTrue);

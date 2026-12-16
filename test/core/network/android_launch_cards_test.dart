@@ -43,6 +43,19 @@ Map<String, Object> _nativeResult() => {
   'pages': '2',
 };
 
+Map<String, Object> _nativeProduct({Object id = 421}) => {
+  'uri': '$_origin$_path/421',
+  'body': utf8.encode(
+    jsonEncode({
+      'id': id,
+      'name': 'Shirt',
+      'images': [],
+      'is_in_stock': false,
+      'prices': {'price': '25000', 'currency_code': 'USD'},
+    }),
+  ),
+};
+
 void main() {
   final binding = TestWidgetsFlutterBinding.ensureInitialized();
   final messenger = binding.defaultBinaryMessenger;
@@ -111,6 +124,89 @@ void main() {
     }
   });
 
+  test(
+    'a product read joins only once and leaves the Home channel separate',
+    () async {
+      final api = client();
+      final source = StoreApiCatalogRemoteDataSource(api);
+      respond = () async => _nativeProduct();
+      final product = await source.fetchProduct(421);
+      expect(product.id, 421);
+      expect(product.name, 'Shirt');
+      expect(calls.single.method, 'takeProduct');
+      expect(calls.single.arguments, '421');
+      expect(network, isEmpty);
+
+      await api.get('$_path/421');
+      expect(network, hasLength(1));
+      expect(calls, hasLength(1));
+      respond = () async => _nativeResult();
+      await api.get(_path, queryParameters: _query);
+      expect(calls.last.method, 'take');
+      expect(network, hasLength(1));
+    },
+    skip: !android,
+  );
+
+  test(
+    'product joins exclude other stores, variants, filters and refreshes',
+    () async {
+      for (final origin in [
+        '$_origin/store',
+        '$_origin:8443',
+        'https://other.example',
+      ]) {
+        await client(origin).get('$_path/421');
+      }
+      for (final id in [
+        '0',
+        '0421',
+        '-1',
+        '9223372036854775808',
+        '421/',
+        '421/variations',
+      ]) {
+        await client().get('$_path/$id');
+      }
+      for (final params in [
+        {'_fields': 'id'},
+        {'_mobile_cache_bust': '1'},
+        {'_mobile_cache_bust': null},
+      ]) {
+        await client().get('$_path/421', queryParameters: params);
+      }
+      expect(calls, isEmpty);
+      expect(network, hasLength(12));
+    },
+  );
+
+  test(
+    'mismatched product IDs, origins, malformed data and native errors retry via Dio',
+    () async {
+      final cases = <Future<Object?> Function()>[
+        () async => null,
+        () async => throw PlatformException(code: 'unavailable'),
+        () async =>
+            _nativeProduct()..['uri'] = 'https://other.example$_path/421',
+        () async => _nativeProduct()..['uri'] = '$_origin$_path/422',
+        () async => _nativeProduct()..['uri'] = '$_origin$_path/421?other=1',
+        () async => _nativeProduct(id: 422),
+        () async => _nativeProduct(id: 421.0),
+        () async => _nativeProduct()..['body'] = Uint8List(512 * 1024 + 1),
+        () async => _nativeProduct()..['body'] = utf8.encode('{"id":421}'),
+        () async => _nativeProduct()..['body'] = utf8.encode('invalid'),
+      ];
+      for (final action in cases) {
+        respond = action;
+        final response = await client().get('$_path/421');
+        expect(response.data, isEmpty);
+      }
+      expect(calls, hasLength(cases.length));
+      expect(network, hasLength(cases.length));
+    },
+    skip: !android,
+  );
+
   test('exact catalog page size is supplied to Android', () async {
     final query = {..._query, 'per_page': '8'};
     final uri = Uri.parse('$_origin$_path').replace(queryParameters: query);
@@ -178,7 +274,8 @@ void main() {
   test('iOS and preview stay on the normal transport', () async {
     if (android) debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
     await client().get(_path, queryParameters: _query);
-    expect(network, hasLength(1));
+    await client().get('$_path/421');
+    expect(network, hasLength(2));
     expect(calls, isEmpty);
   });
 

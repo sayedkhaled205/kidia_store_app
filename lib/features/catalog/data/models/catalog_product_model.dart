@@ -91,7 +91,7 @@ class CatalogProductModel extends CatalogProduct {
       prices: CatalogMoneyModel.fromJson(json['prices']),
       images: _parseImages(json['images']),
       categories: _parseCategories(json['categories']),
-      brands: _parseBrands(json),
+      brands: parseBrands(json),
       tags: _parseTags(json['tags']),
       attributes: _parseAttributes(json['attributes']),
       variations: _parseVariations(json['variations']),
@@ -182,7 +182,7 @@ class CatalogProductModel extends CatalogProduct {
     );
   }
 
-  static List<CatalogCategory> _parseBrands(Map<String, dynamic> json) {
+  static List<CatalogCategory> parseBrands(Map<String, dynamic> json) {
     final List<CatalogCategory> nativeBrands = _parseCategories(json['brands']);
     if (nativeBrands.isNotEmpty) {
       return nativeBrands;

@@ -24,6 +24,7 @@ import '../features/page_builder/presentation/providers/cms_page_layout_provider
 import '../features/home/data/home_read_session.dart';
 import '../features/home/presentation/providers/home_providers.dart';
 import '../features/catalog/presentation/providers/catalog_category_providers.dart';
+import 'footer_navigation_icon.dart';
 
 class MainShell extends ConsumerStatefulWidget {
   const MainShell({super.key, required this.navigationShell});
@@ -289,6 +290,26 @@ class _MainShellState extends ConsumerState<MainShell>
       footer.string('background_color', '#FFFFFF'),
       MobiShopColors.surface,
     );
+    final labels = <String, Text>{
+      if (footer.boolean('show_labels', true))
+        for (final entry in visibleItems)
+          entry.value.id: Text(
+            _footerLabel(footer, entry.value),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: entry.key == widget.navigationShell.currentIndex
+                  ? activeColor
+                  : inactiveColor,
+              fontSize: footerLabelSize,
+              fontFamily: footerFontFamily,
+              height: 1.3,
+              fontWeight: entry.key == widget.navigationShell.currentIndex
+                  ? FontWeight.w700
+                  : FontWeight.w500,
+            ),
+          ),
+    };
     return PopScope<Object?>(
       canPop: widget.navigationShell.currentIndex == 0,
       onPopInvokedWithResult: (didPop, result) {
@@ -332,157 +353,140 @@ class _MainShellState extends ConsumerState<MainShell>
                 (page == 'product' &&
                     footer.string('style', 'navigation') == 'product_action')
             ? null
-            : PreviewEditRegion(page: page, target: 'footer', child: SafeArea(
-                top: false,
-                bottom:
-                    !AppConfig.isCmsPreview ||
-                    footer.boolean('safe_area', true),
-                // The app already reserves the device's home-indicator inset.
-                minimum: EdgeInsets.only(
-                  bottom: View.of(context).viewPadding.bottom > 0 ? 0 : 6,
-                ),
-                child: Padding(
-                  padding: EdgeInsets.only(
-                    top:
-                        footer.number('margin_top', 0).clamp(0, 80) +
-                        footer.number('space_up', 0).clamp(0, 80),
-                    bottom:
-                        footer.number('margin_bottom', 0).clamp(0, 80) +
-                        footer.number('space_down', 0).clamp(0, 80),
+            : PreviewEditRegion(
+                page: page,
+                target: 'footer',
+                child: SafeArea(
+                  top: false,
+                  bottom:
+                      !AppConfig.isCmsPreview ||
+                      footer.boolean('safe_area', true),
+                  // The app already reserves the device's home-indicator inset.
+                  minimum: EdgeInsets.only(
+                    bottom: View.of(context).viewPadding.bottom > 0 ? 0 : 6,
                   ),
-                  child: Container(
-                    decoration: BoxDecoration(
-                      color: backgroundColor,
-                      border: Border(
-                        top: BorderSide(
-                          color: _cmsColor(
-                            footer.string('border_color', '#E2E6E4'),
-                            MobiShopColors.divider,
+                  child: Padding(
+                    padding: EdgeInsets.only(
+                      top:
+                          footer.number('margin_top', 0).clamp(0, 80) +
+                          footer.number('space_up', 0).clamp(0, 80),
+                      bottom:
+                          footer.number('margin_bottom', 0).clamp(0, 80) +
+                          footer.number('space_down', 0).clamp(0, 80),
+                    ),
+                    child: Container(
+                      decoration: BoxDecoration(
+                        color: backgroundColor,
+                        border: Border(
+                          top: BorderSide(
+                            color: _cmsColor(
+                              footer.string('border_color', '#E2E6E4'),
+                              MobiShopColors.divider,
+                            ),
+                            width: footer.number('border_width', 1),
                           ),
-                          width: footer.number('border_width', 1),
                         ),
-                      ),
-                      borderRadius: BorderRadius.vertical(
-                        top: Radius.circular(footer.number('top_radius', 0)),
-                      ),
-                      boxShadow: footer.string('shadow', 'subtle') == 'none'
-                          ? null
-                          : <BoxShadow>[
-                              BoxShadow(
-                                color: Colors.black.withValues(
-                                  alpha:
+                        borderRadius: BorderRadius.vertical(
+                          top: Radius.circular(footer.number('top_radius', 0)),
+                        ),
+                        boxShadow: footer.string('shadow', 'subtle') == 'none'
+                            ? null
+                            : <BoxShadow>[
+                                BoxShadow(
+                                  color: Colors.black.withValues(
+                                    alpha:
+                                        footer.string('shadow', 'subtle') ==
+                                            'strong'
+                                        ? .18
+                                        : .08,
+                                  ),
+                                  blurRadius:
                                       footer.string('shadow', 'subtle') ==
                                           'strong'
-                                      ? .18
-                                      : .08,
+                                      ? 16
+                                      : 6,
                                 ),
-                                blurRadius:
-                                    footer.string('shadow', 'subtle') ==
-                                        'strong'
-                                    ? 16
-                                    : 6,
-                              ),
-                            ],
-                    ),
-                    child: Padding(
-                      key: const Key('cms-bottom-navigation'),
-                      padding: EdgeInsets.symmetric(
-                        horizontal:
-                            MediaQuery.sizeOf(context).width *
-                                footer
-                                    .number('side_spacing_percent', 5)
-                                    .clamp(0, 25) /
-                                100 +
-                            footer.number('horizontal_padding', 0).clamp(0, 32),
-                      ),
-                      child: SizedBox(
-                        key: const Key('cms-bottom-navigation-size'),
-                        height: footerHeight < requiredHeight
-                            ? requiredHeight
-                            : footerHeight,
-                        child: _footerGrid(placements, visibleItems, (entry) {
-                          final item = entry.value;
-                          final selected =
-                              entry.key == widget.navigationShell.currentIndex;
-                          final color = selected ? activeColor : inactiveColor;
-                          final iconColor =
-                              item.id == 'sale' &&
-                                  footer.boolean(
-                                    'sale_use_custom_icon_color',
-                                    false,
-                                  )
-                              ? _cmsColor(
-                                  footer.string('sale_icon_color', ''),
-                                  color,
-                                )
-                              : color;
-                          return InkWell(
-                            key: Key('cms-bottom-nav-${item.id}'),
-                            onTap: () => _openBranch(
-                              ref,
-                              entry.key,
-                              visibleItems: visibleItems,
-                            ),
-                            child: Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: <Widget>[
-                                _NavigationIcon(
-                                  boxKey: Key(
-                                    'cms-bottom-nav-icon-box-${item.id}',
-                                  ),
-                                  icon: _footerIcon(footer, item, selected),
-                                  color: iconColor,
-                                  size: footerIconSize,
-                                  boxSize: footerIconBoxSize,
-                                ),
-                                if (footer.boolean(
-                                  'show_labels',
-                                  true,
-                                )) ...<Widget>[
-                                  SizedBox(
-                                    key: Key(
-                                      'cms-bottom-nav-icon-label-gap-${item.id}',
-                                    ),
-                                    height: footer
-                                        .number('icon_label_gap', 3)
-                                        .clamp(0, 12),
-                                  ),
-                                  SizedBox(
-                                    key: Key(
-                                      'cms-bottom-nav-label-box-${item.id}',
-                                    ),
-                                    height:
-                                        MediaQuery.textScalerOf(
-                                          context,
-                                        ).scale(footerLabelSize) *
-                                        1.6,
-                                    child: Center(
-                                      child: Text(
-                                        _footerLabel(footer, item),
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(
-                                          color: color,
-                                          fontSize: footerLabelSize,
-                                          fontFamily: footerFontFamily,
-                                          height: 1.3,
-                                          fontWeight: selected
-                                              ? FontWeight.w700
-                                              : FontWeight.w500,
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ],
                               ],
-                            ),
-                          );
-                        }),
+                      ),
+                      child: Padding(
+                        key: const Key('cms-bottom-navigation'),
+                        padding: EdgeInsets.symmetric(
+                          horizontal:
+                              MediaQuery.sizeOf(context).width *
+                                  footer
+                                      .number('side_spacing_percent', 5)
+                                      .clamp(0, 25) /
+                                  100 +
+                              footer
+                                  .number('horizontal_padding', 0)
+                                  .clamp(0, 32),
+                        ),
+                        child: SizedBox(
+                          key: const Key('cms-bottom-navigation-size'),
+                          height: footerHeight < requiredHeight
+                              ? requiredHeight
+                              : footerHeight,
+                          child: _footerGrid(placements, visibleItems, labels, (
+                            entry,
+                            label,
+                          ) {
+                            final item = entry.value;
+                            final selected =
+                                entry.key ==
+                                widget.navigationShell.currentIndex;
+                            final color = selected
+                                ? activeColor
+                                : inactiveColor;
+                            return InkWell(
+                              key: Key('cms-bottom-nav-${item.id}'),
+                              onTap: () => _openBranch(
+                                ref,
+                                entry.key,
+                                visibleItems: visibleItems,
+                              ),
+                              child: Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: <Widget>[
+                                  FooterNavigationIcon(
+                                    footer: footer,
+                                    itemId: item.id,
+                                    selected: selected,
+                                    icon: _footerIcon(footer, item, selected),
+                                    color: color,
+                                    size: footerIconSize,
+                                    boxSize: footerIconBoxSize,
+                                  ),
+                                  if (label != null) ...<Widget>[
+                                    SizedBox(
+                                      key: Key(
+                                        'cms-bottom-nav-icon-label-gap-${item.id}',
+                                      ),
+                                      height: footer
+                                          .number('icon_label_gap', 3)
+                                          .clamp(0, 12),
+                                    ),
+                                    SizedBox(
+                                      key: Key(
+                                        'cms-bottom-nav-label-box-${item.id}',
+                                      ),
+                                      height:
+                                          MediaQuery.textScalerOf(
+                                            context,
+                                          ).scale(footerLabelSize) *
+                                          1.6,
+                                      child: Center(child: label),
+                                    ),
+                                  ],
+                                ],
+                              ),
+                            );
+                          }),
+                        ),
                       ),
                     ),
                   ),
                 ),
-              )),
+              ),
       ),
     );
   }
@@ -505,29 +509,106 @@ class _MainShellState extends ConsumerState<MainShell>
   Widget _footerGrid(
     List<_FooterPlacement> placements,
     List<MapEntry<int, _NavigationItem>> visibleItems,
-    Widget Function(MapEntry<int, _NavigationItem>) tile,
+    Map<String, Text> labels,
+    Widget Function(MapEntry<int, _NavigationItem>, Widget?) tile,
   ) {
     final entries = {for (final entry in visibleItems) entry.value.id: entry};
     final rows = placements.map((p) => p.row).toSet();
-    return Column(
+    Widget grid(Map<String, Widget> captions) => Column(
       children: [
         for (final row in rows)
           Expanded(
             child: Row(
               key: Key('cms-footer-row-$row'),
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 for (final placement in placements.where((p) => p.row == row))
                   Expanded(
                     flex: (placement.width * 100).round().clamp(1, 10000),
                     child: entries[placement.id] == null
                         ? const SizedBox.shrink()
-                        : tile(entries[placement.id]!),
+                        : tile(entries[placement.id]!, captions[placement.id]),
                   ),
               ],
             ),
           ),
       ],
     );
+    // Keep explicitly sized, multi-row and custom navigation layouts intact.
+    if (placements.length != 5 ||
+        rows.length != 1 ||
+        labels.length != 5 ||
+        !placements.every((p) => p.width == placements.first.width) ||
+        !const [
+          'home',
+          'categories',
+          'sale',
+          'wishlist',
+          'account',
+        ].every(labels.containsKey) ||
+        Localizations.localeOf(context).languageCode != 'ar' ||
+        Directionality.of(context) != TextDirection.rtl ||
+        visibleItems.any((e) => labels[e.value.id]?.data != e.value.label)) {
+      return grid(labels);
+    }
+    return LayoutBuilder(
+      builder: (context, constraints) => grid(
+        _balancedArabicLabels(context, labels, constraints.maxWidth / 5),
+      ),
+    );
+  }
+
+  // Only move captions within their cells. Icons and touch targets stay put.
+  Map<String, Widget> _balancedArabicLabels(
+    BuildContext context,
+    Map<String, Text> labels,
+    double cellWidth,
+  ) {
+    final style = DefaultTextStyle.of(context).style;
+    final overrides = TextStyle(
+      fontWeight: MediaQuery.boldTextOf(context) ? FontWeight.bold : null,
+      letterSpacing: MediaQuery.maybeLetterSpacingOverrideOf(context),
+      wordSpacing: MediaQuery.maybeWordSpacingOverrideOf(context),
+    );
+    final widths = <double>[];
+    for (final label in labels.values) {
+      final width = TextPainter.computeWidth(
+        text: TextSpan(
+          text: label.data,
+          style: style.merge(label.style).merge(overrides),
+        ),
+        textDirection: TextDirection.rtl,
+        locale: Localizations.localeOf(context),
+        textScaler: MediaQuery.textScalerOf(context),
+        maxLines: 1,
+      );
+      if (width >= cellWidth) return labels;
+      widths.add(width);
+    }
+    // In RTL the next caption moves left by the excess half-width of
+    // the pair. Using the mean keeps the first and last captions centered.
+    final pairs = [
+      for (var i = 1; i < widths.length; i++) (widths[i - 1] + widths[i]) / 2,
+    ];
+    final mean = pairs.reduce((a, b) => a + b) / pairs.length;
+    final offsets = [0.0];
+    var scale = 1.0;
+    for (var i = 1; i < widths.length - 1; i++) {
+      final dx = offsets.last + mean - pairs[i - 1];
+      offsets.add(dx);
+      final limit = ((cellWidth - widths[i]) / 2).clamp(0.0, cellWidth * .1);
+      if (dx.abs() * scale > limit) {
+        scale = limit / dx.abs();
+      }
+    }
+    offsets.add(0.0);
+    return {
+      for (final (i, entry) in labels.entries.indexed)
+        entry.key: Transform.translate(
+          offset: Offset(offsets[i] * scale, 0),
+          child: entry.value,
+        ),
+    };
   }
 
   List<_FooterPlacement> _footerPlacements(CmsPageComponent footer) {
@@ -818,48 +899,6 @@ class _MainShellState extends ConsumerState<MainShell>
       index,
       initialLocation:
           index == 1 || index == widget.navigationShell.currentIndex,
-    );
-  }
-}
-
-class _NavigationIcon extends StatelessWidget {
-  const _NavigationIcon({
-    required this.boxKey,
-    required this.icon,
-    required this.color,
-    required this.size,
-    required this.boxSize,
-  });
-
-  final Key boxKey;
-  final IconData icon;
-  final Color color;
-  final double size;
-  final double boxSize;
-
-  @override
-  Widget build(BuildContext context) {
-    // Material glyphs occupy different fractions of the same nominal size.
-    // Balance the default tab glyphs inside the existing shared icon box.
-    final double scale = switch (icon) {
-      Icons.home_outlined => 0.94,
-      Icons.grid_view_rounded || Icons.grid_view_outlined => 0.97,
-      Icons.percent_rounded ||
-      Icons.person_rounded ||
-      Icons.person_outline_rounded => 1.10,
-      Icons.favorite_rounded || Icons.favorite_border_rounded => 0.91,
-      _ => 1,
-    };
-    return SizedBox.square(
-      key: boxKey,
-      dimension: boxSize,
-      child: Center(
-        child: Icon(
-          icon,
-          color: color,
-          size: (size * scale).clamp(0, boxSize).toDouble(),
-        ),
-      ),
     );
   }
 }

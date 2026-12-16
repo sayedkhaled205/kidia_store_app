@@ -205,7 +205,6 @@ Future<void> warmHomeOnStartup(Ref ref) async {
     if (design == null || origin == null) return;
     if (AppConfig.appDesignBundle.isNotEmpty) {
       LaunchCoverService.install(origin);
-      HomeArtwork.primeManifests(rootBundle);
     }
     final catalog = ref.read(catalogRepositoryProvider);
     final revision = ref.read(storeCatalogChangeBusProvider).catalogRevision;

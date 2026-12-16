@@ -1058,8 +1058,13 @@ class _CatalogProductGridState extends ConsumerState<_CatalogProductGrid> {
     }
     final settings = layout.element('related_products');
     if (!settings.enabled) return;
-    // The shared product page requests four items.
-    const limit = 4;
+    final value = settings.number('limit', 12);
+    final limit =
+        settings.string('limit', '').toLowerCase() == 'all' ||
+            !value.isFinite ||
+            value.round() < 1
+        ? 12
+        : value.round().clamp(1, 12).toInt();
     final query = CatalogProductQuery(
       perPage: limit,
       sort: CatalogSort.popularity,

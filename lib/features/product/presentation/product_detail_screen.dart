@@ -27,7 +27,7 @@ import 'widgets/product_option_tiles.dart';
 import 'widgets/product_quantity_selector.dart';
 import 'widgets/unavailable_product_option.dart';
 import 'package:mobishop_store_app/features/catalog/domain/repositories/catalog_repository.dart';
-import 'package:mobishop_store_app/features/catalog/domain/queries/catalog_product_query.dart';
+import 'package:mobishop_store_app/features/catalog/presentation/widgets/catalog_recommendations.dart';
 import 'package:mobishop_store_app/features/catalog/presentation/widgets/catalog_product_card.dart';
 import 'package:mobishop_store_app/features/product/application/product_detail_controller.dart';
 import 'package:mobishop_store_app/features/page_builder/domain/cms_page_layout.dart';
@@ -1269,7 +1269,7 @@ class _FitSummary extends StatelessWidget {
   );
 }
 
-class _RelatedProductsSection extends StatefulWidget {
+class _RelatedProductsSection extends StatelessWidget {
   const _RelatedProductsSection({
     required this.repository,
     required this.product,
@@ -1282,169 +1282,52 @@ class _RelatedProductsSection extends StatefulWidget {
   final VoidCallback? onMore;
 
   @override
-  State<_RelatedProductsSection> createState() =>
-      _RelatedProductsSectionState();
-}
-
-class _RelatedProductsSectionState extends State<_RelatedProductsSection> {
-  late Future<List<CatalogProduct>> _products;
-
-  @override
-  void initState() {
-    super.initState();
-    _products = _load();
-  }
-
-  @override
-  void didUpdateWidget(covariant _RelatedProductsSection oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.product.id != widget.product.id ||
-        oldWidget.repository != widget.repository) {
-      _products = _load();
-    }
-  }
-
-  Future<List<CatalogProduct>> _load() async {
-    final page = await widget.repository
-        .getProducts(
-          CatalogProductQuery(
-            perPage: 4,
-            categoryIds: widget.product.categories.map(
-              (category) => category.id,
-            ),
-            excludeIds: <int>[widget.product.id],
-            sort: CatalogSort.popularity,
-          ),
-        )
-        .timeout(const Duration(seconds: 8));
-    return page.items;
-  }
-
-  void _retry() {
-    setState(() {
-      _products = _load();
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) => FutureBuilder<List<CatalogProduct>>(
-    future: _products,
-    builder:
-        (BuildContext context, AsyncSnapshot<List<CatalogProduct>> snapshot) {
-          final List<CatalogProduct> products =
-              snapshot.data ?? const <CatalogProduct>[];
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              InkWell(
-                key: const Key('related-products-button'),
-                onTap: widget.onMore,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 12),
-                  child: Text(
-                    cmsFooterLabel(
-                      widget.settings.string('title', 'You may also like'),
-                      Localizations.localeOf(context).languageCode == 'ar'
-                          ? 'قد يعجبك أيضًا'
-                          : 'You may also like',
-                      const ['You may also like', 'قد يعجبك أيضًا'],
-                    ),
-                    style: const TextStyle(
-                      fontSize: 26,
-                      fontWeight: FontWeight.w900,
-                    ),
-                  ),
-                ),
-              ),
-              if (snapshot.connectionState == ConnectionState.waiting)
-                // Keep the tab destination reachable before the first
-                // network response increases the grid's scroll extent.
-                SizedBox(
-                  height: MediaQuery.sizeOf(context).height,
-                  child: const Center(child: CircularProgressIndicator()),
-                )
-              else if (snapshot.hasError)
-                SizedBox(
-                  height: 100,
-                  child: Center(
-                    child: TextButton.icon(
-                      key: const Key('related-products-retry'),
-                      onPressed: _retry,
-                      icon: const Icon(Icons.refresh_rounded),
-                      label: Text(
-                        Localizations.localeOf(context).languageCode == 'ar'
-                            ? 'إعادة المحاولة'
-                            : 'Retry',
-                      ),
-                    ),
-                  ),
-                )
-              else if (products.isNotEmpty)
-                LayoutBuilder(
-                  builder: (context, constraints) {
-                    final columns = widget.settings
-                        .number('columns', 2)
-                        .clamp(1, 3)
-                        .round();
-                    final gap = widget.settings
-                        .number('gap', 2)
-                        .clamp(0, 24)
-                        .toDouble();
-                    final width =
-                        (constraints.maxWidth - gap * (columns - 1)) / columns;
-                    final saved = widget.settings.settings;
-                    final cardOverrides = <String, dynamic>{
-                      ...saved,
-                      if (saved.containsKey('show_quick_add') ||
-                          saved.containsKey('quick_add_enabled'))
-                        'quick_add_enabled':
-                            widget.settings.boolean('show_quick_add', true) &&
-                            widget.settings.boolean('quick_add_enabled', true),
-                    };
-                    final cardSettings = CmsPageComponent(
-                      id: widget.settings.id,
-                      type: widget.settings.type,
-                      enabled: widget.settings.enabled,
-                      settings: <String, dynamic>{
-                        'card_style': 'minimal',
-                        'card_radius': 0,
-                        'show_name': false,
-                        'show_rating': false,
-                        'show_badge': true,
-                        ...cardOverrides,
-                      },
-                    );
-                    return Wrap(
-                      spacing: gap,
-                      runSpacing: gap,
-                      children: products
-                          .map(
-                            (product) => SizedBox(
-                              width: width,
-                              child: CatalogProductCard(
-                                product: product,
-                                fitImageRatio: true,
-                                settings: cardSettings,
-                                sharedStyleOverrides: cardOverrides,
-                                onTap: () {
-                                  final source = widget.repository;
-                                  if (source is CatalogProductOpenSource) {
-                                    (source as CatalogProductOpenSource)
-                                        .beginProductOpen(product.id);
-                                  }
-                                  context.push('/product/${product.id}');
-                                },
-                              ),
-                            ),
-                          )
-                          .toList(growable: false),
-                    );
-                  },
-                ),
-            ],
-          );
+  Widget build(BuildContext context) {
+    final saved = settings.settings;
+    final cardOverrides = <String, dynamic>{
+      ...saved,
+      if (saved.containsKey('show_quick_add') ||
+          saved.containsKey('quick_add_enabled'))
+        'quick_add_enabled':
+            settings.boolean('show_quick_add', true) &&
+            settings.boolean('quick_add_enabled', true),
+    };
+    final cardSettings = CmsPageComponent(
+      id: settings.id,
+      type: settings.type,
+      enabled: settings.enabled,
+      settings: <String, dynamic>{
+        'show_name': false,
+        'show_rating': false,
+        'show_badge': false,
+        ...cardOverrides,
+      },
+    );
+    return CatalogRecommendations(
+      repository: repository,
+      relatedTo: product,
+      settings: settings,
+      // The product page already applies its own content inset.
+      horizontalPadding: settings
+          .number('section_padding', 0)
+          .clamp(0, 40)
+          .toDouble(),
+      onMore: onMore,
+      cardBuilder: (item, fitImageRatio) => CatalogProductCard(
+        product: item,
+        fitImageRatio: fitImageRatio,
+        settings: cardSettings,
+        sharedStyleOverrides: cardOverrides,
+        onTap: () {
+          final source = repository;
+          if (source is CatalogProductOpenSource) {
+            (source as CatalogProductOpenSource).beginProductOpen(item.id);
+          }
+          context.push('/product/${item.id}');
         },
-  );
+      ),
+    );
+  }
 }
 
 class _ProductGallery extends StatefulWidget {

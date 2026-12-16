@@ -69,8 +69,19 @@ class MainActivity : FlutterActivity() {
             BuildConfig.HOME_PAGE_SIZE in 1..24 && intent?.data == null &&
             (intent?.action == null || intent?.action == Intent.ACTION_MAIN)
         ) {
-            // Never let incoming links choose a destination or start a read.
             runCatching { LaunchCards.start(applicationContext) }
+        } else if (nativeHome && savedInstanceState == null && intent?.action == Intent.ACTION_VIEW) {
+            // Explicit intents can bypass the manifest. Check the raw authority
+            // and path as well, without forwarding any tracking or login data.
+            val link = intent?.data
+            val host = BuildConfig.HOME_ORIGIN.removePrefix("https://")
+            if (link != null && link.scheme == "https" &&
+                (link.encodedAuthority == host || link.encodedAuthority == "$host:443")
+            ) {
+                val id = Regex("/app/product/([1-9][0-9]{0,18})/?")
+                    .matchEntire(link.encodedPath.orEmpty())?.groupValues?.get(1)?.toLongOrNull()
+                if (id != null) runCatching { LaunchCards.start(applicationContext, id) }
+            }
         }
         super.onCreate(savedInstanceState)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
@@ -93,6 +104,7 @@ class MainActivity : FlutterActivity() {
                 .setMethodCallHandler { call, result ->
                     when (call.method) {
                         "take" -> LaunchCards.take(call.arguments as? Int, result)
+                        "takeProduct" -> LaunchCards.takeProduct(call.arguments as? String, result)
                         "takeCover" -> LaunchCards.takeCover(call.arguments as? String, result)
                         else -> result.notImplemented()
                     }
@@ -116,12 +128,18 @@ private object LaunchCards {
 
     private val availableCovers = mutableSetOf<String>()
 
-    fun start(app: Context) {
-        if (started) return
+    private var launchProductId: Long? = null
+
+    fun start(app: Context, productId: Long? = null) {
+        if (started || (productId != null && productId <= 0)) return
         started = true
+        launchProductId = productId
         val deadline = SystemClock.elapsedRealtime() + LIFETIME_MS
         expires = deadline
         pending = CompletableFuture.supplyAsync {
+            if (productId != null) {
+                return@supplyAsync runCatching { fetch(deadline, productId) }.getOrNull()
+            }
             // Let Android schedule the normal Flutter preference-file load
             // during engine setup. Do not read keys, wait for data or write.
             runCatching { app.getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE) }
@@ -143,7 +161,16 @@ private object LaunchCards {
     }
 
     fun take(pageSize: Int?, result: MethodChannel.Result) {
-        if (pageSize != BuildConfig.HOME_PAGE_SIZE) return result.success(null)
+        if (launchProductId != null || pageSize != BuildConfig.HOME_PAGE_SIZE) return result.success(null)
+        consume(result)
+    }
+
+    fun takeProduct(id: String?, result: MethodChannel.Result) {
+        if (id == null || id != launchProductId?.toString()) return result.success(null)
+        consume(result)
+    }
+
+    private fun consume(result: MethodChannel.Result) {
         val request = pending
         pending = null
         if (request == null || SystemClock.elapsedRealtime() >= expires) {
@@ -183,10 +210,12 @@ private object LaunchCards {
         }
     }
 
-    private fun fetch(deadline: Long): Map<String, Any>? {
+    private fun fetch(deadline: Long, productId: Long? = null): Map<String, Any>? {
         // Avoid any process-wide cookie jar. Never change the default handler.
         if (CookieHandler.getDefault() != null) return null
-        val connection = URL(endpoint).openConnection() as HttpURLConnection
+        val url = if (productId == null) endpoint else
+            BuildConfig.HOME_ORIGIN + "/wp-json/wc/store/v1/products/" + productId
+        val connection = URL(url).openConnection() as HttpURLConnection
         try {
             connection.instanceFollowRedirects = false
             connection.useCaches = false
@@ -212,6 +241,7 @@ private object LaunchCards {
                 }
             }
             val bytes = body.toByteArray()
+            if (productId != null) return mapOf("uri" to url, "body" to bytes)
             val urls = runCatching { LaunchCovers.select(bytes) }.getOrDefault(emptyList())
             return mapOf(
                 "coverUrls" to urls,

@@ -336,6 +336,10 @@ class AppHeaderBlockWidget extends StatelessWidget {
   }
 }
 
+// Two adjacent promos share an 8 dp gap. HomeBlockFrame still applies the
+// layout's own spacing around each block.
+const double _promoVerticalInset = 4;
+
 class HeroSliderBlockWidget extends StatefulWidget {
   const HeroSliderBlockWidget({
     required this.block,
@@ -456,11 +460,9 @@ class _HeroSliderBlockWidgetState extends State<HeroSliderBlockWidget>
     final ColorScheme colorScheme = Theme.of(context).colorScheme;
 
     return Padding(
-      padding: EdgeInsets.fromLTRB(
-        widget.block.horizontalPadding,
-        12,
-        widget.block.horizontalPadding,
-        8,
+      padding: EdgeInsets.symmetric(
+        horizontal: widget.block.horizontalPadding,
+        vertical: _promoVerticalInset,
       ),
       child: Column(
         children: [
@@ -515,7 +517,7 @@ class _HeroSliderBlockWidgetState extends State<HeroSliderBlockWidget>
           if (widget.block.showIndicators &&
               widget.block.items.length > 1 &&
               widget.block.indicatorPosition == 'below') ...[
-            const SizedBox(height: 10),
+            const SizedBox(height: 6),
             _indicators(colorScheme),
           ],
         ],
@@ -1736,7 +1738,10 @@ class ImageBannerBlockWidget extends StatelessWidget {
     );
 
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+      padding: const EdgeInsets.symmetric(
+        horizontal: 16,
+        vertical: _promoVerticalInset,
+      ),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(block.borderRadius),
         child: Material(

@@ -73,11 +73,15 @@ void main() {
         ],
       );
       final original = createAppRouter();
-      final builder = productRoute(original.configuration.routes).builder!;
+      final product = productRoute(original.configuration.routes);
       final router = GoRouter(
         initialLocation: '/product/${simpleProduct.id}',
         routes: [
-          GoRoute(path: '/product/:productId', builder: builder),
+          GoRoute(
+            path: '/product/:productId',
+            builder: product.builder,
+            pageBuilder: product.pageBuilder,
+          ),
           GoRoute(
             path: '/auth',
             builder: (context, state) => Scaffold(

@@ -1111,8 +1111,10 @@ function runPageBuilderTest() {
   assert.match(storeSource, /self::field\( 'tabs_json'[\s\S]*'tabs'[\s\S]*overview[\s\S]*reviews[\s\S]*recommend/, "Product Tabs must save a repeatable list instead of three fixed labels.");
   assert.match(productScreenSource, /_productTabConfigs[\s\S]*ListView\.builder[\s\S]*widget\.onSelected\(tab\.target\)/, "The mobile Product Tabs row must support a scrollable, variable number of tappable tabs.");
   assert.match(productScreenSource, /Scrollable\.ensureVisible[\s\S]*variationsKey[\s\S]*descriptionKey[\s\S]*reviewsKey[\s\S]*recommendKey/, "Every Product Tab target must scroll to its real product section.");
-  assert.match(productScreenSource, /widget\.repository[\s\S]*getProducts\([\s\S]*timeout\(const Duration\(seconds: 8\)\)[\s\S]*related-products-retry/, "Related products must use the connected catalog with a bounded retry in preview and app.");
-  assert.doesNotMatch(productScreenSource, /_previewRelatedProducts/, "The preview must not restore invented related products.");
+  assert.match(recommendationSource, /snapshot\.hasError[\s\S]*?related-products-retry[\s\S]*?onPressed:\s*_retry/, "Both recommendation pages must preserve the retry action after a failed catalog read.");
+  assert.match(productScreenSource, /return CatalogRecommendations\(\s*repository:\s*repository,\s*relatedTo:\s*product,/, "Product recommendations must receive the connected catalog and current product in preview and app.");
+  assert.match(recommendationSource, /categoryIds:\s*widget\.relatedTo\?\.categories\.map[\s\S]*?excludeIds:\s*\[if \(widget\.relatedTo case final product\?\) product\.id\]/, "Related products must request matching categories and exclude the product being viewed.");
+  assert.doesNotMatch(productScreenSource + recommendationSource, /_previewRelatedProducts/, "The preview must not restore invented related products.");
   assert.match(productImageSwiperSource, /PageView\.builder[\s\S]*onPageChanged[\s\S]*showIndicator/, "The shared product image control must swipe gallery images directly on a product card.");
   assert.match(catalogCardSource, /enable_image_swipe[\s\S]*ProductImageSwiper/, "Catalog and related product cards must consume the image-swipe On/Off setting.");
   assert.match(wishlistSource, /enable_image_swipe[\s\S]*ProductImageSwiper/, "Wishlist products and recommendations must consume the image-swipe On/Off setting.");

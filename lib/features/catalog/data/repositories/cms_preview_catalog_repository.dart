@@ -13,6 +13,7 @@ import 'package:mobishop_store_app/features/catalog/domain/queries/catalog_produ
 import 'package:mobishop_store_app/features/catalog/domain/repositories/catalog_repository.dart';
 import 'package:mobishop_store_app/features/catalog/domain/repositories/catalog_change_source.dart';
 import 'package:mobishop_store_app/features/page_builder/presentation/providers/cms_preview_layout_bridge.dart';
+import 'package:mobishop_store_app/features/catalog/data/models/catalog_json.dart';
 import 'package:mobishop_store_app/features/catalog/data/models/catalog_product_model.dart';
 import 'package:mobishop_store_app/features/brands/domain/entities/store_brand.dart';
 
@@ -148,11 +149,22 @@ class CmsPreviewCatalogRepository
         (CatalogProduct product) => query.includeIds.contains(product.id),
       );
     }
+    if (query.excludeIds.isNotEmpty) {
+      filtered = filtered.where(
+        (product) => !query.excludeIds.contains(product.id),
+      );
+    }
     if (query.categoryIds.isNotEmpty) {
       filtered = filtered.where(
         (CatalogProduct product) => product.categories.any(
           (CatalogCategory category) => query.categoryIds.contains(category.id),
         ),
+      );
+    }
+    if (query.brandIds.isNotEmpty) {
+      filtered = filtered.where(
+        (product) =>
+            product.brands.any((brand) => query.brandIds.contains(brand.id)),
       );
     }
     if (query.search.isNotEmpty) {
@@ -172,22 +184,30 @@ class CmsPreviewCatalogRepository
       final CatalogProduct? cached = _loadedProducts[productId];
       if (cached != null) return cached;
       final int requestedRevision = _currentRevision;
-      final Map<String, dynamic> response = await _fetchPage(<String, dynamic>{
-        'page': 1,
-        'per_page': 1,
-        'include': '$productId',
-      });
-      final List<CatalogProduct> fetched = await _parseProducts(
-        response['products'] is List
-            ? response['products'] as List<dynamic>
-            : const <dynamic>[],
-      );
-      for (final product in fetched) {
-        if (product.id == productId) {
-          if (requestedRevision == _currentRevision) {
-            _loadedProducts[productId] = product;
+      // Woo's normal list excludes variations even for an exact included ID.
+      // After a preview catalog refresh, a basket can still reference one.
+      for (final type in [null, 'variation']) {
+        final response = await _fetchPage(<String, dynamic>{
+          'page': 1,
+          'per_page': 1,
+          'include': '$productId',
+          'type': ?type,
+        });
+        if ('${response['error'] ?? ''}'.isNotEmpty) {
+          throw StateError('${response['error']}');
+        }
+        final fetched = await _parseProducts(
+          response['products'] is List
+              ? response['products'] as List<dynamic>
+              : const <dynamic>[],
+        );
+        for (final product in fetched) {
+          if (product.id == productId) {
+            if (requestedRevision == _currentRevision) {
+              _loadedProducts[productId] = product;
+            }
+            return product;
           }
-          return product;
         }
       }
       throw const CatalogRepositoryException(
@@ -197,11 +217,17 @@ class CmsPreviewCatalogRepository
       );
     }
     final List<CatalogProduct> products = await _products();
+    // Demo options use synthetic IDs. Resolve their own parent so a
+    // selection never borrows the first fixture's price or purchase limit.
+    final exact = products.where((item) => item.id == productId).firstOrNull;
+    if (exact != null) return exact;
     return products.firstWhere(
-      (CatalogProduct product) => product.id == productId,
+      (item) => item.type == 'variable' && _demoOptionId(item) == productId,
       orElse: () => products.first,
     );
   }
+
+  static int _demoOptionId(CatalogProduct product) => product.id + 100;
 
   final _variationReads = <int, Future<List<CatalogVariation>>>{};
   @override
@@ -222,14 +248,16 @@ class CmsPreviewCatalogRepository
   }
 
   Future<List<CatalogVariation>> _readVariations(int productId) async {
+    final requestedRevision = _currentRevision;
     final CatalogProduct product = await getProduct(productId);
     if (product.type != 'variable') return const <CatalogVariation>[];
     if (_usesLiveCatalog) {
       final Map<int, CatalogProduct> details = {};
       final ids = product.variations.map((variation) => variation.id).toList();
       for (int start = 0; start < ids.length; start += 100) {
+        final batch = ids.skip(start).take(100).toSet();
         final response = await _fetchPage({
-          'include': ids.skip(start).take(100).join(','),
+          'include': batch.join(','),
           'type': 'variation',
           'per_page': 100,
           'page': 1,
@@ -241,8 +269,11 @@ class CmsPreviewCatalogRepository
           response['products'] as List<dynamic>? ?? [],
         );
         for (final detail in products) {
+          if (!batch.contains(detail.id)) continue;
           details[detail.id] = detail;
-          _loadedProducts[detail.id] = detail;
+          if (requestedRevision == _currentRevision) {
+            _loadedProducts[detail.id] = detail;
+          }
         }
       }
       return product.variations
@@ -267,7 +298,11 @@ class CmsPreviewCatalogRepository
     }
     return <CatalogVariation>[
       CatalogVariation(
-        id: product.id + 100,
+        id: _demoOptionId(product),
+        isInStock: product.isInStock,
+        isPurchasable: product.isPurchasable,
+        soldIndividually: product.soldIndividually,
+        maxPurchaseQuantity: product.maxPurchaseQuantity,
         attributes: const <CatalogVariationAttribute>[
           CatalogVariationAttribute(name: 'Option', value: 'Standard'),
         ],
@@ -368,13 +403,23 @@ class CmsPreviewCatalogRepository
             description: '${json['description'] ?? ''}',
             sku: '${json['sku'] ?? ''}',
             sizeChart: CatalogProductModel.parseSizeChart(json['extensions']),
-            hasSizeGuideService: CatalogProductModel.hasMeasurementService(json['extensions']),
+            hasSizeGuideService: CatalogProductModel.hasMeasurementService(
+              json['extensions'],
+            ),
+            brands: CatalogProductModel.parseBrands(json),
+            soldIndividually: CatalogJson.boolean(json['sold_individually']),
+            maxPurchaseQuantity: CatalogJson.storeApiPurchaseQuantityLimit(
+              CatalogJson.object(json['add_to_cart'])?['maximum'],
+            ),
             ean: json['global_unique_id'] is String
                 ? (json['global_unique_id'] as String).trim()
                 : '',
             isFeatured: !_usesLiveCatalog,
             isOnSale: json['is_on_sale'] == true,
-            isPurchasable: _usesLiveCatalog ? json['in_stock'] == true : true,
+            isPurchasable: CatalogJson.boolean(
+              json['is_purchasable'],
+              fallback: !_usesLiveCatalog || json['in_stock'] == true,
+            ),
             isInStock: _usesLiveCatalog
                 ? json['in_stock'] == true
                 : json['in_stock'] != false,

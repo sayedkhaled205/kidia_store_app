@@ -23,6 +23,7 @@ import 'package:mobishop_store_app/features/catalog/domain/entities/catalog_cate
 import 'package:mobishop_store_app/features/catalog/domain/entities/catalog_filter_options.dart';
 import 'package:mobishop_store_app/features/catalog/domain/entities/catalog_product.dart';
 import 'package:mobishop_store_app/features/catalog/presentation/widgets/catalog_product_card.dart';
+import 'package:mobishop_store_app/features/catalog/presentation/widgets/catalog_recommendations.dart';
 import 'package:mobishop_store_app/features/catalog/domain/repositories/catalog_repository.dart';
 import 'package:mobishop_store_app/features/page_builder/domain/cms_page_layout.dart';
 import 'package:mobishop_store_app/features/page_builder/presentation/providers/cms_page_layout_providers.dart';
@@ -1481,6 +1482,7 @@ void main() {
             enabled ? findsWidgets : findsNothing,
           );
           expect(find.text('Overview'), findsOneWidget);
+          expect(find.byType(CatalogRecommendations), findsOneWidget);
           if (enabled) {
             await tester.tap(
               find.text(customLabel ? 'Customer opinions' : 'Reviews').first,
@@ -1548,6 +1550,53 @@ void main() {
     },
   );
 
+  testWidgets('Recommend keeps the title above a full 12-card grid visible', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final repository = ProductFakeCatalogRepository()
+      ..relatedProducts = List.generate(
+        12,
+        (index) => CatalogProduct(
+          id: 300 + index,
+          name: 'Related item $index',
+          slug: 'related-$index',
+          type: 'simple',
+          prices: testMoney,
+        ),
+      );
+    await tester.pumpWidget(
+      _testApp(
+        ProductDetailScreen(
+          productId: simpleProduct.id,
+          repository: repository,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final tab = find.text('Recommend');
+    await tester.ensureVisible(tab);
+    await tester.tap(tab);
+    await tester.pumpAndSettle();
+    final title = tester.getRect(
+      find.byKey(const Key('related-products-button')),
+    );
+    expect(title.top, greaterThanOrEqualTo(tester.getBottomLeft(tab).dy));
+    final cards = find.byType(CatalogProductCard);
+    expect(cards, findsNWidgets(12));
+    final first = tester.getRect(cards.first);
+    expect(first.top, greaterThanOrEqualTo(title.bottom));
+    expect(
+      first.bottom,
+      lessThan(
+        tester.getBottomLeft(find.byKey(const Key('product-detail-scroll'))).dy,
+      ),
+    );
+  });
+
   testWidgets('related products use the repository even in CMS preview', (
     tester,
   ) async {
@@ -1567,7 +1616,7 @@ void main() {
     expect(repository.relatedQueries.single.excludeIds, <int>[
       simpleProduct.id,
     ]);
-    expect(repository.relatedQueries.single.perPage, 4);
+    expect(repository.relatedQueries.single.perPage, 12);
     expect(
       tester
           .widget<CatalogProductCard>(find.byType(CatalogProductCard))
@@ -2685,6 +2734,11 @@ Widget _testApp(Widget home, {Locale? locale, CmsPageLayout? productLayout}) {
       cmsPageLayoutProvider('product').overrideWithValue(
         AsyncData(productLayout ?? CmsPageLayout.fallback('product')),
       ),
+      // Recommendations also read the catalog's shared card style. The
+      // platform matrix intentionally supplies no merchant design bundle.
+      cmsPageLayoutProvider(
+        'catalog',
+      ).overrideWithValue(AsyncData(CmsPageLayout.fallback('catalog'))),
     ],
     child: MaterialApp(
       locale: locale,

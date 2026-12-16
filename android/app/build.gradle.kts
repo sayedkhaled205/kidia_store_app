@@ -149,6 +149,10 @@ android {
         applicationId = storeApplicationId.get()
         buildConfigField("String", "HOME_ORIGIN", "\"$launchOrigin\"")
         buildConfigField("int", "HOME_PAGE_SIZE", launchPageSize.toString())
+        if (launchOrigin.isNotEmpty()) {
+            // Only the saved WooCommerce design's validated root may claim links.
+            manifestPlaceholders["mobishopProductHost"] = URI(launchOrigin).host
+        }
         manifestPlaceholders["mobishopLoginScheme"] = "mobishop-login-$loginSuffix"
         manifestPlaceholders["facebookAppEnabled"] = facebookAppId.isNotEmpty().toString()
         // You can update the following values to match your application needs.

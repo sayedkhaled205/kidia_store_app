@@ -27,6 +27,75 @@ class CaptureRepository implements CatalogRepository {
 }
 
 void main() {
+  test('product shares map to one product on this exact store only', () {
+    const store = 'https://shop.example/kids/';
+    const shared = 'https://shop.example/kids/app/product/421';
+    for (final link in [
+      shared,
+      '$shared/',
+      '$shared?utm_source=wa#promo',
+      '$shared?mobishop_page=%2Fcheckout',
+    ]) {
+      expect(
+        AppPageLink.productLocation(Uri.parse(link), store),
+        '/product/421',
+      );
+      expect(AppPageLink.fromStoreUrl(link, store), '/product/421');
+    }
+    for (final link in [
+      'http://shop.example/kids/app/product/42',
+      'https://other.example/kids/app/product/42',
+      'https://shop.example:8443/kids/app/product/42',
+      'https://name@shop.example/kids/app/product/42',
+      'https://shop.example/app/product/42',
+      'https://shop.example/kids/app/product/0',
+      'https://shop.example/kids/app/product/01',
+      'https://shop.example/kids/app/product/-1',
+      'https://shop.example/kids/app/product/9999999999999999999',
+      'https://shop.example/kids/app/product/42/checkout',
+      'https://shop.example/kids/app/product/42%2Fcheckout',
+      'https://shop.example/kids/product/42',
+      '/kids/app/product/42',
+    ]) {
+      expect(
+        AppPageLink.productLocation(Uri.parse(link), store),
+        isNull,
+        reason: link,
+      );
+      expect(AppPageLink.fromStoreUrl(link, store), isNull, reason: link);
+    }
+    const old = 'https://shop.example/kids/?mobishop_page=%2Fproduct%2F42';
+    expect(AppPageLink.fromStoreUrl(old, store), '/product/42');
+    expect(AppPageLink.productLocation(Uri.parse(old), store), isNull);
+  });
+  test('product shares require a valid saved HTTPS store path', () {
+    final link = Uri.parse('https://shop.example/app/product/421');
+    expect(
+      AppPageLink.productLocation(link, 'https://Shop.example:443/'),
+      '/product/421',
+    );
+    for (final store in [
+      'http://shop.example',
+      'https://shop.example:8443',
+      'https://user@shop.example',
+      'https://shop.example/?key=value',
+      'https://shop.example/#section',
+      'https://shop.example/other/..',
+      'https://shop.example/other',
+    ]) {
+      expect(AppPageLink.productLocation(link, store), isNull, reason: store);
+    }
+    for (final host in [
+      '127.0.0.1',
+      'localhost',
+      'shop.local',
+      'shop..example',
+    ]) {
+      final store = 'https://$host';
+      final value = Uri.parse('$store/app/product/421');
+      expect(AppPageLink.productLocation(value, store), isNull, reason: store);
+    }
+  });
   test('links open only safe destinations in their own store', () {
     Uri link(String route) =>
         Uri.https('shop.example', '/shop/', {'mobishop_page': route});
