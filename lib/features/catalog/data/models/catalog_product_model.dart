@@ -42,7 +42,6 @@ class CatalogProductModel extends CatalogProduct {
     super.variations,
     super.sizeChart,
     super.hasSizeGuideService,
-    super.hasSizeGuideRevisionFile,
   });
 
   factory CatalogProductModel.fromJson(Map<String, dynamic> json) {
@@ -96,22 +95,11 @@ class CatalogProductModel extends CatalogProduct {
       attributes: _parseAttributes(json['attributes']),
       variations: _parseVariations(json['variations']),
       sizeChart: parseSizeChart(json['extensions']),
-      hasSizeGuideService: hasMeasurementService(json['extensions']),
-      hasSizeGuideRevisionFile: hasRevisionFile(json['extensions']),
+      hasSizeGuideService:
+          json['extensions'] is Map &&
+          (json['extensions'] as Map).containsKey('kidia_size_chart'),
     );
   }
-
-  // Only the legacy extension provides an extra revisions file. Other
-  // storefronts use the standard product update channel.
-  static bool hasRevisionFile(Object? extensions) =>
-      extensions is Map &&
-      extensions.containsKey('kidia_size_chart') &&
-      !extensions.containsKey('woomobile_size_chart');
-
-  static bool hasMeasurementService(Object? extensions) =>
-      extensions is Map &&
-      (extensions.containsKey('woomobile_size_chart') ||
-          extensions.containsKey('kidia_size_chart'));
 
   static final _centimeters = RegExp(
     r'^[0-9٠-٩۰-۹]+(?:[.,٫][0-9٠-٩۰-۹]+)?'
@@ -122,9 +110,7 @@ class CatalogProductModel extends CatalogProduct {
   /// must never create a chart or cause an otherwise usable product to fail.
   static CatalogSizeChart? parseSizeChart(Object? extensions) {
     if (extensions is! Map) return null;
-    final chart = extensions.containsKey('woomobile_size_chart')
-        ? extensions['woomobile_size_chart']
-        : extensions['kidia_size_chart'];
+    final chart = extensions['kidia_size_chart'];
     if (chart is! Map || chart['unit'] != 'cm') return null;
     final names = CatalogJson.list(chart['columns']);
     if (names.isEmpty || names.any((c) => c is! String || c.trim().isEmpty)) {
@@ -227,7 +213,6 @@ class CatalogProductModel extends CatalogProduct {
       variations: variations,
       sizeChart: sizeChart,
       hasSizeGuideService: hasSizeGuideService,
-      hasSizeGuideRevisionFile: hasSizeGuideRevisionFile,
     );
   }
 

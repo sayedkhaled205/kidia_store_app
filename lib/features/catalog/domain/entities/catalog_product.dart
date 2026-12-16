@@ -48,7 +48,6 @@ class CatalogProduct {
     this.variations = const <CatalogVariation>[],
     this.sizeChart,
     this.hasSizeGuideService = false,
-    this.hasSizeGuideRevisionFile = false,
   });
 
   final int id;
@@ -84,7 +83,6 @@ class CatalogProduct {
   final List<CatalogVariation> variations;
   final CatalogSizeChart? sizeChart;
   final bool hasSizeGuideService;
-  final bool hasSizeGuideRevisionFile;
 
   CatalogImage? get primaryImage => images.isEmpty ? null : images.first;
   bool get hasVariations => variations.isNotEmpty || type == 'variable';

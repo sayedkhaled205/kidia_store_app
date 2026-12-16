@@ -27,6 +27,47 @@ class CaptureRepository implements CatalogRepository {
 }
 
 void main() {
+  test('product shares map to one product on this exact store only', () {
+    const store = 'https://shop.example/kids/';
+    const shared = 'https://shop.example/kids/app/product/656217';
+    for (final link in [
+      shared,
+      '$shared/',
+      '$shared?utm_source=wa#promo',
+      '$shared?mobishop_page=%2Fcheckout',
+    ]) {
+      expect(
+        AppPageLink.productLocation(Uri.parse(link), store),
+        '/product/656217',
+      );
+      expect(AppPageLink.fromStoreUrl(link, store), '/product/656217');
+    }
+    for (final link in [
+      'http://shop.example/kids/app/product/42',
+      'https://other.example/kids/app/product/42',
+      'https://shop.example:8443/kids/app/product/42',
+      'https://name@shop.example/kids/app/product/42',
+      'https://shop.example/app/product/42',
+      'https://shop.example/kids/app/product/0',
+      'https://shop.example/kids/app/product/01',
+      'https://shop.example/kids/app/product/-1',
+      'https://shop.example/kids/app/product/9999999999999999999',
+      'https://shop.example/kids/app/product/42/checkout',
+      'https://shop.example/kids/app/product/42%2Fcheckout',
+      'https://shop.example/kids/product/42',
+      '/kids/app/product/42',
+    ]) {
+      expect(
+        AppPageLink.productLocation(Uri.parse(link), store),
+        isNull,
+        reason: link,
+      );
+      expect(AppPageLink.fromStoreUrl(link, store), isNull, reason: link);
+    }
+    const old = 'https://shop.example/kids/?mobishop_page=%2Fproduct%2F42';
+    expect(AppPageLink.fromStoreUrl(old, store), '/product/42');
+    expect(AppPageLink.productLocation(Uri.parse(old), store), isNull);
+  });
   test('links open only safe destinations in their own store', () {
     Uri link(String route) =>
         Uri.https('shop.example', '/shop/', {'mobishop_page': route});

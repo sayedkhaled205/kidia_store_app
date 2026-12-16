@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mobishop_store_app/app/app.dart';
 import 'package:mobishop_store_app/app/app_router.dart';
+import 'package:mobishop_store_app/app/footer_navigation_icon.dart';
 import 'package:mobishop_store_app/app/main_shell.dart';
 import 'package:mobishop_store_app/app/app_startup_provider.dart';
 import 'package:mobishop_store_app/core/config/app_config.dart';
@@ -79,6 +80,74 @@ void main() {
   }
 
   for (final locale in [const Locale('en'), const Locale('ar')]) {
+    testWidgets('footer keeps five centered tabs and a two-tone flame in ${locale.languageCode}', (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(360, 800);
+      addTearDown(tester.view.reset);
+      final router = createAppRouter();
+      const ids = ['home', 'categories', 'sale', 'wishlist', 'account'];
+      await _pumpStartedApp(
+        tester,
+        router: router,
+        locale: locale,
+        catalogRepository: _DiscountsCatalogRepository(),
+        homeLayout: _navigationLayout(
+          'home',
+          height: 64,
+          iconSize: 24,
+          items: ids,
+          saleIconVariant: 'flame',
+          saleIconColor: '#256B73',
+          saleUseCustomIconColor: true,
+          iconSettings: const {
+            'sale_use_custom_icon_fill_color': true,
+            'sale_icon_fill_color': '#FFC21A',
+            'wishlist_use_custom_icon_color': true,
+            'wishlist_icon_color': '#993311',
+            'account_use_custom_icon_fill_color': true,
+            'account_icon_fill_color': '#33EECC',
+          },
+        ),
+        catalogLayout: CmsPageLayout.fallback('catalog'),
+      );
+
+      for (final selected in [false, true]) {
+        if (selected) {
+          await tester.tap(find.byKey(const Key('cms-bottom-nav-sale')));
+          await tester.pumpAndSettle();
+          expect(router.routeInformationProvider.value.uri.path, '/discounts');
+        }
+        final footer = tester.getRect(find.byKey(const Key('cms-bottom-navigation-size')));
+        final width = footer.width / 5;
+        final centerY = tester.getCenter(find.byKey(const Key('cms-bottom-nav-icon-box-home'))).dy;
+        for (final (index, id) in ids.indexed) {
+          final box = find.byKey(Key('cms-bottom-nav-icon-box-$id'));
+          final column = locale.languageCode == 'ar' ? 4 - index : index;
+          final center = tester.getCenter(box);
+          expect(center.dx, closeTo(footer.left + (column + .5) * width, .001));
+          expect(center.dy, closeTo(centerY, .001));
+          expect(tester.getSize(box), const Size.square(28));
+          expect(tester.getSize(find.byKey(Key('cms-bottom-nav-$id'))).width, closeTo(width, .001));
+          if (id == 'sale') {
+            final paint = find.descendant(of: box, matching: find.byType(CustomPaint));
+            final flame = tester.widget<CustomPaint>(paint).painter! as FooterFlamePainter;
+            expect(tester.getCenter(paint), center);
+            expect(flame.outline, const Color(0xFF256B73));
+            expect(flame.fill, const Color(0xFFFFC21A));
+            expect(flame.selected, selected);
+          } else {
+            final glyph = find.descendant(of: box, matching: find.byType(Icon));
+            // Scaling about the center can introduce floating-point rounding.
+            expect(tester.getCenter(glyph), offsetMoreOrLessEquals(center, epsilon: 1e-9));
+            if (id == 'wishlist') expect(tester.widget<Icon>(glyph).color, const Color(0xFF993311));
+            if (id == 'account') expect(tester.widget<Icon>(glyph).color, const Color(0xFF33EECC));
+          }
+        }
+        expect(tester.takeException(), isNull);
+      }
+      await _disposeApp(tester, router);
+    });
+
     testWidgets('configured Discounts opens only sale products in ${locale.languageCode}', (
       tester,
     ) async {
@@ -334,6 +403,71 @@ void main() {
 
     await tester.pumpWidget(const SizedBox.shrink());
   });
+
+  // Run with --dart-define=STORE_URL=https://shop.example and mock data.
+  if (AppConfig.hasConfiguredStore && !AppConfig.isCmsPreview) {
+    testWidgets('shared product opens on cold and warm launches and returns Home', (
+      tester,
+    ) async {
+      final store = AppConfig.apiBaseUrl.replaceAll(RegExp(r'/+$'), '');
+      tester.platformDispatcher.defaultRouteNameTestValue =
+          '$store/app/product/656217';
+      addTearDown(tester.platformDispatcher.clearDefaultRouteNameTestValue);
+      final router = createAppRouter();
+      await _pumpStartedApp(
+        tester,
+        router: router,
+        homeLayout: CmsPageLayout.fallback('home'),
+        productLayout: CmsPageLayout.fallback('product'),
+        homeContent: HomeLayout(
+          version: 1,
+          page: 'home',
+          locale: 'ar',
+          updatedAt: DateTime(2026),
+          blocks: const [],
+        ),
+      );
+
+      void expectProduct(int id) {
+        expect(router.routerDelegate.currentConfiguration.uri.toString(), '/product/$id');
+        final screen = tester.widget<ProductDetailScreen>(find.byType(ProductDetailScreen));
+        expect(screen.productId, id);
+      }
+
+      expectProduct(656217);
+      // A chart, photo viewer or other pageless product overlay must go
+      // away when another shared product replaces the underlying page.
+      const oldChart = Key('open-chart-of-first-product');
+      final navigator = Navigator.of(
+        tester.element(find.byType(ProductDetailScreen)),
+      );
+      navigator.push<void>(
+        MaterialPageRoute<void>(
+          builder: (_) => const Scaffold(key: oldChart),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(oldChart), findsOneWidget);
+      await router.routeInformationProvider.didPushRouteInformation(
+        RouteInformation(uri: Uri.parse('$store/app/product/42?utm_source=wa')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(oldChart), findsNothing);
+      expectProduct(42);
+      expect(await router.routerDelegate.popRoute(), isTrue);
+      await tester.pumpAndSettle();
+      expect(find.byType(HomePage), findsOneWidget);
+
+      await router.routeInformationProvider.didPushRouteInformation(
+        RouteInformation(uri: Uri.parse('https://another.invalid/product/42')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(HomePage), findsOneWidget);
+      expect(find.byType(ProductDetailScreen), findsNothing);
+      expect(tester.takeException(), isNull);
+      await _disposeApp(tester, router);
+    });
+  }
 
   testWidgets('product CMS action opens the real product details screen', (
     tester,
@@ -837,6 +971,7 @@ CmsPageLayout _navigationLayout(
   String? saleIconVariant,
   String? saleIconColor,
   bool? saleUseCustomIconColor,
+  Map<String, dynamic> iconSettings = const {},
   List<String> items = const <String>[
     'home',
     'categories',
@@ -884,6 +1019,7 @@ CmsPageLayout _navigationLayout(
         'sale_icon_variant': ?saleIconVariant,
         'sale_icon_color': ?saleIconColor,
         'sale_use_custom_icon_color': ?saleUseCustomIconColor,
+        ...iconSettings,
       },
     ),
   );

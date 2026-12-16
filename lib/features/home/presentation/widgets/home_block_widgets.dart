@@ -11,7 +11,6 @@ import 'package:mobishop_store_app/features/search/presentation/voice_search_dia
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:mobishop_store_app/shared/widgets/common/image_page_scroll_physics.dart';
-import '../providers/home_providers.dart' show isNativeWooHome;
 import 'package:mobishop_store_app/shared/widgets/common/carousel_arrow_layout.dart';
 import 'package:flutter/services.dart';
 import 'package:mobishop_store_app/features/home/domain/entities/home_block.dart';
@@ -336,6 +335,10 @@ class AppHeaderBlockWidget extends StatelessWidget {
   }
 }
 
+// Two adjacent promos share an 8 dp gap. HomeBlockFrame still applies the
+// layout's own spacing around each block.
+const double _promoVerticalInset = 4;
+
 class HeroSliderBlockWidget extends StatefulWidget {
   const HeroSliderBlockWidget({
     required this.block,
@@ -456,11 +459,9 @@ class _HeroSliderBlockWidgetState extends State<HeroSliderBlockWidget>
     final ColorScheme colorScheme = Theme.of(context).colorScheme;
 
     return Padding(
-      padding: EdgeInsets.fromLTRB(
-        widget.block.horizontalPadding,
-        12,
-        widget.block.horizontalPadding,
-        8,
+      padding: EdgeInsets.symmetric(
+        horizontal: widget.block.horizontalPadding,
+        vertical: _promoVerticalInset,
       ),
       child: Column(
         children: [
@@ -472,9 +473,7 @@ class _HeroSliderBlockWidgetState extends State<HeroSliderBlockWidget>
                 fit: StackFit.expand,
                 children: <Widget>[
                   PageView.builder(
-                    physics: isNativeWooHome
-                        ? const ImagePageScrollPhysics()
-                        : null,
+                    physics: const ImagePageScrollPhysics(),
                     scrollBehavior: const MaterialScrollBehavior().copyWith(
                       dragDevices: {
                         PointerDeviceKind.touch,
@@ -515,7 +514,7 @@ class _HeroSliderBlockWidgetState extends State<HeroSliderBlockWidget>
           if (widget.block.showIndicators &&
               widget.block.items.length > 1 &&
               widget.block.indicatorPosition == 'below') ...[
-            const SizedBox(height: 10),
+            const SizedBox(height: 6),
             _indicators(colorScheme),
           ],
         ],
@@ -1736,7 +1735,10 @@ class ImageBannerBlockWidget extends StatelessWidget {
     );
 
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+      padding: const EdgeInsets.symmetric(
+        horizontal: 16,
+        vertical: _promoVerticalInset,
+      ),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(block.borderRadius),
         child: Material(
@@ -2093,14 +2095,24 @@ class ProductGridBlockWidget extends ConsumerWidget {
         trailingItem: trailingItem,
         onAction: onAction,
         block: ProductCarouselBlock(
-          id: block.id, enabled: block.enabled, presentation: block.presentation,
-          title: block.title, subtitle: block.subtitle, items: block.items,
-          showViewAll: false, viewAllLabel: block.viewAllLabel,
-          viewAllAction: block.viewAllAction, cardStyle: block.cardStyle,
-          itemWidth: block.itemWidth, imageRatio: block.imageRatio,
-          cardRadius: block.cardRadius, showName: block.showName,
-          showPrice: block.showPrice, showRegularPrice: block.showRegularPrice,
-          showBadge: block.showBadge, showRating: block.showRating,
+          id: block.id,
+          enabled: block.enabled,
+          presentation: block.presentation,
+          title: block.title,
+          subtitle: block.subtitle,
+          items: block.items,
+          showViewAll: false,
+          viewAllLabel: block.viewAllLabel,
+          viewAllAction: block.viewAllAction,
+          cardStyle: block.cardStyle,
+          itemWidth: block.itemWidth,
+          imageRatio: block.imageRatio,
+          cardRadius: block.cardRadius,
+          showName: block.showName,
+          showPrice: block.showPrice,
+          showRegularPrice: block.showRegularPrice,
+          showBadge: block.showBadge,
+          showRating: block.showRating,
           quickAddEnabled: block.quickAddEnabled,
           contentBottomPadding: block.contentBottomPadding,
           imageSwipeEnabled: block.imageSwipeEnabled,
@@ -2193,7 +2205,8 @@ class ProductGridBlockWidget extends ConsumerWidget {
                     );
 
                 return GridView.builder(
-                  itemCount: block.items.length + (trailingItem == null ? 0 : 1),
+                  itemCount:
+                      block.items.length + (trailingItem == null ? 0 : 1),
                   shrinkWrap: true,
                   physics: const NeverScrollableScrollPhysics(),
                   gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(

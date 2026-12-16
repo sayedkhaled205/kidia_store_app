@@ -128,8 +128,6 @@ ProviderContainer _start(_Store store, AppDesignBundle58 Function() design) {
   SharedPreferences.setMockInitialValues({});
   final container = ProviderContainer(
     overrides: [
-      // Match the build store to the saved Woo design and mock transport.
-      homeStoreUrlProvider.overrideWithValue(appDesignOrigin58),
       portableAppDesign58Provider.overrideWith((_) => design()),
       catalogStoreApiClientProvider.overrideWithValue(
         PublicCatalogCache(store, store: appDesignOrigin58),

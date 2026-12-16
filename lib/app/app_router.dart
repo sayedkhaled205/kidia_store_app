@@ -1,9 +1,11 @@
 import 'package:mobishop_store_app/features/wishlist/application/wishlist_access_provider.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../core/config/app_config.dart';
+import '../core/push/app_page_link.dart';
 import '../core/commerce/commerce_connection.dart';
 import '../core/commerce/hosted_commerce_destination297.dart';
 import 'hosted_commerce_screen297.dart';
@@ -76,6 +78,20 @@ GoRouter createAppRouter({
   return GoRouter(
     initialLocation: initialLocation,
     redirect: (context, state) {
+      // Flutter passes both a cold launch URI and later platform links here.
+      // Strip the external origin before entering the normal Home > Product
+      // stack so startup, the back button and product state stay consistent.
+      final uri = state.uri;
+      if (!kIsWeb &&
+          !AppConfig.isCmsPreview &&
+          (uri.hasScheme || uri.hasAuthority)) {
+        if (uri.scheme == 'mobishop-store-app' &&
+            uri.host == 'auth' &&
+            uri.path == '/social-callback') {
+          return null;
+        }
+        return AppPageLink.productLocation(uri, AppConfig.apiBaseUrl) ?? '/';
+      }
       if (AppConfig.isCmsPreview ||
           AppConfig.commercePlatform == CommercePlatform.wooCommerce) {
         return null;
@@ -160,108 +176,129 @@ GoRouter createAppRouter({
                   ),
                   GoRoute(
                     path: 'product/:productId',
-                    builder: (context, state) {
+                    pageBuilder: (context, state) {
+                      // GoRouter normally reuses the same page key for different
+                      // IDs on this path. Keep the stack entry unique as well
+                      // so a second shared link drops the previous product's
+                      // chart and gallery, even if an overlay was still open.
+                      final key = ValueKey((
+                        state.pageKey,
+                        state.pathParameters['productId'],
+                      ));
                       final String productId =
                           state.pathParameters['productId'] ?? '';
                       final int? parsedProductId = _positiveId(productId);
 
                       if (parsedProductId == null) {
-                        return const CommerceRouteDestination(
-                          icon: Icons.shopping_bag_outlined,
-                          title: 'تفاصيل المنتج',
-                          description: 'لم يتم تحديد منتج صالح.',
+                        return MaterialPage<void>(
+                          key: key,
+                          name: state.path,
+                          child: const CommerceRouteDestination(
+                            icon: Icons.shopping_bag_outlined,
+                            title: 'تفاصيل المنتج',
+                            description: 'لم يتم تحديد منتج صالح.',
+                          ),
                         );
                       }
 
-                      return _PageAvailabilityGate(
-                        page: 'product',
-                        child: Consumer(
-                          builder: (context, ref, child) {
-                            final addToCart = ref.read(
-                              addProductPurchaseSelectionProvider,
-                            );
-                            final wishlist = ref.watch(
-                              wishlistRepositoryProvider,
-                            );
-                            return ProductDetailScreen(
-                              productId: parsedProductId,
-                              repository: ref.watch(catalogRepositoryProvider),
-                              wishlistIdentity: wishlist,
-                              onAddToCart:
-                                  (
-                                    product_selection.ProductPurchaseSelection
-                                    selection,
-                                  ) async {
-                                    final result = await addToCart(
-                                      cart_selection.ProductPurchaseSelection(
-                                        productId:
-                                            selection.variationId ??
-                                            selection.productId,
-                                        quantity: selection.quantity,
-                                        catalogProductId: selection.productId,
-                                        variantId: selection.variationId,
-                                        variation: selection
-                                            .selectedAttributes
-                                            .entries
-                                            .map(
-                                              (entry) => CartItemVariation(
-                                                attribute: entry.key,
-                                                value: entry.value,
-                                              ),
-                                            )
-                                            .toList(growable: false),
-                                      ),
-                                    );
-                                    if (!result.succeeded) {
-                                      throw StateError(
-                                        result.message ??
-                                            'تعذر إضافة المنتج إلى السلة.',
+                      return MaterialPage<void>(
+                        key: key,
+                        name: state.path,
+                        child: _PageAvailabilityGate(
+                          page: 'product',
+                          child: Consumer(
+                            builder: (context, ref, child) {
+                              final addToCart = ref.read(
+                                addProductPurchaseSelectionProvider,
+                              );
+                              final wishlist = ref.watch(
+                                wishlistRepositoryProvider,
+                              );
+                              return ProductDetailScreen(
+                                productId: parsedProductId,
+                                repository: ref.watch(
+                                  catalogRepositoryProvider,
+                                ),
+                                wishlistIdentity: wishlist,
+                                onAddToCart:
+                                    (
+                                      product_selection.ProductPurchaseSelection
+                                      selection,
+                                    ) async {
+                                      final result = await addToCart(
+                                        cart_selection.ProductPurchaseSelection(
+                                          productId:
+                                              selection.variationId ??
+                                              selection.productId,
+                                          quantity: selection.quantity,
+                                          catalogProductId: selection.productId,
+                                          variantId: selection.variationId,
+                                          variation: selection
+                                              .selectedAttributes
+                                              .entries
+                                              .map(
+                                                (entry) => CartItemVariation(
+                                                  attribute: entry.key,
+                                                  value: entry.value,
+                                                ),
+                                              )
+                                              .toList(growable: false),
+                                        ),
                                       );
-                                    }
-                                  },
-                              isWishlisted: (int productId) async {
-                                final ids = await wishlist.loadProductIds();
-                                return ids.contains(productId);
-                              },
-                              onWishlistToggle: (product) async {
-                                final access = ref.read(wishlistAccessProvider);
-                                if (access.loading) return false;
-                                var addAfterSignIn = false;
-                                if (access.requiresSignIn && !access.signedIn) {
-                                  final signedIn = await context.push<bool>(
-                                    '/auth',
-                                  );
-                                  if (!context.mounted || signedIn != true) {
-                                    return false;
-                                  }
-                                  final current = ref.read(
+                                      if (!result.succeeded) {
+                                        throw StateError(
+                                          result.message ??
+                                              'تعذر إضافة المنتج إلى السلة.',
+                                        );
+                                      }
+                                    },
+                                isWishlisted: (int productId) async {
+                                  final ids = await wishlist.loadProductIds();
+                                  return ids.contains(productId);
+                                },
+                                onWishlistToggle: (product) async {
+                                  final access = ref.read(
                                     wishlistAccessProvider,
                                   );
-                                  if (current.loading || !current.signedIn) {
-                                    return false;
+                                  if (access.loading) return false;
+                                  var addAfterSignIn = false;
+                                  if (access.requiresSignIn &&
+                                      !access.signedIn) {
+                                    final signedIn = await context.push<bool>(
+                                      '/auth',
+                                    );
+                                    if (!context.mounted || signedIn != true) {
+                                      return false;
+                                    }
+                                    final current = ref.read(
+                                      wishlistAccessProvider,
+                                    );
+                                    if (current.loading || !current.signedIn) {
+                                      return false;
+                                    }
+                                    addAfterSignIn = true;
                                   }
-                                  addAfterSignIn = true;
-                                }
-                                final repository = ref.read(
-                                  wishlistRepositoryProvider,
-                                );
-                                var saved = false;
-                                await repository.updateProductIds((ids) {
-                                  saved =
-                                      addAfterSignIn ||
-                                      !ids.contains(product.id);
-                                  return saved
-                                      ? (ids.contains(product.id)
-                                            ? ids
-                                            : <int>[product.id, ...ids])
-                                      : ids
-                                            .where((id) => id != product.id)
-                                            .toList();
-                                });
-                                return saved;
-                              },
-                            );
-                          },
+                                  final repository = ref.read(
+                                    wishlistRepositoryProvider,
+                                  );
+                                  var saved = false;
+                                  await repository.updateProductIds((ids) {
+                                    saved =
+                                        addAfterSignIn ||
+                                        !ids.contains(product.id);
+                                    return saved
+                                        ? (ids.contains(product.id)
+                                              ? ids
+                                              : <int>[product.id, ...ids])
+                                        : ids
+                                              .where((id) => id != product.id)
+                                              .toList();
+                                  });
+                                  return saved;
+                                },
+                              );
+                            },
+                          ),
                         ),
                       );
                     },
@@ -306,11 +343,15 @@ GoRouter createAppRouter({
                         );
                       }
 
+                      final String name = catalogFilterLabel(
+                        state.uri.queryParameters['name'],
+                      );
                       return _PageAvailabilityGate(
                         page: 'catalog',
                         child: CatalogProductListScreen(
                           request: CatalogProductListRequest(
                             brandId: parsedBrandId,
+                            title: name.length <= 200 ? name : '',
                           ),
                         ),
                       );
@@ -336,8 +377,8 @@ GoRouter createAppRouter({
                         if (tagId == null) {
                           return const CommerceRouteDestination(
                             icon: Icons.sell_outlined,
-                            title: 'منتجات الوسم',
-                            description: 'لم يتم تحديد وسم صالح.',
+                            title: 'منتجات حسب النوع',
+                            description: 'لم يتم تحديد نوع منتج صالح.',
                           );
                         }
 
@@ -495,7 +536,8 @@ GoRouter createAppRouter({
                   page: 'catalog',
                   child: CatalogProductListScreen(
                     request: CatalogProductListRequest(
-                      title: Localizations.localeOf(context).languageCode == 'ar'
+                      title:
+                          Localizations.localeOf(context).languageCode == 'ar'
                           ? 'التخفيضات'
                           : 'Discounts',
                       collection: 'on_sale',

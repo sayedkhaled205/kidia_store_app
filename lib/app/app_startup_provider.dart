@@ -1,7 +1,9 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/commerce/commerce_connection.dart';
 import '../core/config/app_config.dart';
 import '../core/app_design/app_design_providers58.dart';
 import '../features/home/presentation/providers/home_providers.dart';
@@ -41,17 +43,19 @@ final appStartupProvider = FutureProvider<void>((ref) async {
   } catch (error) {
     throw AppStartupBrandingException(error);
   }
-  if (!ref.mounted || !splash.enabled) return;
-  // The native launcher already shows the merchant's mark. Only the setup
-  // wizard's unedited logo-only preset duplicates it. A custom presentation,
-  // a remote splash and an edited duration keep their configured hold.
-  if (design != null &&
-      ref.read(nativeHomeOriginProvider) != null &&
-      identical(ref.read(portableAppDesign58Provider), design) &&
-      splash.isLauncherLogoPreset(design.identity)) {
-    return;
-  }
-  await Future<void>.delayed(splash.duration);
+  if (!splash.enabled) return;
+  // Kidia already shows its launch icon while the native engine starts.
+  // Retire the original extra 1.3 s logo hold for that embedded storefront.
+  // An edited duration, a remote splash, or a different store stays opt-in.
+  final nativeLaunchOnly =
+      !kIsWeb &&
+      (defaultTargetPlatform == TargetPlatform.android ||
+          defaultTargetPlatform == TargetPlatform.iOS) &&
+      design != null &&
+      design.platform == CommercePlatform.wooCommerce &&
+      design.storeOrigin.toString() == 'https://kidiastore.com' &&
+      splash.duration == const Duration(milliseconds: 1300);
+  if (!nativeLaunchOnly) await Future<void>.delayed(splash.duration);
 }, retry: (retryCount, error) => null);
 
 /// A branding-read failure, not permission to bypass store configuration,

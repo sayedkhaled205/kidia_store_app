@@ -3,31 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 
-import '../commerce/commerce_connection.dart';
 import '../config/app_config.dart';
-
-/// Android's public Home optimization supports root WooCommerce stores only.
-/// Check the original text, before a URI parser can collapse path segments.
-String? nativeHomeOrigin(String store) {
-  final match = RegExp(
-    r'^https://([a-zA-Z0-9.-]+)(?::443)?/?$',
-  ).firstMatch(store.trim());
-  if (match == null) return null;
-  final host = match[1]!.toLowerCase();
-  final parts = host.split('.');
-  if (host.length > 253 ||
-      parts.length < 2 ||
-      !RegExp(r'^[a-z]').hasMatch(parts.last) ||
-      parts.last == 'local' ||
-      parts.last == 'localhost' ||
-      parts.any(
-        (label) =>
-            !RegExp(r'^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$').hasMatch(label),
-      )) {
-    return null;
-  }
-  return 'https://$host';
-}
 
 typedef LaunchCoverBytes = ({String url, Uint8List bytes, DateTime validTill});
 
@@ -35,14 +11,9 @@ typedef LaunchCoverBytes = ({String url, Uint8List bytes, DateTime validTill});
 /// they changed since packaging. The normal shared cache owns all disk reads,
 /// coalescing and writes. No second request on a memory, disk or bundle hit.
 class LaunchCoverService extends FileService {
-  LaunchCoverService({required String origin, FileService? fallback})
-    : _origin = nativeHomeOrigin(origin),
-      _fallbackOverride = fallback;
+  LaunchCoverService({FileService? fallback}) : _fallbackOverride = fallback;
 
-  final String? _origin;
-  static String? get activeOrigin => _service?._origin;
-
-  static const _channel = MethodChannel('app.woomobile/home_cards');
+  static const _channel = MethodChannel('app.woomobile.kidia/home_cards');
   static LaunchCoverService? _service;
   final FileService? _fallbackOverride;
   late final FileService _fallback = _fallbackOverride ?? HttpFileService();
@@ -50,16 +21,13 @@ class LaunchCoverService extends FileService {
   final _age = Stopwatch();
 
   static void install(String store) {
-    final origin = nativeHomeOrigin(store);
     if (kIsWeb ||
-        AppConfig.isCmsPreview ||
-        origin == null ||
-        AppConfig.commercePlatform != CommercePlatform.wooCommerce ||
         defaultTargetPlatform != TargetPlatform.android ||
-        _service != null) {
+        _service != null ||
+        Uri.tryParse(store.trim())?.host != 'kidiastore.com') {
       return;
     }
-    final service = _service = LaunchCoverService(origin: origin);
+    final service = _service = LaunchCoverService();
     CachedNetworkImageProvider.defaultCacheManager = DeferredImageCache(
       () => CacheManager(Config(DefaultCacheManager.key, fileService: service)),
     );
@@ -103,13 +71,10 @@ class LaunchCoverService extends FileService {
     _emptyCache = emptyCache;
     _early.clear();
     _pending.clear();
-    if (_origin == null || urls is! List || urls.length > 2) return;
+    if (urls is! List || urls.length > 2) return;
     for (final url in urls.whereType<String>()) {
       if (url.length > 2048 ||
-          !url.startsWith('$_origin/wp-content/uploads/') ||
-          RegExp(r'%(?![89A-Fa-f][0-9A-Fa-f])').hasMatch(url) ||
-          url.contains('\\') ||
-          url.split('/').any((segment) => segment == '..' || segment == '.')) {
+          !url.startsWith('https://kidiastore.com/wp-content/uploads/')) {
         continue;
       }
       final uri = Uri.tryParse(url);

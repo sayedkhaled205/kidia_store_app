@@ -9,9 +9,8 @@ import 'package:mobishop_store_app/core/network/launch_cover_service.dart';
 import 'package:mobishop_store_app/features/home/data/home_image_prefetch.dart';
 import 'package:mobishop_store_app/shared/widgets/common/app_network_image.dart';
 
-const _url =
-    'https://merchant.example/wp-content/uploads/2026/cover-768x768.jpg';
-const _other = 'https://merchant.example/wp-content/uploads/2026/new.webp';
+const _url = 'https://kidiastore.com/wp-content/uploads/2026/cover-768x768.jpg';
+const _other = 'https://kidiastore.com/wp-content/uploads/2026/new.webp';
 
 class _NoNetwork extends FileService {
   @override
@@ -21,7 +20,7 @@ class _NoNetwork extends FileService {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  const channel = MethodChannel('app.woomobile/home_cards');
+  const channel = MethodChannel('app.woomobile.kidia/home_cards');
   final messenger =
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
   final bytes = base64Decode(
@@ -31,10 +30,7 @@ void main() {
   late List<String> calls;
 
   setUp(() {
-    service = LaunchCoverService(
-      origin: 'https://merchant.example',
-      fallback: _NoNetwork(),
-    );
+    service = LaunchCoverService(fallback: _NoNetwork());
     calls = [];
     messenger.setMockMethodCallHandler(channel, (call) async {
       expect(call.method, 'takeCover');
@@ -51,7 +47,7 @@ void main() {
 
   test('only a compact square cover reuses the reduced warm image', () {
     const square =
-        'https://merchant.example/wp-content/uploads/cover-768x768.jpg';
+        'https://kidiastore.com/wp-content/uploads/cover-768x768.jpg';
     final image = MemoryImage(bytes);
     final warm = HomeArtwork.displayImage(
       square,

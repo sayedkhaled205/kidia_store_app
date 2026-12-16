@@ -1,4 +1,3 @@
-import groovy.json.JsonSlurper
 import java.net.URI
 import java.security.MessageDigest
 import java.util.Base64
@@ -26,7 +25,8 @@ val loginDefines = (project.findProperty("dart-defines") as? String).orEmpty()
     .split(',').filter { it.isNotEmpty() }
     .map { String(Base64.getDecoder().decode(it), Charsets.UTF_8).split('=', limit = 2) }
     .filter { it.size == 2 }.associate { it[0] to it[1] }
-val loginHost = URI(loginDefines["STORE_URL"] ?: loginDefines["WOOCOMMERCE_BASE_URL"] ?: "https://unconfigured.invalid").host.orEmpty().lowercase()
+val storeUrl = URI(loginDefines["STORE_URL"] ?: loginDefines["WOOCOMMERCE_BASE_URL"] ?: "https://unconfigured.invalid")
+val loginHost = storeUrl.host.orEmpty().lowercase()
 val facebookAppId = loginDefines["NATIVE_FACEBOOK_APP_ID"].orEmpty()
 val facebookClientToken = loginDefines["NATIVE_FACEBOOK_CLIENT_TOKEN"].orEmpty()
 require((facebookAppId.isEmpty() && facebookClientToken.isEmpty()) ||
@@ -61,80 +61,28 @@ gradle.taskGraph.whenReady {
     }
 }
 
-// Public native startup is scoped to a saved Woo design on this exact host.
-// Leave local fixtures, subdirectory installs and other platforms unchanged.
-fun nativeHomeOrigin(value: String?): String? {
-    val match = Regex("https://([a-zA-Z0-9.-]+)(?::443)?/?").matchEntire(value?.trim() ?: return null)
-        ?: return null
-    val host = match.groupValues[1].lowercase()
-    val parts = host.split('.')
-    val label = Regex("[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
-    if (host.length > 253 || parts.size < 2 || parts.any { !it.matches(label) } ||
-        parts.last().first() !in 'a'..'z' || parts.last() in setOf("local", "localhost")
-    ) return null
-    return "https://$host"
-}
-
-// Mirror firstHomeCovers58 and homeProductBatchSize58. No extra reads for
-// manual selections, filtered collections, large pages or a hidden grid.
-fun nativeHomePageSize(design: Map<*, *>): Int {
-    val blocks = (design["home"] as? Map<*, *>)?.get("blocks") as? List<*> ?: return 0
-    for (block in blocks.filterIsInstance<Map<*, *>>()) {
-        if (block["enabled"] != true) continue
-        val query = block["catalog_query"] as? Map<*, *> ?: continue
-        if (query["kind"] != "products") continue
-        if (block["type"] != "product_grid" || query["mode"] != "latest" ||
-            query["sort"] != "newest" || query.keys != setOf("kind", "mode", "sort", "limit")
-        ) return 0
-        val data = block["data"] as? Map<*, *> ?: return 0
-        val settings = data["catalog_settings"] as? Map<*, *>
-        val initial = query["limit"] as? Int ?: return 0
-        if (initial !in 1..100) return 0
-        val size = if (settings == null && data["limit"] != "all") initial else {
-            val configured = settings?.get("products_per_page")?.toString()?.toIntOrNull() ?: initial
-            val cap = when (val limit = data["limit"]) {
-                "all" -> 100
-                null -> 8
-                else -> limit.toString().toIntOrNull() ?: return 0
-            }
-            minOf(configured, cap)
-        }
-        return size.takeIf { it in 1..24 } ?: 0
-    }
-    return 0
-}
-
-val nativeStore = nativeHomeOrigin(loginDefines["STORE_URL"])
-val savedDesign = runCatching {
-    val encoded = loginDefines["APP_DESIGN_BUNDLE"] ?: return@runCatching null
-    if (nativeStore == null || loginDefines["STORE_PLATFORM"] != "woocommerce" ||
-        loginDefines["CMS_PREVIEW"] == "true" || encoded.length !in 1..2097152
-    ) return@runCatching null
-    val json = String(Base64.getDecoder().decode(encoded), Charsets.UTF_8)
-    val design = JsonSlurper().parseText(json) as? Map<*, *> ?: return@runCatching null
-    design.takeIf {
-        it["schema_version"] == 1 && it["platform"] == "woocommerce" &&
-            nativeHomeOrigin(it["store_origin"] as? String) == nativeStore
-    }
-}.getOrNull()
-val launchOrigin = if (savedDesign != null) nativeStore.orEmpty() else ""
-val launchPageSize = savedDesign?.let { nativeHomePageSize(it) } ?: 0
-
 android {
     namespace = "com.mobishop.mobishop_store_app"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 
-    if (launchOrigin.isNotEmpty()) {
+    // Verified product URLs belong only to the Kidia store and its QA build.
+    // Both use the same FlutterActivity for cold starts and singleTop intents.
+    val kidiaPackage = "app.woomobile.store.s6990b322e39646bba188a1e472b6bf64"
+    if (storeApplicationId.get() in setOf(kidiaPackage, "$kidiaPackage.qa") &&
+        storeUrl.scheme == "https" && loginHost == "kidiastore.com" &&
+        storeUrl.port in setOf(-1, 443) && storeUrl.rawUserInfo == null &&
+        storeUrl.rawPath.orEmpty().trimEnd('/').isEmpty() &&
+        storeUrl.rawQuery == null && storeUrl.rawFragment == null
+    ) {
         sourceSets.configureEach {
             if (name in setOf("release", "debug", "profile")) {
-                manifest.srcFile("src/nativeHome/AndroidManifest.xml")
+                manifest.srcFile("src/kidia/AndroidManifest.xml")
             }
         }
     }
 
     buildFeatures {
-        buildConfig = true
         // AGP 9 disables generated resource values by default. The app name
         // below is supplied through resValue, so this feature must stay on.
         resValues = true
@@ -147,8 +95,6 @@ android {
 
     defaultConfig {
         applicationId = storeApplicationId.get()
-        buildConfigField("String", "HOME_ORIGIN", "\"$launchOrigin\"")
-        buildConfigField("int", "HOME_PAGE_SIZE", launchPageSize.toString())
         manifestPlaceholders["mobishopLoginScheme"] = "mobishop-login-$loginSuffix"
         manifestPlaceholders["facebookAppEnabled"] = facebookAppId.isNotEmpty().toString()
         // You can update the following values to match your application needs.

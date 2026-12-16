@@ -7,6 +7,7 @@ import 'package:mobishop_store_app/core/app_design/app_design_bundle58.dart';
 import 'package:mobishop_store_app/core/app_design/app_design_providers58.dart';
 import 'package:mobishop_store_app/core/app_design/application_identity_provider58.dart';
 import 'package:mobishop_store_app/core/commerce/commerce_connection.dart';
+import 'package:mobishop_store_app/core/config/app_config.dart';
 import 'package:mobishop_store_app/core/live_updates/native_live_updates_host.dart';
 import 'package:mobishop_store_app/core/live_updates/store_change_transport.dart';
 import 'package:mobishop_store_app/core/live_updates/store_live_updates.dart';
@@ -21,7 +22,7 @@ import 'package:mobishop_store_app/features/home/presentation/providers/home_pro
 import 'package:mobishop_store_app/features/page_builder/domain/cms_page_layout.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-const _origin = 'https://merchant.example';
+const _origin = 'https://kidiastore.com';
 
 class _Design extends Fake implements AppDesignBundle58 {
   @override
@@ -78,12 +79,10 @@ const _strip = QuickLinksBlock(
 );
 
 void main() {
+  // Use --dart-define=STORE_URL=https://kidiastore.com for the eligible case.
   // Both the revision and the catalog transports are local fakes.
-  for (final (stalled, configured, name) in [
-    (false, _origin, 'waits for a revision'),
-    (true, _origin, 'abandons a stalled check'),
-    (false, 'https://other.example', 'ignores a different store'),
-  ]) {
+  for (final stalled in [false, true]) {
+    final name = stalled ? 'abandons a stalled check' : 'waits for a revision';
     testWidgets('Home shortcut $name without repeating reads', (tester) async {
       SharedPreferences.setMockInitialValues({});
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
@@ -105,7 +104,6 @@ void main() {
       expect(updates.isReconciling, isTrue);
       final container = ProviderContainer(
         overrides: [
-          homeStoreUrlProvider.overrideWithValue(configured),
           applicationIdentity58Provider.overrideWithValue(null),
           portableAppDesign58Provider.overrideWithValue(design),
           cartBadgeCountProvider.overrideWithValue(0),
@@ -154,7 +152,8 @@ void main() {
       await tester.pump();
       expect(updates.isReconciling, isFalse);
       await tester.pump(const Duration(milliseconds: 450));
-      if (stalled || configured != _origin) {
+      if (stalled ||
+          Uri.tryParse(AppConfig.apiBaseUrl)?.host != 'kidiastore.com') {
         expect(catalog.lists, isEmpty);
       } else {
         expect(catalog.lists.single['category'], '87');

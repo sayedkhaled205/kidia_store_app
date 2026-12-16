@@ -5,6 +5,7 @@ import android.content.ContentProvider
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.database.Cursor
 import android.graphics.BitmapFactory
 import android.net.Uri
@@ -29,7 +30,7 @@ import java.util.concurrent.CompletableFuture
 // The loader starts its worker once per process. No engine, Dart isolate,
 // customer session or request is created here. Background services and
 // devices that do not yet report foreground state use the Activity fallback.
-class StoreLaunchProvider : ContentProvider() {
+class KidiaLaunchProvider : ContentProvider() {
     override fun onCreate(): Boolean {
         val app = context?.applicationContext ?: return false
         val process = ActivityManager.RunningAppProcessInfo()
@@ -52,11 +53,12 @@ class StoreLaunchProvider : ContentProvider() {
 }
 
 class MainActivity : FlutterActivity() {
-    private val nativeHome: Boolean get() = BuildConfig.HOME_ORIGIN.isNotEmpty()
+    private val isKidia: Boolean get() =
+        packageName == KIDIA_PACKAGE || packageName == "$KIDIA_PACKAGE.qa"
 
     override fun attachBaseContext(newBase: Context) {
         super.attachBaseContext(newBase)
-        if (nativeHome) {
+        if (isKidia) {
             // Overlap the release library load with Android window setup.
             // FlutterActivity still owns the engine, routes and plugin setup.
             // No Dart code or network request starts from this hook.
@@ -65,16 +67,27 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        if (nativeHome && savedInstanceState == null &&
-            BuildConfig.HOME_PAGE_SIZE in 1..24 && intent?.data == null &&
-            (intent?.action == null || intent?.action == Intent.ACTION_MAIN)
+        if (isKidia && savedInstanceState == null
         ) {
-            // Never let incoming links choose a destination or start a read.
-            runCatching { LaunchCards.start(applicationContext) }
+            // Only the Kidia HTTPS origin receives this manifest overlay.
+            runCatching {
+                val info = packageManager.getApplicationInfo(packageName, PackageManager.GET_META_DATA)
+                if (info.metaData?.getBoolean("app.woomobile.kidia.PRELOAD_HOME_CARDS") == true) {
+                    val link = intent?.data
+                    if (link == null && (intent?.action == null || intent?.action == Intent.ACTION_MAIN)) {
+                        LaunchCards.start(app = applicationContext)
+                    } else if (link != null && intent?.action == Intent.ACTION_VIEW &&
+                        link.scheme == "https" && link.encodedAuthority in setOf("kidiastore.com", "kidiastore.com:443")) {
+                        // Only a numeric product ID can select a different public read.
+                        val match = Regex("/app/product/([1-9][0-9]{0,18})/?").matchEntire(link.encodedPath.orEmpty())
+                        match?.groupValues?.get(1)?.toLongOrNull()?.let { LaunchCards.start(it) }
+                    }
+                }
+            }
         }
         super.onCreate(savedInstanceState)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-            nativeHome && savedInstanceState == null && renderMode == RenderMode.surface
+            isKidia && savedInstanceState == null && renderMode == RenderMode.surface
         ) {
             // FlutterActivity already defers the first surface draw until Flutter
             // has painted. Reveal that frame as soon as Android hands off the
@@ -88,12 +101,16 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
-        if (nativeHome) {
-            MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "app.woomobile/home_cards")
+        if (isKidia) {
+            MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "app.woomobile.kidia/home_cards")
                 .setMethodCallHandler { call, result ->
                     when (call.method) {
-                        "take" -> LaunchCards.take(call.arguments as? Int, result)
+                        "take" -> LaunchCards.take(null, result)
                         "takeCover" -> LaunchCards.takeCover(call.arguments as? String, result)
+                        "takeProduct" -> {
+                            val id = (call.arguments as? Number)?.toLong()
+                            if (id != null && id > 0) LaunchCards.take(id, result) else result.success(null)
+                        }
                         else -> result.notImplemented()
                     }
                 }
@@ -101,11 +118,14 @@ class MainActivity : FlutterActivity() {
     }
 }
 
+private const val KIDIA_PACKAGE = "app.woomobile.store.s6990b322e39646bba188a1e472b6bf64"
+
 // No endpoint or credentials can be supplied by a deep link or Dart caller.
 // State lives on the main thread. The worker never holds an Activity.
 private object LaunchCards {
-    private val endpoint = BuildConfig.HOME_ORIGIN + "/wp-json/wc/store/v1/products" +
-        "?page=1&per_page=" + BuildConfig.HOME_PAGE_SIZE + "&orderby=date&order=desc" +
+    private const val PRODUCTS = "https://kidiastore.com/wp-json/wc/store/v1/products"
+    private const val ENDPOINT = PRODUCTS +
+        "?page=1&per_page=12&orderby=date&order=desc" +
         "&_fields=id%2Cname%2Cprices%2Cimages%2Cis_in_stock%2Caverage_rating%2Creview_count%2Cbrands%2Cextensions"
     private const val MAX_BYTES = 512 * 1024
     private const val LIFETIME_MS = 5000L
@@ -114,26 +134,30 @@ private object LaunchCards {
     private var expires = 0L
     private var pending: CompletableFuture<Map<String, Any>?>? = null
 
+    private var productId: Long? = null
     private val availableCovers = mutableSetOf<String>()
 
-    fun start(app: Context) {
+    fun start(id: Long? = null, app: Context? = null) {
         if (started) return
         started = true
+        productId = id
         val deadline = SystemClock.elapsedRealtime() + LIFETIME_MS
         expires = deadline
         pending = CompletableFuture.supplyAsync {
             // Let Android schedule the normal Flutter preference-file load
             // during engine setup. Do not read keys, wait for data or write.
-            runCatching { app.getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE) }
+            if (app != null && id == null) {
+                runCatching { app.getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE) }
+            }
             // Only a missing cache directory proves there are no persisted photos.
             // Probe it on the worker, never on the Activity thread. An unknown
             // state keeps the normal disk-first behaviour.
-            val firstRun = runCatching {
+            val firstRun = app != null && id == null && runCatching {
                 val dir = app.cacheDir
                 dir.isDirectory && dir.canRead() &&
                     dir.list()?.contains("libCachedImageData") == false
             }.getOrDefault(false)
-            val data = runCatching { fetch(deadline) }.getOrNull()
+            val data = runCatching { fetch(deadline, id) }.getOrNull()
             if (firstRun && data != null) data + ("emptyCoverCache" to true) else data
         }
         main.postDelayed({
@@ -142,8 +166,8 @@ private object LaunchCards {
         }, LIFETIME_MS)
     }
 
-    fun take(pageSize: Int?, result: MethodChannel.Result) {
-        if (pageSize != BuildConfig.HOME_PAGE_SIZE) return result.success(null)
+    fun take(id: Long?, result: MethodChannel.Result) {
+        if (id != productId) return result.success(null)
         val request = pending
         pending = null
         if (request == null || SystemClock.elapsedRealtime() >= expires) {
@@ -153,8 +177,10 @@ private object LaunchCards {
         request.whenComplete { value, _ ->
             main.post {
                 val packet = value?.takeIf { SystemClock.elapsedRealtime() < expires }
-                val keys = packet?.get("coverUrls") as? List<*>
-                keys?.forEach { if (it is String) availableCovers.add(it) }
+                if (id == null) {
+                    val keys = packet?.get("coverUrls") as? List<*>
+                    keys?.forEach { if (it is String) availableCovers.add(it) }
+                }
                 result.success(packet)
             }
         }
@@ -183,9 +209,10 @@ private object LaunchCards {
         }
     }
 
-    private fun fetch(deadline: Long): Map<String, Any>? {
+    private fun fetch(deadline: Long, id: Long?): Map<String, Any>? {
         // Avoid any process-wide cookie jar. Never change the default handler.
         if (CookieHandler.getDefault() != null) return null
+        val endpoint = if (id == null) ENDPOINT else "$PRODUCTS/$id"
         val connection = URL(endpoint).openConnection() as HttpURLConnection
         try {
             connection.instanceFollowRedirects = false
@@ -211,12 +238,13 @@ private object LaunchCards {
                     body.write(buffer, 0, count)
                 }
             }
+            if (id != null) return mapOf("uri" to endpoint, "body" to body.toByteArray())
             val bytes = body.toByteArray()
             val urls = runCatching { LaunchCovers.select(bytes) }.getOrDefault(emptyList())
             return mapOf(
                 "coverUrls" to urls,
                 "elapsedMs" to (SystemClock.elapsedRealtime() - (deadline - LIFETIME_MS)),
-                "uri" to endpoint,
+                "uri" to ENDPOINT,
                 "body" to bytes,
                 "total" to (connection.getHeaderField("X-WP-Total") ?: return null),
                 "pages" to (connection.getHeaderField("X-WP-TotalPages") ?: return null),
@@ -231,7 +259,7 @@ private object LaunchCards {
 // No extra network work during list or product delivery. A later GET can
 // reuse Android's HTTPS pool after the list stream has been fully consumed.
 private object LaunchCovers {
-    private val uploads = BuildConfig.HOME_ORIGIN + "/wp-content/uploads/"
+    private const val UPLOADS = "https://kidiastore.com/wp-content/uploads/"
     private const val MAX_BYTES = 192 * 1024
     private val descriptor = Regex("""(\S+)\s+([0-9]+)w""")
     private val escapedAscii = Regex("""%(?![89A-Fa-f][0-9A-Fa-f])""")
@@ -246,7 +274,7 @@ private object LaunchCovers {
         for (i in 0..1) {
             val product = json.nextValue() as? JSONObject ?: break
             val image = product.optJSONArray("images")?.optJSONObject(0)
-            if (image != null && image.optString("src").startsWith(uploads)) {
+            if (image != null && image.optString("src").startsWith(UPLOADS)) {
                 compact(image.optString("srcset"))?.let { urls.add(it) }
             }
             if (i == 1 || json.nextClean() != ',') break
@@ -268,8 +296,8 @@ private object LaunchCovers {
                 url = item
             }
         }
-        if (!url.startsWith(uploads) || url.length > 2048) return null
-        val path = url.substring(uploads.length)
+        if (!url.startsWith(UPLOADS) || url.length > 2048) return null
+        val path = url.substring(UPLOADS.length)
         // Accept UTF-8 names, but never encoded separators, nested escapes,
         // credentials, query strings, fragments, ports or traversal segments.
         if (escapedAscii.containsMatchIn(path)) return null
@@ -277,7 +305,7 @@ private object LaunchCovers {
         if (decoded.split('/').any { !segment.matches(it) } ||
             decoded.substringAfterLast('.', "").lowercase() !in formats
         ) return null
-        return (uploads + Uri.encode(decoded, "/")).takeIf { it.length <= 2048 }
+        return (UPLOADS + Uri.encode(decoded, "/")).takeIf { it.length <= 2048 }
     }
 
     class Cover(private val body: ByteArray, private val validUntil: Long) {

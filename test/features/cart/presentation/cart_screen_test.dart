@@ -20,6 +20,25 @@ import '../data/cart_test_fixture.dart';
 
 void main() {
   viewportRotationTests('Cart', (tester, size) => _pumpCart(tester, _WidgetCartRepository()));
+  testWidgets('WooCommerce quantity limit disables the cart increase button', (
+    tester,
+  ) async {
+    final json = cartJsonFixture();
+    final item = (json['items'] as List<dynamic>).single as Map<String, dynamic>;
+    (item['quantity_limits'] as Map<String, dynamic>)['maximum'] = 1;
+    item['images'] = <dynamic>[];
+    final repository = _WidgetCartRepository(
+      current: CartModel.fromJson(json).toEntity(),
+    );
+    await _pumpCart(tester, repository);
+    await tester.pumpAndSettle();
+
+    final increase = find.byKey(const Key('increase-cart-key-1'));
+    expect(tester.widget<IconButton>(increase).onPressed, isNull);
+    await tester.tap(increase);
+    await tester.pumpAndSettle();
+    expect(repository.updatedQuantities, isEmpty);
+  });
   testWidgets(
     'published cart layout and sizes update mounted UI and preserve coupon input',
     (tester) async {
@@ -74,11 +93,22 @@ void main() {
       publication.value = AppUiControls.defaults;
       await tester.pumpAndSettle();
       expect(find.text('Bag (1)'), findsNothing);
-      expect(
-        tester.getSize(find.byType(AppNetworkImageError)),
-        const Size(96, 96),
+      final itemImage = find.byType(AppNetworkImageError);
+      await tester.scrollUntilVisible(
+        itemImage,
+        -140,
+        scrollable: _cartBodyScrollable(),
       );
-      expect(find.text('NOT-SUBMITTED'), findsOneWidget);
+      await tester.pumpAndSettle();
+      expect(tester.getSize(itemImage), const Size(96, 96));
+      final couponDraft = find.text('NOT-SUBMITTED');
+      await tester.scrollUntilVisible(
+        couponDraft,
+        140,
+        scrollable: _cartBodyScrollable(),
+      );
+      await tester.pumpAndSettle();
+      expect(couponDraft, findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );
@@ -149,7 +179,14 @@ void main() {
       );
       await _pumpCart(tester, repository);
       await tester.pumpAndSettle();
-      expect(find.text('-0.600 د.ك'), findsOneWidget);
+      final feeDiscount = find.text('-0.600 د.ك');
+      await tester.scrollUntilVisible(
+        feeDiscount,
+        140,
+        scrollable: _cartBodyScrollable(),
+      );
+      await tester.pumpAndSettle();
+      expect(feeDiscount, findsOneWidget);
       expect(find.text('5.432 د.ك'), findsWidgets);
       expect(repository.current.totals.priceMinor, '5432');
     },
@@ -266,18 +303,47 @@ void main() {
     await tester.pumpAndSettle();
     await tester.pump();
 
-    await tester.ensureVisible(find.byKey(const Key('coupon-field')));
-    await tester.enterText(find.byKey(const Key('coupon-field')), 'WELCOME');
-    await tester.tap(find.byKey(const Key('apply-coupon-button')));
+    final couponField = find.byKey(const Key('coupon-field'));
+    await tester.scrollUntilVisible(
+      couponField,
+      140,
+      scrollable: _cartBodyScrollable(),
+    );
+    await tester.enterText(couponField, 'WELCOME');
+    await tester.pumpAndSettle();
+    final applyCoupon = find.byKey(
+      const Key('apply-coupon-button'),
+      skipOffstage: false,
+    );
+    await Scrollable.ensureVisible(tester.element(applyCoupon), alignment: 0.5);
+    await tester.pumpAndSettle();
+    expect(applyCoupon.hitTestable(), findsOneWidget);
+    await tester.tap(applyCoupon);
     await tester.pumpAndSettle();
     expect(repository.appliedCoupons, <String>['WELCOME']);
-    expect(find.byKey(const Key('coupon-WELCOME')), findsOneWidget);
+    final appliedCoupon = find.byKey(const Key('coupon-WELCOME'));
+    await tester.scrollUntilVisible(
+      appliedCoupon,
+      140,
+      scrollable: _cartBodyScrollable(),
+    );
+    await tester.pumpAndSettle();
+    expect(appliedCoupon, findsOneWidget);
 
-    await tester.tap(find.byKey(const Key('checkout-button')));
+    final checkout = find.byKey(const Key('checkout-button'));
+    expect(checkout.hitTestable(), findsOneWidget);
+    await tester.tap(checkout);
     await tester.pump();
     expect(checkoutCalls, 1);
   });
 }
+
+Finder _cartBodyScrollable() => find
+    .descendant(
+      of: find.byKey(const Key('cart-items-scroll-view')),
+      matching: find.byType(Scrollable),
+    )
+    .first;
 
 Future<void> _pumpCart(
   WidgetTester tester,

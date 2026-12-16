@@ -1,0 +1,29 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- Overlap native Flutter library I/O with the existing SDK providers.
+             Only the verified Kidia variants include this private hook. -->
+        <provider
+            android:name=".KidiaLaunchProvider"
+            android:authorities="${applicationId}.kidia-launch"
+            android:exported="false"
+            android:initOrder="101" />
+        <meta-data android:name="app.woomobile.kidia.PRELOAD_HOME_CARDS" android:value="true"/>
+        <!-- Kidia Android only. Keep GPU acceleration with Skia on the
+             current Flutter engine to reduce first-surface initialization.
+             Recheck launch and scrolling before upgrading the engine. -->
+        <meta-data android:name="io.flutter.embedding.android.EnableImpeller" android:value="false"/>
+        <activity android:name=".MainActivity">
+            <meta-data android:name="flutter_deeplinking_enabled" android:value="true"/>
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <!-- Android simple glob requires a nonempty suffix. Flutter
+                     validates the positive decimal product ID before routing. -->
+                <data android:scheme="https"
+                      android:host="kidiastore.com"
+                      android:pathPattern="/app/product/..*"/>
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

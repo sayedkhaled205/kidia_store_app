@@ -1,7 +1,18 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mobishop_store_app/features/catalog/data/repositories/cms_preview_catalog_repository.dart';
 import 'package:mobishop_store_app/features/catalog/domain/queries/catalog_product_query.dart';
 import 'package:mobishop_store_app/features/cart/data/repositories/cms_preview_cart_repository.dart';
+import 'package:mobishop_store_app/features/cart/domain/entities/cart_error.dart';
+import 'package:mobishop_store_app/features/cart/domain/entities/cart_item.dart';
+import 'package:mobishop_store_app/features/cart/domain/repositories/cart_repository.dart';
+
+final _invalidQuantity = isA<CartRepositoryException>().having(
+  (error) => error.kind,
+  'kind',
+  CartFailureKind.invalidInput,
+);
 
 void main() {
   test('preview Discounts renders sale products only', () async {
@@ -56,10 +67,14 @@ void main() {
         3,
       );
       expect((await basket.removeItem(twice.items.single.key)).isEmpty, true);
+      await expectLater(
+        basket.addItem(productId: 42, quantity: 1000),
+        throwsA(_invalidQuantity),
+      );
     },
   );
   test(
-    'selected live variation remains available when added to preview basket',
+    'preview basket enforces selected variation stock on every quantity write',
     () async {
       final parent = {
         'id': 10,
@@ -98,21 +113,26 @@ void main() {
           'currency_minor_unit': 2,
         },
       };
+      var revision = 1;
+      final queries = <Map<String, dynamic>>[];
       final catalog = CmsPreviewCatalogRepository(
         live: true,
-        revision: () => 1,
+        revision: () => revision,
         changes: const Stream.empty(),
         catalog: () async => {'categories': []},
-        fetchPage: (query) async => {
-          'products': query['type'] == 'variation'
-              ? [
-                  {'store_api_product': variant},
-                ]
-              : query['include'] == '10'
-              ? [
-                  {'store_api_product': parent},
-                ]
-              : [],
+        fetchPage: (query) async {
+          queries.add(query);
+          return {
+            'products': query['type'] == 'variation'
+                ? [
+                    {'store_api_product': variant},
+                  ]
+                : query['include'] == '10'
+                ? [
+                    {'store_api_product': parent},
+                  ]
+                : [],
+          };
         },
       );
       final selected = (await catalog.getVariations(10)).single;
@@ -124,6 +144,164 @@ void main() {
       expect(added.items.single.productId, 11);
       expect(added.items.single.name, 'Shirt - M');
       expect(added.totals.priceMinor, '1200');
+      expect(added.items.single.quantityLimits.maximum, 3);
+      await expectLater(
+        basket.addItem(productId: 10),
+        throwsA(_invalidQuantity),
+      );
+      final key = added.items.single.key;
+      final atLimit = await basket.addItem(productId: 11, quantity: 2);
+      expect(atLimit.itemsCount, 3);
+      expect(atLimit.items.single.quantityLimits.accepts(4), isFalse);
+      await expectLater(
+        basket.addItem(productId: 11),
+        throwsA(_invalidQuantity),
+      );
+      await expectLater(
+        basket.updateItem(key: key, quantity: 19),
+        throwsA(_invalidQuantity),
+      );
+      expect((await basket.getCart()).itemsCount, 3);
+      await basket.updateItem(key: key, quantity: 2);
+
+      const anotherLine = [CartItemVariation(attribute: 'Size', value: 'M')];
+      final split = await basket.addItem(productId: 11, variation: anotherLine);
+      expect(split.items.map((item) => item.quantityLimits.maximum), [2, 1]);
+      await expectLater(
+        basket.updateItem(key: key, quantity: 3),
+        throwsA(_invalidQuantity),
+      );
+      await basket.removeItem(split.items.last.key);
+
+      revision++;
+      variant['add_to_cart'] = {'maximum': 1};
+      await expectLater(
+        basket.updateItem(key: key, quantity: 2),
+        throwsA(
+          _invalidQuantity.having(
+            (error) => error.serverCart?.items.single.quantityLimits.maximum,
+            'refreshed preview limit',
+            1,
+          ),
+        ),
+      );
+      expect(queries.last['type'], 'variation');
+      expect(queries.last['include'], '11');
+      expect((await basket.getCart()).itemsCount, 2);
+      final reduced = await basket.updateItem(key: key, quantity: 1);
+      expect(reduced.itemsCount, 1);
+      expect(reduced.items.single.quantityLimits.accepts(2), isFalse);
+      revision++;
+      variant['is_in_stock'] = false;
+      await expectLater(
+        basket.updateItem(key: key, quantity: 1),
+        throwsA(
+          _invalidQuantity.having(
+            (error) => error.serverCart?.items.single.quantityLimits.editable,
+            'unavailable quantity is not editable',
+            false,
+          ),
+        ),
+      );
+      expect((await basket.removeItem(key)).items, isEmpty);
+    },
+  );
+
+  test(
+    'preview basket respects sold individually and unavailable products',
+    () async {
+      final product = {
+        'id': 42,
+        'name': 'Gift set',
+        'type': 'simple',
+        'is_in_stock': true,
+        'is_purchasable': true,
+        'sold_individually': true,
+        'add_to_cart': {'maximum': 8},
+        'prices': {'price': '1000', 'currency_code': 'EGP'},
+      };
+      var revision = 1;
+      final catalog = CmsPreviewCatalogRepository(
+        live: true,
+        revision: () => revision,
+        catalog: () async => {'categories': []},
+        fetchPage: (_) async => {
+          'products': [
+            {'store_api_product': product},
+          ],
+        },
+      );
+      final basket = CmsPreviewCartRepository(catalog);
+      final first = await basket.addItem(productId: 42);
+      expect(first.items.single.quantityLimits.maximum, 1);
+      await expectLater(
+        basket.addItem(productId: 42),
+        throwsA(_invalidQuantity),
+      );
+      await basket.removeItem(first.items.single.key);
+
+      revision++;
+      product['is_in_stock'] = false;
+      await expectLater(
+        basket.addItem(productId: 42),
+        throwsA(_invalidQuantity),
+      );
+      revision++;
+      product['is_in_stock'] = true;
+      product['is_purchasable'] = false;
+      await expectLater(
+        basket.addItem(productId: 42),
+        throwsA(_invalidQuantity),
+      );
+      expect((await basket.getCart()).items, isEmpty);
+    },
+  );
+
+  test(
+    'a pending quantity update cannot recreate a removed preview item',
+    () async {
+      const result = {
+        'products': [
+          {
+            'store_api_product': {
+              'id': 42,
+              'name': 'Gift set',
+              'type': 'simple',
+              'is_in_stock': true,
+              'is_purchasable': true,
+              'add_to_cart': {'maximum': 9999},
+              'prices': {'price': '1000', 'currency_code': 'EGP'},
+            },
+          },
+        ],
+      };
+      var revision = 1;
+      final read = Completer<Map<String, dynamic>>();
+      final catalog = CmsPreviewCatalogRepository(
+        live: true,
+        revision: () => revision,
+        catalog: () async => {'categories': []},
+        fetchPage: (_) async => revision == 1 ? result : await read.future,
+      );
+      final basket = CmsPreviewCartRepository(catalog);
+      final first = (await basket.addItem(productId: 42)).items.single;
+      expect(first.quantityLimits.maximum, 999);
+
+      revision++;
+      final update = expectLater(
+        basket.updateItem(key: first.key, quantity: 2),
+        throwsA(
+          isA<CartRepositoryException>().having(
+            (error) => error.kind,
+            'kind',
+            CartFailureKind.notFound,
+          ),
+        ),
+      );
+      await basket.removeItem(first.key);
+      read.complete(result);
+      await update;
+      expect((await basket.getCart()).items, isEmpty);
     },
   );
 }

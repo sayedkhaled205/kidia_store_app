@@ -148,11 +148,20 @@ class CmsPreviewCatalogRepository
         (CatalogProduct product) => query.includeIds.contains(product.id),
       );
     }
+    if (query.excludeIds.isNotEmpty) {
+      filtered = filtered.where((product) => !query.excludeIds.contains(product.id));
+    }
     if (query.categoryIds.isNotEmpty) {
       filtered = filtered.where(
         (CatalogProduct product) => product.categories.any(
           (CatalogCategory category) => query.categoryIds.contains(category.id),
         ),
+      );
+    }
+    if (query.brandIds.isNotEmpty) {
+      filtered = filtered.where(
+        (product) =>
+            product.brands.any((brand) => query.brandIds.contains(brand.id)),
       );
     }
     if (query.search.isNotEmpty) {
@@ -172,22 +181,30 @@ class CmsPreviewCatalogRepository
       final CatalogProduct? cached = _loadedProducts[productId];
       if (cached != null) return cached;
       final int requestedRevision = _currentRevision;
-      final Map<String, dynamic> response = await _fetchPage(<String, dynamic>{
-        'page': 1,
-        'per_page': 1,
-        'include': '$productId',
-      });
-      final List<CatalogProduct> fetched = await _parseProducts(
-        response['products'] is List
-            ? response['products'] as List<dynamic>
-            : const <dynamic>[],
-      );
-      for (final product in fetched) {
-        if (product.id == productId) {
-          if (requestedRevision == _currentRevision) {
-            _loadedProducts[productId] = product;
+      // Woo's normal list excludes variations even for an exact included ID.
+      // After a preview catalog refresh, a basket can still reference one.
+      for (final type in [null, 'variation']) {
+        final response = await _fetchPage(<String, dynamic>{
+          'page': 1,
+          'per_page': 1,
+          'include': '$productId',
+          'type': ?type,
+        });
+        if ('${response['error'] ?? ''}'.isNotEmpty) {
+          throw StateError('${response['error']}');
+        }
+        final fetched = await _parseProducts(
+          response['products'] is List
+              ? response['products'] as List<dynamic>
+              : const <dynamic>[],
+        );
+        for (final product in fetched) {
+          if (product.id == productId) {
+            if (requestedRevision == _currentRevision) {
+              _loadedProducts[productId] = product;
+            }
+            return product;
           }
-          return product;
         }
       }
       throw const CatalogRepositoryException(
@@ -368,7 +385,6 @@ class CmsPreviewCatalogRepository
             description: '${json['description'] ?? ''}',
             sku: '${json['sku'] ?? ''}',
             sizeChart: CatalogProductModel.parseSizeChart(json['extensions']),
-            hasSizeGuideService: CatalogProductModel.hasMeasurementService(json['extensions']),
             ean: json['global_unique_id'] is String
                 ? (json['global_unique_id'] as String).trim()
                 : '',

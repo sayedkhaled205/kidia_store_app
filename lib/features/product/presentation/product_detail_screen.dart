@@ -3,7 +3,6 @@ import 'package:mobishop_store_app/core/config/app_config.dart';
 import 'package:mobishop_store_app/core/commerce/commerce_connection.dart';
 import 'package:mobishop_store_app/app/hosted_commerce_screen297.dart';
 import 'product_size_chart.dart';
-import 'size_option_picker.dart';
 import 'size_chart_updates.dart';
 import 'product_gallery_ratio.dart';
 import 'product_image_gallery.dart';
@@ -26,7 +25,7 @@ import 'widgets/product_option_tiles.dart';
 import 'widgets/product_quantity_selector.dart';
 import 'widgets/unavailable_product_option.dart';
 import 'package:mobishop_store_app/features/catalog/domain/repositories/catalog_repository.dart';
-import 'package:mobishop_store_app/features/catalog/domain/queries/catalog_product_query.dart';
+import 'package:mobishop_store_app/features/catalog/presentation/widgets/catalog_recommendations.dart';
 import 'package:mobishop_store_app/features/catalog/presentation/widgets/catalog_product_card.dart';
 import 'package:mobishop_store_app/features/product/application/product_detail_controller.dart';
 import 'package:mobishop_store_app/features/page_builder/domain/cms_page_layout.dart';
@@ -159,7 +158,7 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
     // product layout out of that visibility subscription.
     return Consumer(
       builder: (context, ref, child) {
-        if (_controller.product?.hasSizeGuideRevisionFile == true &&
+        if (_controller.product?.hasSizeGuideService == true &&
             TickerMode.valuesOf(context).enabled) {
           watchChartChanges(ref, widget.productId);
         }
@@ -322,11 +321,14 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
     return CustomScrollView(
       slivers: [
         SliverToBoxAdapter(
-          child: _ProductGallery(
-            key: _galleryKey,
-            images: images,
-            productName: '',
-            settings: gallery,
+          child: CmsElementFrame(
+            component: gallery,
+            child: _ProductGallery(
+              key: _galleryKey,
+              images: images,
+              productName: '',
+              settings: gallery,
+            ),
           ),
         ),
         SliverToBoxAdapter(
@@ -612,11 +614,14 @@ class _ProductContentState extends State<_ProductContent> {
       slivers: <Widget>[
         if (gallerySettings.enabled)
           SliverToBoxAdapter(
-            child: _ProductGallery(
-              key: widget.galleryKey,
-              images: images,
-              productName: product.name,
-              settings: gallerySettings,
+            child: CmsElementFrame(
+              component: gallerySettings,
+              child: _ProductGallery(
+                key: widget.galleryKey,
+                images: images,
+                productName: product.name,
+                settings: gallerySettings,
+              ),
             ),
           ),
         if (summaryBeforeTabs && summarySettings.enabled)
@@ -1266,7 +1271,7 @@ class _FitSummary extends StatelessWidget {
   );
 }
 
-class _RelatedProductsSection extends StatefulWidget {
+class _RelatedProductsSection extends StatelessWidget {
   const _RelatedProductsSection({
     required this.repository,
     required this.product,
@@ -1279,167 +1284,52 @@ class _RelatedProductsSection extends StatefulWidget {
   final VoidCallback? onMore;
 
   @override
-  State<_RelatedProductsSection> createState() =>
-      _RelatedProductsSectionState();
-}
-
-class _RelatedProductsSectionState extends State<_RelatedProductsSection> {
-  late Future<List<CatalogProduct>> _products;
-
-  @override
-  void initState() {
-    super.initState();
-    _products = _load();
-  }
-
-  @override
-  void didUpdateWidget(covariant _RelatedProductsSection oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.product.id != widget.product.id ||
-        oldWidget.repository != widget.repository) {
-      _products = _load();
-    }
-  }
-
-  Future<List<CatalogProduct>> _load() async {
-    final page = await widget.repository
-        .getProducts(
-          CatalogProductQuery(
-            perPage: 4,
-            categoryIds: widget.product.categories.map(
-              (category) => category.id,
-            ),
-            excludeIds: <int>[widget.product.id],
-            sort: CatalogSort.popularity,
-          ),
-        )
-        .timeout(const Duration(seconds: 8));
-    return page.items;
-  }
-
-  void _retry() {
-    setState(() {
-      _products = _load();
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) => FutureBuilder<List<CatalogProduct>>(
-    future: _products,
-    builder:
-        (BuildContext context, AsyncSnapshot<List<CatalogProduct>> snapshot) {
-          final List<CatalogProduct> products =
-              snapshot.data ?? const <CatalogProduct>[];
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              InkWell(
-                key: const Key('related-products-button'),
-                onTap: widget.onMore,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 12),
-                  child: Text(
-                    cmsFooterLabel(
-                      widget.settings.string('title', 'You may also like'),
-                      Localizations.localeOf(context).languageCode == 'ar'
-                          ? 'قد يعجبك أيضًا'
-                          : 'You may also like',
-                      const ['You may also like', 'قد يعجبك أيضًا'],
-                    ),
-                    style: const TextStyle(
-                      fontSize: 26,
-                      fontWeight: FontWeight.w900,
-                    ),
-                  ),
-                ),
-              ),
-              if (snapshot.connectionState == ConnectionState.waiting)
-                const SizedBox(
-                  height: 180,
-                  child: Center(child: CircularProgressIndicator()),
-                )
-              else if (snapshot.hasError)
-                SizedBox(
-                  height: 100,
-                  child: Center(
-                    child: TextButton.icon(
-                      key: const Key('related-products-retry'),
-                      onPressed: _retry,
-                      icon: const Icon(Icons.refresh_rounded),
-                      label: Text(
-                        Localizations.localeOf(context).languageCode == 'ar'
-                            ? 'إعادة المحاولة'
-                            : 'Retry',
-                      ),
-                    ),
-                  ),
-                )
-              else if (products.isNotEmpty)
-                LayoutBuilder(
-                  builder: (context, constraints) {
-                    final columns = widget.settings
-                        .number('columns', 2)
-                        .clamp(1, 3)
-                        .round();
-                    final gap = widget.settings
-                        .number('gap', 2)
-                        .clamp(0, 24)
-                        .toDouble();
-                    final width =
-                        (constraints.maxWidth - gap * (columns - 1)) / columns;
-                    final saved = widget.settings.settings;
-                    final cardOverrides = <String, dynamic>{
-                      ...saved,
-                      if (saved.containsKey('show_quick_add') ||
-                          saved.containsKey('quick_add_enabled'))
-                        'quick_add_enabled':
-                            widget.settings.boolean('show_quick_add', true) &&
-                            widget.settings.boolean('quick_add_enabled', true),
-                    };
-                    final cardSettings = CmsPageComponent(
-                      id: widget.settings.id,
-                      type: widget.settings.type,
-                      enabled: widget.settings.enabled,
-                      settings: <String, dynamic>{
-                        'card_style': 'minimal',
-                        'card_radius': 0,
-                        'show_name': false,
-                        'show_rating': false,
-                        'show_badge': true,
-                        ...cardOverrides,
-                      },
-                    );
-                    return Wrap(
-                      spacing: gap,
-                      runSpacing: gap,
-                      children: products
-                          .map(
-                            (product) => SizedBox(
-                              width: width,
-                              child: CatalogProductCard(
-                                product: product,
-                                fitImageRatio: true,
-                                settings: cardSettings,
-                                sharedStyleOverrides: cardOverrides,
-                                onTap: () {
-                                  final source = widget.repository;
-                                  if (source is CatalogProductOpenSource) {
-                                    (source as CatalogProductOpenSource)
-                                        .beginProductOpen(product.id);
-                                  }
-                                  context.push('/product/${product.id}');
-                                },
-                              ),
-                            ),
-                          )
-                          .toList(growable: false),
-                    );
-                  },
-                ),
-            ],
-          );
+  Widget build(BuildContext context) {
+    final saved = settings.settings;
+    final cardOverrides = <String, dynamic>{
+      ...saved,
+      if (saved.containsKey('show_quick_add') ||
+          saved.containsKey('quick_add_enabled'))
+        'quick_add_enabled':
+            settings.boolean('show_quick_add', true) &&
+            settings.boolean('quick_add_enabled', true),
+    };
+    final cardSettings = CmsPageComponent(
+      id: settings.id,
+      type: settings.type,
+      enabled: settings.enabled,
+      settings: <String, dynamic>{
+        'show_name': false,
+        'show_rating': false,
+        'show_badge': false,
+        ...cardOverrides,
+      },
+    );
+    return CatalogRecommendations(
+      repository: repository,
+      relatedTo: product,
+      settings: settings,
+      // The product page already applies its own content inset.
+      horizontalPadding: settings
+          .number('section_padding', 0)
+          .clamp(0, 40)
+          .toDouble(),
+      onMore: onMore,
+      cardBuilder: (item, fitImageRatio) => CatalogProductCard(
+        product: item,
+        fitImageRatio: fitImageRatio,
+        settings: cardSettings,
+        sharedStyleOverrides: cardOverrides,
+        onTap: () {
+          final source = repository;
+          if (source is CatalogProductOpenSource) {
+            (source as CatalogProductOpenSource).beginProductOpen(item.id);
+          }
+          context.push('/product/${item.id}');
         },
-  );
+      ),
+    );
+  }
 }
 
 class _ProductGallery extends StatefulWidget {
@@ -1572,28 +1462,6 @@ class _ProductGalleryState extends State<_ProductGallery> {
 
   @override
   Widget build(BuildContext context) {
-    // Leave ordinary galleries flush with the header during and after loading.
-    // Only a merchant's explicit offsets or padding need a layout frame.
-    final gallery = _buildGallery(context);
-    const spacing = [
-      'margin_top',
-      'margin_bottom',
-      'padding_horizontal',
-      'padding_vertical',
-      'space_up',
-      'space_down',
-    ];
-    if (spacing.any((key) => widget.settings.number(key, 0) > 0)) {
-      return CmsElementFrame(component: widget.settings, child: gallery);
-    }
-    return PreviewEditRegion(
-      page: 'product',
-      target: widget.settings.id,
-      child: gallery,
-    );
-  }
-
-  Widget _buildGallery(BuildContext context) {
     if (widget.images.isEmpty) {
       return AspectRatio(
         aspectRatio: widget.settings.number('aspect_ratio', 1).clamp(0.6, 1.8),
@@ -1865,9 +1733,6 @@ class _SizeChartButton extends ConsumerWidget {
       _ProductCopy.of(context).arabic,
     );
     final size = group;
-    // Stores without a measurement feed keep their configured size picker.
-    // A supported feed with empty rows deliberately hides the guide.
-    final picker = controller.product?.sizeChart == null && size != null;
     return TextButton(
       key: const Key('product-size-chart'),
       style: TextButton.styleFrom(
@@ -1876,33 +1741,11 @@ class _SizeChartButton extends ConsumerWidget {
         padding: const EdgeInsetsDirectional.only(start: 4),
       ),
       onPressed: () async {
-        if (picker) {
-          await showModalBottomSheet<void>(
-            context: context,
-            useSafeArea: true,
-            isScrollControlled: true,
-            builder: (context) => ConstrainedBox(
-              constraints: BoxConstraints(
-                maxHeight: MediaQuery.sizeOf(context).height * .85,
-              ),
-              child: SizeOptionPicker(
-                settings: config,
-                group: size,
-                selected: controller.selectedAttributes[size.key],
-                onSelected: (value) {
-                  controller.selectOption(size.key, value);
-                  Navigator.of(context).pop();
-                },
-              ),
-            ),
-          );
-          return;
-        }
         final choice = await Navigator.of(context).push<String>(
           MaterialPageRoute(
             builder: (routeContext) => Consumer(
               builder: (context, ref, _) {
-                if (controller.product?.hasSizeGuideRevisionFile == true &&
+                if (controller.product?.hasSizeGuideService == true &&
                     TickerMode.valuesOf(context).enabled) {
                   watchChartChanges(ref, controller.productId);
                 }
@@ -1979,11 +1822,6 @@ class _ProductOptionPicker extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final chart = group.isSize ? _visibleSizeChart(controller, settings) : null;
-    final usePicker =
-        group.isSize &&
-        settings?.boolean('show_size_chart', true) == true &&
-        controller.product?.sizeChart == null &&
-        controller.product?.hasSizeGuideService != true;
     final String? selected = controller.selectedAttributes[group.key];
     final double chipHeight =
         settings?.number('chip_height', 38).clamp(30, 56).toDouble() ?? 38;
@@ -2011,7 +1849,7 @@ class _ProductOptionPicker extends StatelessWidget {
                   ),
                 ),
               ),
-              if (chart != null || usePicker)
+              if (chart != null)
                 Flexible(
                   child: _SizeChartButton(
                     controller: controller,
@@ -2337,7 +2175,7 @@ class _ProductMetadata extends StatelessWidget {
     final ColorScheme colors = Theme.of(context).colorScheme;
     const labelStyle = TextStyle(fontWeight: FontWeight.w800);
     final valueStyle = labelStyle.copyWith(color: colors.primary);
-    final canBrowseTaxonomies =
+    final canBrowseBrands =
         AppConfig.commercePlatform == CommercePlatform.wooCommerce;
 
     String oneLine(String text) =>
@@ -2369,7 +2207,7 @@ class _ProductMetadata extends StatelessWidget {
           child: text(name, style: valueStyle),
         );
         links.add(
-          !canBrowseTaxonomies || entry.id <= 0
+          taxonomy == 'brand' && (!canBrowseBrands || entry.id <= 0)
               ? value
               : _catalogLink(
                   context,

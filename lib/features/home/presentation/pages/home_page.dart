@@ -62,8 +62,6 @@ class _HomePageState extends ConsumerState<HomePage> {
     }
     // Follow exactly the card model's advertised small variant. Never
     // prefetch an original, arbitrary host, external query or full gallery.
-    final origin = ref.read(nativeHomeOriginProvider);
-    if (origin == null) return;
     final urls = <String>{};
     for (final row in rows.take(2)) {
       if (row is! Map) continue;
@@ -72,7 +70,7 @@ class _HomePageState extends ConsumerState<HomePage> {
       final uri = CatalogImageModel.tryParse(images.first)?.compactVariant;
       if (uri == null ||
           uri.scheme != 'https' ||
-          uri.origin != origin ||
+          uri.host != 'kidiastore.com' ||
           uri.userInfo.isNotEmpty ||
           uri.hasPort ||
           uri.hasQuery ||
@@ -226,7 +224,9 @@ class _HomePageState extends ConsumerState<HomePage> {
         home.hasError ||
         design == null ||
         !identical(home.value?.catalogDesignIdentity, design) ||
-        ref.read(nativeHomeOriginProvider) == null) {
+        design.platform != CommercePlatform.wooCommerce ||
+        design.storeOrigin.host != 'kidiastore.com' ||
+        design.storeOrigin.scheme != 'https') {
       return null;
     }
     final layout = ref.read(cmsPageLayoutProvider('catalog')).value;
@@ -407,7 +407,8 @@ class _HomePageState extends ConsumerState<HomePage> {
           catalogDemand != null &&
           canReuseHome &&
           !homeLayoutAsync.isLoading &&
-          ref.read(nativeHomeOriginProvider) != null) {
+          savedDesign?.storeOrigin.host == 'kidiastore.com' &&
+          Uri.tryParse(AppConfig.apiBaseUrl)?.host == 'kidiastore.com') {
         // The first complete Home has loaded. Let its visible rows register
         // their demand before checking the shortcut, without a full second
         // of delay on an otherwise idle page.

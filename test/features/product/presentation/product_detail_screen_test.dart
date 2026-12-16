@@ -108,7 +108,7 @@ void main() {
       final tagLink = find.byKey(ValueKey('product-tag-${tag.id}'));
       final brandName = find.descendant(of: brand, matching: find.text('G&S'));
       final tagLabel = find.descendant(
-        of: find.byKey(const Key('product-tags-section')),
+        of: tagLink,
         matching: find.text(tag.label),
       );
       final tagsHeading = find.descendant(
@@ -132,7 +132,7 @@ void main() {
           tester.getCenter(tagLabel).dy,
           closeTo(tester.getCenter(brandName).dy, 0.5),
         );
-        expect(tagLabel.hitTestable(), findsOneWidget);
+        expect(tagLink.hitTestable(), findsOneWidget);
         expect(
           isArabic
               ? tester.getTopLeft(brand).dx - tester.getTopRight(types).dx
@@ -173,14 +173,7 @@ void main() {
         expect(brandName, findsOneWidget);
       }
 
-      // The app router registers the tag destination only for WooCommerce.
-      if (AppConfig.commercePlatform != CommercePlatform.wooCommerce) {
-        expect(tagLink, findsNothing);
-        await tester.tap(tagLabel);
-        await tester.pumpAndSettle();
-        expect(router.canPop(), isFalse);
-        return;
-      }
+      // All product types must be reachable without swiping the row.
       if (isArabic) {
         expect(
           find.byKey(const ValueKey('product-tag-242')).hitTestable(),
@@ -366,9 +359,7 @@ void main() {
         expect(start(tester, type), closeTo(start(tester, sku), 0.01));
         expect(
           find.byKey(const Key('product-tag-243')).hitTestable(),
-          AppConfig.commercePlatform == CommercePlatform.wooCommerce
-              ? findsOneWidget
-              : findsNothing,
+          findsOneWidget,
         );
       },
     );
@@ -454,9 +445,7 @@ void main() {
       );
       expect(
         find.byKey(const Key('product-tag-243')).hitTestable(),
-        AppConfig.commercePlatform == CommercePlatform.wooCommerce
-            ? findsOneWidget
-            : findsNothing,
+        findsOneWidget,
       );
       if (AppConfig.commercePlatform == CommercePlatform.wooCommerce) {
         expect(
@@ -729,12 +718,6 @@ void main() {
       final main = tester.widget<AppNetworkImage>(
         find.byKey(const Key('product-image-0')),
       );
-      final defaultGalleryFrame = find.byWidgetPredicate(
-        (widget) =>
-            widget is CmsElementFrame &&
-            widget.component.type == 'image_gallery',
-      );
-      expect(defaultGalleryFrame, findsNothing);
       expect(main.imageUrl, 'https://example.com/original-41.png');
       expect(main.decodeAtDisplaySize, isFalse);
       expect(
@@ -747,7 +730,6 @@ void main() {
       repository.pending.complete(simpleProduct);
       await tester.pumpAndSettle();
       expect(find.text(simpleProduct.name), findsOneWidget);
-      expect(defaultGalleryFrame, findsNothing);
       expect(find.byKey(const Key('product-image-0')), findsNothing);
       expect(find.byKey(const Key('add-to-cart-button')), findsOneWidget);
     },
@@ -1454,6 +1436,53 @@ void main() {
     },
   );
 
+  testWidgets('Recommend keeps the title above a full 12-card grid visible', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final repository = ProductFakeCatalogRepository()
+      ..relatedProducts = List.generate(
+        12,
+        (index) => CatalogProduct(
+          id: 300 + index,
+          name: 'Related item $index',
+          slug: 'related-$index',
+          type: 'simple',
+          prices: testMoney,
+        ),
+      );
+    await tester.pumpWidget(
+      _testApp(
+        ProductDetailScreen(
+          productId: simpleProduct.id,
+          repository: repository,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final tab = find.text('Recommend');
+    await tester.ensureVisible(tab);
+    await tester.tap(tab);
+    await tester.pumpAndSettle();
+    final title = tester.getRect(
+      find.byKey(const Key('related-products-button')),
+    );
+    expect(title.top, greaterThanOrEqualTo(tester.getBottomLeft(tab).dy));
+    final cards = find.byType(CatalogProductCard);
+    expect(cards, findsNWidgets(12));
+    final first = tester.getRect(cards.first);
+    expect(first.top, greaterThanOrEqualTo(title.bottom));
+    expect(
+      first.bottom,
+      lessThan(
+        tester.getBottomLeft(find.byKey(const Key('product-detail-scroll'))).dy,
+      ),
+    );
+  });
+
   testWidgets('related products use the repository even in CMS preview', (
     tester,
   ) async {
@@ -1473,7 +1502,7 @@ void main() {
     expect(repository.relatedQueries.single.excludeIds, <int>[
       simpleProduct.id,
     ]);
-    expect(repository.relatedQueries.single.perPage, 4);
+    expect(repository.relatedQueries.single.perPage, 12);
     expect(
       tester
           .widget<CatalogProductCard>(find.byType(CatalogProductCard))

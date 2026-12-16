@@ -66,49 +66,36 @@ class DioStoreApiClient implements StoreApiClient {
   final Dio _dio;
   bool _checkedLaunchCards = false;
 
-  static const _launchChannel = MethodChannel('app.woomobile/home_cards');
+  static const _launchChannel = MethodChannel('app.woomobile.kidia/home_cards');
   static const _launchQuery = {
     'page': '1',
+    'per_page': '12',
     'orderby': 'date',
     'order': 'desc',
     '_fields':
         'id,name,prices,images,is_in_stock,average_rating,review_count,brands,extensions',
   };
 
-  static bool _isLaunchRequest(Uri uri) {
-    final origin = LaunchCoverService.activeOrigin;
-    if (origin == null ||
-        uri.scheme != 'https' ||
-        uri.origin != origin ||
-        uri.userInfo.isNotEmpty ||
-        uri.hasFragment ||
-        uri.path != '/wp-json/wc/store/v1/products') {
-      return false;
-    }
-    final size = int.tryParse(uri.queryParameters['per_page'] ?? '') ?? 0;
-    return size >= 1 &&
-        size <= 24 &&
-        mapEquals(uri.queryParameters, {
-          ..._launchQuery,
-          'per_page': '$size',
-        }) &&
-        uri.queryParametersAll.values.every((values) => values.length == 1);
-  }
+  static bool _isLaunchRequest(Uri uri) =>
+      uri.scheme == 'https' &&
+      uri.host == 'kidiastore.com' &&
+      uri.port == 443 &&
+      uri.userInfo.isEmpty &&
+      !uri.hasFragment &&
+      uri.path == '/wp-json/wc/store/v1/products' &&
+      mapEquals(uri.queryParameters, _launchQuery) &&
+      uri.queryParametersAll.values.every((values) => values.length == 1);
 
-  Future<StoreApiResponse?> _takeLaunchCards(Uri requested) async {
-    // A restored design can have different paging than the packaged design.
-    // Join only the exact public page the current storefront asked for.
+  Future<StoreApiResponse?> _takeLaunchCards() async {
+    // Join the public read already started by the Kidia Android activity.
+    // A missing, slow, or incompatible result leaves Dio in charge.
     try {
       final payload = await _launchChannel
-          .invokeMapMethod<String, dynamic>(
-            'take',
-            int.parse(requested.queryParameters['per_page']!),
-          )
+          .invokeMapMethod<String, dynamic>('take')
+          // Let the in-flight HTTPS request finish instead of issuing a
+          // second catalog read while waiting for the first server byte.
           .timeout(const Duration(milliseconds: 4300), onTimeout: () => null);
-      if (payload == null) return null;
-      final received = Uri.parse(payload['uri'] as String);
-      if (!_isLaunchRequest(received) ||
-          !mapEquals(received.queryParameters, requested.queryParameters)) {
+      if (payload == null || !_isLaunchRequest(Uri.parse(payload['uri']))) {
         return null;
       }
       final bytes = payload['body'];
@@ -124,7 +111,7 @@ class DioStoreApiClient implements StoreApiClient {
       final cards = jsonDecode(utf8.decode(bytes));
       if (cards is! List ||
           cards.isEmpty ||
-          cards.length > int.parse(requested.queryParameters['per_page']!) ||
+          cards.length > 12 ||
           (int.tryParse(total) ?? 0) < cards.length ||
           !cards.every(
             (card) =>
@@ -161,6 +148,37 @@ class DioStoreApiClient implements StoreApiClient {
     }
   }
 
+  bool _checkedLaunchProduct = false;
+
+  // Cold Android links start the public read in parallel with Flutter.
+  // Consume it only once for the exact, unfiltered product on this store.
+  Future<StoreApiResponse?> _takeProduct(Uri request, int id) async {
+    try {
+      final payload = await _launchChannel
+          .invokeMapMethod<String, dynamic>('takeProduct', id)
+          .timeout(const Duration(milliseconds: 4300), onTimeout: () => null);
+      if (payload == null || payload['uri'] != request.toString()) return null;
+      final bytes = payload['body'];
+      if (bytes is! Uint8List || bytes.length > 512 * 1024) return null;
+      final product = jsonDecode(utf8.decode(bytes));
+      if (product is! Map ||
+          product['id'] != id ||
+          product['name'] is! String ||
+          product['images'] is! List ||
+          product['prices'] is! Map ||
+          product['is_in_stock'] is! bool) {
+        return null;
+      }
+      if (AppConfig.isTestBuild) {
+        debugPrint('CatalogTiming android_product_joined');
+      }
+      return StoreApiResponse(data: product, statusCode: 200);
+    } catch (_) {
+      // Missing channel, network failure or invalid payload: use normal Dio.
+      return null;
+    }
+  }
+
   @override
   Future<StoreApiResponse> get(
     String path, {
@@ -170,11 +188,27 @@ class DioStoreApiClient implements StoreApiClient {
     if (!kIsWeb &&
         !AppConfig.isCmsPreview &&
         defaultTargetPlatform == TargetPlatform.android &&
+        !_checkedLaunchProduct &&
+        (queryParameters == null || queryParameters.isEmpty) &&
+        requestUri.origin == 'https://kidiastore.com') {
+      final match = RegExp(
+        r'^/wp-json/wc/store/v1/products/([1-9][0-9]{0,18})$',
+      ).firstMatch(requestUri.path);
+      final id = match == null ? null : int.tryParse(match[1]!);
+      if (id != null) {
+        _checkedLaunchProduct = true;
+        final response = await _takeProduct(requestUri, id);
+        if (response != null) return response;
+      }
+    }
+    if (!kIsWeb &&
+        !AppConfig.isCmsPreview &&
+        defaultTargetPlatform == TargetPlatform.android &&
         !_checkedLaunchCards &&
         !(queryParameters?.containsKey('_mobile_cache_bust') ?? false) &&
         _isLaunchRequest(requestUri)) {
       _checkedLaunchCards = true;
-      final response = await _takeLaunchCards(requestUri);
+      final response = await _takeLaunchCards();
       if (response != null) return response;
     }
 

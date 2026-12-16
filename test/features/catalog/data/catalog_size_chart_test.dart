@@ -33,28 +33,6 @@ Map<String, dynamic> _product(Object? chart) => {
 };
 
 void main() {
-  test('merchant charts do not opt into a store-specific revisions file', () {
-    final standard = CatalogProductModel.fromJson({
-      ..._product(null),
-      'extensions': {'woomobile_size_chart': _chart},
-    }).toEntity();
-    expect(standard.hasSizeGuideService, isTrue);
-    expect(standard.hasSizeGuideRevisionFile, isFalse);
-    expect(standard.sizeChart!.rows.first.values, ['32', '41']);
-    final legacy = CatalogProductModel.fromJson(_product(_chart)).toEntity();
-    expect(legacy.hasSizeGuideRevisionFile, isTrue);
-    final disabled = CatalogProductModel.fromJson({
-      ..._product(null),
-      'extensions': {'woomobile_size_chart': null, 'kidia_size_chart': _chart},
-    }).toEntity();
-    expect(disabled.hasSizeGuideService, isTrue);
-    expect(disabled.hasSizeGuideRevisionFile, isFalse);
-    expect(disabled.sizeChart, isNull);
-    final plain = CatalogProductModel.fromJson({'id': 68}).toEntity();
-    expect(plain.hasSizeGuideService, isFalse);
-    expect(plain.hasSizeGuideRevisionFile, isFalse);
-  });
-
   test(
     'Store API measurements keep their headings and empty cells aligned',
     () {

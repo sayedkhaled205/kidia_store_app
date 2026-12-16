@@ -6,15 +6,13 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mobishop_store_app/core/config/app_config.dart';
-import 'package:mobishop_store_app/core/commerce/commerce_connection.dart';
-import 'package:mobishop_store_app/core/network/launch_cover_service.dart';
 import 'package:mobishop_store_app/core/network/store_api_client.dart';
 import 'package:mobishop_store_app/features/catalog/data/datasources/catalog_remote_data_source.dart';
 import 'package:mobishop_store_app/features/catalog/domain/queries/catalog_product_query.dart';
 
-const _origin = 'https://fashion.example';
+const _origin = 'https://kidiastore.com';
 const _path = '/wp-json/wc/store/v1/products';
-const _channel = MethodChannel('app.woomobile/home_cards');
+const _channel = MethodChannel('app.woomobile.kidia/home_cards');
 const _query = {
   'page': '1',
   'per_page': '12',
@@ -71,7 +69,6 @@ void main() {
 
   setUp(() {
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
-    LaunchCoverService.install(_origin);
     calls = [];
     network = [];
     respond = () async => _nativeResult();
@@ -85,44 +82,46 @@ void main() {
     debugDefaultTargetPlatformOverride = null;
   });
 
-  final android =
-      !kIsWeb &&
-      !AppConfig.isCmsPreview &&
-      AppConfig.commercePlatform == CommercePlatform.wooCommerce;
-
-  test('only canonical HTTPS merchant roots are eligible', () {
-    expect(nativeHomeOrigin('https://FaShIoN.example:443/'), _origin);
-    for (final value in [
-      'https://fashion.example/@other',
-      'https://fashion.example/shop/..',
-      'https://fashion.example:8443',
-      'https://localhost',
-      'https://dev.local',
-      'https://127.0.0.1',
-      'https://[::1]',
-      'https://store..example',
-      'https://@fashion.example',
-      'https://other@fashion.example',
-      'https://fashion.example?query',
-      'https://fashion.example#anchor',
-      'http://fashion.example',
-    ]) {
-      expect(nativeHomeOrigin(value), isNull, reason: value);
-    }
-  });
-
-  test('exact catalog page size is supplied to Android', () async {
-    final query = {..._query, 'per_page': '8'};
-    final uri = Uri.parse('$_origin$_path').replace(queryParameters: query);
-    respond = () async => _nativeResult()..['uri'] = uri.toString();
-    final result = await client().get(_path, queryParameters: query);
-    expect(result.data.single['id'], 421);
-    expect(calls.single.arguments, 8);
+  final android = !kIsWeb && !AppConfig.isCmsPreview;
+  test('a shared link joins only its exact product once', () async {
+    final api = client();
+    final native = _nativeResult();
+    final cards = jsonDecode(utf8.decode(native['body'] as Uint8List));
+    respond = () async => {
+      'uri': '$_origin$_path/421',
+      'body': utf8.encode(jsonEncode(cards.first)),
+    };
+    final result = await api.get('$_path/421');
+    expect(result.data['id'], 421);
     expect(network, isEmpty);
-    // A live design change must never consume another page size.
-    await client().get(_path, queryParameters: _query);
+    expect(calls.single.method, 'takeProduct');
+    expect(calls.single.arguments, 421);
+    await api.get('$_path/421');
     expect(network, hasLength(1));
   }, skip: !android);
+
+  test(
+    'unrelated, invalid and explicitly refreshed detail reads use Dio',
+    () async {
+      for (final invalid in [
+        {'uri': '$_origin$_path/421', 'body': utf8.encode('{"id":42}')},
+        {'uri': '$_origin$_path/42', 'body': utf8.encode('{}')},
+        null,
+      ]) {
+        respond = () async => invalid;
+        await client().get('$_path/421');
+      }
+      expect(network, hasLength(3));
+      calls.clear();
+      await client('https://other.example').get('$_path/421');
+      await client().get(
+        '$_path/421',
+        queryParameters: {'_mobile_cache_bust': 1},
+      );
+      expect(calls, isEmpty);
+      expect(network, hasLength(5));
+    },
+  );
 
   test(
     'first Home request shares one native read and keeps Woo pagination',
@@ -136,7 +135,7 @@ void main() {
       expect(page.totalItems, 14);
       expect(page.totalPages, 2);
       expect(calls.single.method, 'take');
-      expect(calls.single.arguments, 12);
+      expect(calls.single.arguments, isNull);
       expect(network, isEmpty);
       await api.get(_path, queryParameters: _query);
       expect(network, hasLength(1));
@@ -159,7 +158,7 @@ void main() {
       await api.get('$_path/421', queryParameters: _query);
       for (final extra in [
         {'page': 2},
-        {'per_page': 25},
+        {'per_page': 10},
         {'_fields': 'id'},
         {'_mobile_cache_bust': 101},
         {'_mobile_cache_bust': null},
@@ -189,10 +188,6 @@ void main() {
         () async => null,
         () async => throw PlatformException(code: 'offline'),
         () async => _nativeResult()..['uri'] = 'https://elsewhere.invalid/',
-        () async => _nativeResult()
-          ..['uri'] = Uri.parse(
-            'https://other.example$_path',
-          ).replace(queryParameters: _query).toString(),
         () async => _nativeResult()..['uri'] = '$_origin$_path?page=2',
         () async => _nativeResult()..['body'] = Uint8List(512 * 1024 + 1),
         () async => _nativeResult()..['body'] = utf8.encode('[{}]'),

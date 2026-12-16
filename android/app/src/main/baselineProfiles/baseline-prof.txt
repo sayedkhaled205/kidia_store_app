@@ -1,13 +1,13 @@
-Lcom/mobishop/mobishop_store_app/StoreLaunchProvider;
-SLcom/mobishop/mobishop_store_app/StoreLaunchProvider;-><init>()V
-SLcom/mobishop/mobishop_store_app/StoreLaunchProvider;->onCreate()Z
+Lcom/mobishop/mobishop_store_app/KidiaLaunchProvider;
+SLcom/mobishop/mobishop_store_app/KidiaLaunchProvider;-><init>()V
+SLcom/mobishop/mobishop_store_app/KidiaLaunchProvider;->onCreate()Z
 Lcom/mobishop/mobishop_store_app/MainActivity;
 SLcom/mobishop/mobishop_store_app/MainActivity;-><init>()V
 SLcom/mobishop/mobishop_store_app/MainActivity;->attachBaseContext(Landroid/content/Context;)V
 SLcom/mobishop/mobishop_store_app/MainActivity;->onCreate(Landroid/os/Bundle;)V
 SLcom/mobishop/mobishop_store_app/MainActivity;->configureFlutterEngine(Lio/flutter/embedding/engine/FlutterEngine;)V
 Lcom/mobishop/mobishop_store_app/LaunchCards;
-SLcom/mobishop/mobishop_store_app/LaunchCards;->start(Landroid/content/Context;)V
+SLcom/mobishop/mobishop_store_app/LaunchCards;->start(Ljava/lang/Long;Landroid/content/Context;)V
 SLcom/mobishop/mobishop_store_app/LaunchCards;-><clinit>()V
 Lio/flutter/FlutterInjector;
 SLio/flutter/FlutterInjector;->instance()Lio/flutter/FlutterInjector;

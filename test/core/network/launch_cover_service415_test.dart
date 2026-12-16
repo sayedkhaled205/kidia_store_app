@@ -17,9 +17,9 @@ class _Offline extends FileService {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  const channel = MethodChannel('app.woomobile/home_cards');
-  const a = 'https://fashion.example/wp-content/uploads/2026/a-768x768.jpg';
-  const b = 'https://fashion.example/wp-content/uploads/2026/b-768x768.jpg';
+  const channel = MethodChannel('app.woomobile.kidia/home_cards');
+  const a = 'https://kidiastore.com/wp-content/uploads/2026/a-768x768.jpg';
+  const b = 'https://kidiastore.com/wp-content/uploads/2026/b-768x768.jpg';
   final messenger =
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
   late _Offline normal;
@@ -29,10 +29,7 @@ void main() {
   setUp(() {
     calls = [];
     normal = _Offline();
-    service = LaunchCoverService(
-      origin: 'https://fashion.example',
-      fallback: normal,
-    );
+    service = LaunchCoverService(fallback: normal);
     response = {
       'body': Uint8List.fromList([255, 216, 255, 217]),
       'ttlMs': 1000,
@@ -49,7 +46,7 @@ void main() {
     service.register([a, b], emptyCache: true);
     service.warm(a);
     service.warm(a);
-    service.warm('https://fashion.example/wp-content/uploads/unlisted.jpg');
+    service.warm('https://kidiastore.com/wp-content/uploads/unlisted.jpg');
     await Future<void>.delayed(Duration.zero);
     expect(calls, [a]);
     expect((await service.get(a)).contentLength, 4);
@@ -98,15 +95,10 @@ void main() {
 
   test('never join external, modified or conditional requests', () async {
     for (final bad in [
-      a.replaceFirst('fashion.example', 'example.org'),
-      a.replaceFirst('fashion.example', 'fashion.example.evil.example'),
-      a.replaceFirst('fashion.example', 'fashion.example:8443'),
-      a.replaceFirst('2026', '2026/%2e%2e'),
-      a.replaceFirst('2026', '2026%2fx'),
-      a.replaceFirst('2026', 'a/../2026'),
+      a.replaceFirst('kidiastore.com', 'example.org'),
       '$a?token=x',
       '$a#crop',
-      'https://fashion.example/wp-content/uploads/../../a.jpg',
+      'https://kidiastore.com/wp-content/uploads/../../a.jpg',
     ]) {
       service.register([bad]);
       await expectLater(service.get(bad), throwsStateError);

@@ -22,38 +22,6 @@ import 'package:mobishop_store_app/features/home/domain/repositories/home_reposi
 import 'package:mobishop_store_app/features/home/data/models/home_layout_model.dart';
 import 'package:mobishop_store_app/features/page_builder/presentation/providers/cms_preview_layout_bridge.dart';
 
-// Speculative reads require the same root store in the build and in the
-// currently published design. A store installed below a path still uses
-// the ordinary catalog transport, which preserves that path.
-final homeStoreUrlProvider = Provider<String>((_) => AppConfig.apiBaseUrl);
-
-bool get isNativeWooHome {
-  if (kIsWeb ||
-      AppConfig.isCmsPreview ||
-      (defaultTargetPlatform != TargetPlatform.android &&
-          defaultTargetPlatform != TargetPlatform.iOS)) {
-    return false;
-  }
-  try {
-    return AppConfig.commercePlatform == CommercePlatform.wooCommerce;
-  } on AppConfigurationException {
-    // Let the startup gate display configuration errors as usual.
-    return false;
-  }
-}
-
-final nativeHomeOriginProvider = Provider<String?>((ref) {
-  if (!isNativeWooHome) return null;
-  final origin = nativeHomeOrigin(ref.watch(homeStoreUrlProvider));
-  if (origin == null) return null;
-  final design = ref.watch(portableAppDesign58Provider);
-  return design != null &&
-          design.platform == CommercePlatform.wooCommerce &&
-          nativeHomeOrigin(design.storeOrigin.toString()) == origin
-      ? origin
-      : null;
-});
-
 final homeScrollToTopProvider = NotifierProvider<HomeScrollToTop, int>(
   HomeScrollToTop.new,
 );
@@ -168,7 +136,7 @@ final homeImagePrefetchProvider = Provider<HomeImagePrefetch>((ref) {
           !AppConfig.isCmsPreview &&
           AppConfig.appDesignBundle.isNotEmpty &&
           design != null &&
-          ref.watch(nativeHomeOriginProvider) != null
+          design.platform == CommercePlatform.wooCommerce
       ? design.staticHomeImages.toSet()
       : const <String>{};
   final artwork = HomeArtwork(
@@ -201,11 +169,8 @@ Future<void> warmHomeOnStartup(Ref ref) async {
   if (kIsWeb || AppConfig.isCmsPreview) return;
   try {
     final design = ref.read(portableAppDesign58Provider);
-    final origin = ref.read(nativeHomeOriginProvider);
-    if (design == null || origin == null) return;
-    if (AppConfig.appDesignBundle.isNotEmpty) {
-      LaunchCoverService.install(origin);
-      HomeArtwork.primeManifests(rootBundle);
+    if (design == null || design.platform != CommercePlatform.wooCommerce) {
+      return;
     }
     final catalog = ref.read(catalogRepositoryProvider);
     final revision = ref.read(storeCatalogChangeBusProvider).catalogRevision;

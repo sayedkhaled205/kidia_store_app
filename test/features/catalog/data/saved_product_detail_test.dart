@@ -58,7 +58,7 @@ class _Woo implements StoreApiClient {
     final product = {
       'id': _id,
       'type': 'variable',
-      'sku': 'ITEM07',
+      'sku': 'BB3074',
       'attributes': [
         {
           'id': 4,
@@ -72,7 +72,19 @@ class _Woo implements StoreApiClient {
         },
       ],
       'variations': variations,
-      'name': published ? 'Updated product' : 'Original product',
+      'extensions': {
+        if (published)
+          'kidia_size_chart': {
+            'unit': 'cm',
+            'columns': ['محيط الوسط', 'طول الحجر', 'الطول الكلي'],
+            'rows': [
+              {
+                'size': '18-24',
+                'values': ['24', '18', '45.5'],
+              },
+            ],
+          },
+      },
     };
     return StoreApiResponse(data: path == _list ? [product] : product);
   }
@@ -89,7 +101,7 @@ void main() {
     'shared product': null,
   }.entries) {
     test(
-      'ITEM07 after restart from ${route.key} uses fresh name and stock',
+      'BB3074 after restart from ${route.key} uses fresh chart and stock',
       () async {
         final woo = _Woo();
         const store = 'https://store.example';
@@ -116,7 +128,7 @@ void main() {
         if (query != null) {
           final page = await repo.getProducts(query);
           expect(page.fromSnapshot, isTrue);
-          expect(page.items.single.name, 'Original product');
+          expect(page.items.single.sizeChart, isNull);
         }
         final screen = ProductDetailController(
           repository: repo,
@@ -125,18 +137,22 @@ void main() {
         addTearDown(screen.dispose);
         await Future.wait([screen.load(), repo.getProduct(_id)]);
         await Future<void>.delayed(Duration.zero);
-        expect(screen.product?.name, 'Updated product');
+        expect(screen.product?.sizeChart?.rows.single.values, [
+          '24',
+          '18',
+          '45.5',
+        ]);
         final key = screen.optionGroups.single.key;
         expect(screen.isOptionAvailable(key, '18-24'), isTrue);
         screen.selectOption(key, '18-24');
         expect(screen.selectedVariationAvailableQuantity, 2);
         expect(woo.reads, [if (query != null) _list, _detail, _bridge]);
 
-        // Reverting the name while viewing it must not restore it from disk.
+        // Removing the chart while viewing it must not restore it from disk.
         woo.published = false;
         changes.add(1);
         await Future<void>.delayed(Duration.zero);
-        expect(screen.product?.name, 'Original product');
+        expect(screen.product?.sizeChart, isNull);
         expect(screen.isOptionAvailable(key, '18-24'), isFalse);
         expect(woo.reads, [
           if (query != null) _list,
@@ -189,7 +205,7 @@ void main() {
           'products': [
             if (revision == 0)
               {
-                'store_api_product': {'id': _id, 'name': 'ITEM07'},
+                'store_api_product': {'id': _id, 'name': 'BB3074'},
               },
           ],
         },
@@ -224,8 +240,8 @@ void main() {
           productId: _id,
         );
         addTearDown(screen.dispose);
-        final search = CatalogProductQuery(search: 'ITEM07');
-        expect((await repo.getProducts(search)).items.single.sku, 'ITEM07');
+        final search = CatalogProductQuery(search: 'BB3074');
+        expect((await repo.getProducts(search)).items.single.sku, 'BB3074');
         await screen.load();
         await Future<void>.delayed(Duration.zero);
         screen.selectOption(screen.optionGroups.single.key, '18-24');
@@ -250,8 +266,8 @@ void main() {
         changes.add(2);
         await Future<void>.delayed(Duration.zero);
         expect(screen.status, ProductDetailStatus.success);
-        expect(screen.product?.name, 'Updated product');
-        expect((await repo.getProducts(search)).items.single.sku, 'ITEM07');
+        expect(screen.product?.sizeChart, isNotNull);
+        expect((await repo.getProducts(search)).items.single.sku, 'BB3074');
       },
     );
   }
@@ -268,7 +284,7 @@ void main() {
       final cache = PublicCatalogCache(woo, store: store);
       final source = StoreApiCatalogRemoteDataSource(cache);
       woo.offline = true;
-      expect((await source.fetchProduct(_id)).name, 'Updated product');
+      expect((await source.fetchProduct(_id)).sizeChart, isNotNull);
       expect(await source.fetchVariations(_id), hasLength(2));
       woo.offline = false;
       woo.published = false;
@@ -277,7 +293,7 @@ void main() {
         source.fetchProduct(_id),
         source.fetchProduct(_id),
       ]);
-      expect(results.every((p) => p.name == 'Original product'), isTrue);
+      expect(results.every((p) => p.sizeChart == null), isTrue);
       expect(await source.fetchVariations(_id), hasLength(1));
       expect(woo.reads, [_detail, _bridge]);
     },
