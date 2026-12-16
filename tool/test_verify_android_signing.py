@@ -8,7 +8,7 @@ import unittest
 from unittest.mock import patch
 import zipfile
 
-from verify_android_signing import (SigningError, apk_signer, bundle_package, certificate_report,
+from verify_android_signing import (SigningError, apk_signer, bundle_package, certificate_report, check_google_client,
                                     identity, prepare, validate_signer, verify_artifacts, verify_native_login)
 
 
@@ -44,6 +44,29 @@ def manifest(package=PACKAGE):
 
 
 class SigningPolicyTests(unittest.TestCase):
+    def test_google_acceptance_cannot_use_qa_signing(self):
+        required = {"MOBISHOP_REQUIRED_ANDROID_LOGIN": "facebook_native,google"}
+        self.assertEqual(identity(qa())["mode"], "qa")
+        self.assertEqual(identity({**release(), **required})["mode"], "release")
+        with self.assertRaisesRegex(SigningError, "Google"):
+            identity({**qa(), **required})
+
+    def test_google_client_requires_both_exact_package_and_apk_signer(self):
+        apk = Path("example.apk")
+        fingerprint = ":".join(["AB"] * 20)
+        report = {"package": PACKAGE, "certificate_sha1": "ab" * 20}
+        with patch("verify_android_signing.apk_report", return_value=report):
+            check_google_client(apk, {}, PACKAGE, fingerprint)
+            check_google_client(apk, {}, PACKAGE, "ab" * 20)
+            with self.assertRaisesRegex(SigningError, "package"):
+                check_google_client(apk, {}, PACKAGE + ".qa", fingerprint)
+            for wrong in ("ab" * 19, DIGEST, "", "ac" * 20, "ab::" * 19 + "ab"):
+                with self.assertRaises(SigningError):
+                    check_google_client(apk, {}, PACKAGE, wrong)
+            del report["certificate_sha1"]
+            with self.assertRaisesRegex(SigningError, "fingerprint"):
+                check_google_client(apk, {}, PACKAGE, fingerprint)
+
     def test_registered_android_only_requires_approved_source_before_using_key(self):
         env = dict(release(), MOBISHOP_EXPECTED_ANDROID_COMMIT="a" * 40, PUSH_CONFIG_URL="https://store.example/push")
         with patch("verify_android_signing.run", return_value="b" * 40) as head, \
@@ -198,6 +221,10 @@ class SigningPolicyTests(unittest.TestCase):
         for prefix in ("Signer #1", "V2 Signer:"):
             output = f"Number of signers: 1\n{prefix} certificate DN: CN=Customer\n{prefix} certificate SHA-256 digest: {DIGEST}\n"
             self.assertEqual(apk_signer(output)["certificate_sha256"], DIGEST)
+            output += f"{prefix} certificate SHA-1 digest: {'ab' * 20}\n"
+            self.assertEqual(apk_signer(output)["certificate_sha1"], "ab" * 20)
+            ambiguous = output + f"{prefix} certificate SHA-1 digest: {'ac' * 20}\n"
+            self.assertNotIn("certificate_sha1", apk_signer(ambiguous))
         with self.assertRaises(SigningError):
             apk_signer(output.replace("signers: 1", "signers: 2"))
 
@@ -248,6 +275,24 @@ class SigningPolicyTests(unittest.TestCase):
                 self.assertTrue(report["test_only"])
                 self.assertFalse(report["release_signing_verified"])
                 self.assertIn("TEST BUILD", report["notice"])
+            login = {"google_android_configured": True}
+            required = {**release(), "MOBISHOP_REQUIRED_ANDROID_LOGIN": "google"}
+            with (
+                patch("verify_android_signing.apk_report", return_value={**signer, "package": PACKAGE}) as inspect_apk,
+                patch("verify_android_signing.certificate_report", return_value=dict(signer)) as inspect_bundle,
+                patch("verify_android_signing.verify_native_login", return_value=login) as inspect_login,
+            ):
+                qa_report = verify_artifacts(apk, bundle, qa())
+                self.assertEqual(qa_report["google_sign_in_acceptance"], "unverified_qa")
+                registered = {**signer, "subject": "CN=Customer"}
+                inspect_apk.return_value = {**registered, "package": PACKAGE}
+                inspect_bundle.return_value = registered
+                signed = verify_artifacts(apk, bundle, required)
+                self.assertEqual(signed["google_sign_in_acceptance"], "device_test_required")
+                for missing in (None, {"google_android_configured": False}):
+                    inspect_login.return_value = missing
+                    with self.assertRaisesRegex(SigningError, "Required Google"):
+                        verify_artifacts(apk, bundle, required)
             with patch("verify_android_signing.apk_report", return_value={**signer, "package": "app.other.customer"}), self.assertRaises(SigningError):
                 verify_artifacts(apk, bundle, qa())
             with patch("verify_android_signing.apk_report", return_value={**signer, "package": PACKAGE}), patch("verify_android_signing.certificate_report", return_value={**signer, "certificate_sha256": "3c" * 32}), self.assertRaises(SigningError):

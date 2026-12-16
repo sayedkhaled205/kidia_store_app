@@ -63,6 +63,21 @@ Run the offline routing checks with
 with `python -m unittest discover -s tool -p test_android_native_login.py`.
 These tests use synthetic values and make no provider requests.
 
+## Google sign-in before Android handoff
+
+For Google acceptance use the registered Android workflow with `MOBISHOP_REQUIRED_ANDROID_LOGIN=google`
+(or `google,facebook_native` when both are required). Ordinary QA builds remain available for UI tests.
+A successful compilation or `google_android_configured` alone does not establish OAuth registration.
+
+Copy the package and SHA-1 from the Android OAuth client in the store's Google Cloud project.
+Use that independent pair to check the actual APK before delivery.
+
+    python tool/verify_android_signing.py --apk path/to/app.apk --check-google "$GOOGLE_ANDROID_PACKAGE" "$GOOGLE_ANDROID_SHA1"
+
+A mismatch, missing certificate fingerprint or invalid APK stops the check. For Play distribution,
+check the installed APK against the Play app-signing registration. Keep the normal SHA-256 release
+verification and test a full Google login through to the store account on a device.
+
 ## Artifact integrity
 
 Before a success callback, CI verifies APK signatures with `apksigner`, exact APK
