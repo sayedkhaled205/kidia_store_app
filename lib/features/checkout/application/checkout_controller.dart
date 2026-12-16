@@ -362,7 +362,7 @@ class CheckoutController extends ChangeNotifier {
       }
       if (supportsShippingQuotes &&
           _effectiveShippingAddress().country.isNotEmpty) {
-        _scheduleCustomerUpdate();
+        _scheduleCustomerUpdate(initial: true);
       }
       _notify();
     } on CheckoutRepositoryException catch (error) {
@@ -870,7 +870,7 @@ class CheckoutController extends ChangeNotifier {
     return null;
   }
 
-  void _scheduleCustomerUpdate() {
+  void _scheduleCustomerUpdate({bool initial = false}) {
     if (_hasUnresolvedSubmission ||
         _status != CheckoutStatus.ready ||
         cart?.isEmpty != false) {
@@ -880,8 +880,9 @@ class CheckoutController extends ChangeNotifier {
     _customerUpdateDirty = true;
     _addressUpdateError = null;
     _customerUpdateDebounce?.cancel();
+    // Only typing needs a delay. Keep the first quote cancellable on edits.
     _customerUpdateDebounce = Timer(
-      const Duration(milliseconds: 500),
+      initial ? Duration.zero : const Duration(milliseconds: 500),
       () => unawaited(_syncCustomerNow()),
     );
     _notify();
