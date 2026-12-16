@@ -12,6 +12,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mobishop_store_app/features/account/presentation/account_screen.dart';
+import 'package:mobishop_store_app/features/account/presentation/customer_support_screen.dart';
+import 'package:mobishop_store_app/features/cart/presentation/providers/cart_state_providers.dart';
+import 'package:mobishop_store_app/core/analytics/telemetry_runtime.dart';
+import 'package:mobishop_store_app/core/theme/mobishop_theme.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mobishop_store_app/core/config/app_config.dart';
 import 'package:mobishop_store_app/features/page_builder/presentation/providers/preview_identity_provider.dart';
 import 'package:mobishop_store_app/features/auth/domain/entities/auth_identity.dart';
@@ -26,6 +31,112 @@ import 'package:mobishop_store_app/features/auth/presentation/providers/native_a
 import '../../auth/support/idle_native_auth_actions.dart';
 
 void main() {
+  for (final language in ['ar', 'en']) {
+    for (final signedIn in [false, true]) {
+      for (final flat in [false, true]) {
+        testWidgets(
+          '360x780 account fits above tabs: $language signedIn=$signedIn flat=$flat',
+          (tester) async {
+            await _openAccount(
+              tester,
+              language: language,
+              signedIn: signedIn,
+              flat: flat,
+            );
+            final position = tester
+                .state<ScrollableState>(find.byType(Scrollable).first)
+                .position;
+            expect(position.maxScrollExtent, 0);
+            expect(position.physics.shouldAcceptUserOffset(position), isFalse);
+            final tabs = tester.getTopLeft(find.byKey(const Key('tabs')));
+            for (final key in [
+              'account-action-orders',
+              'account-action-addresses',
+              'account-action-profile',
+              'account-action-support',
+              'account-language',
+              'store-privacy-policy',
+              if (signedIn) 'account-delete',
+              if (signedIn) 'account-sign-out',
+              if (!signedIn) 'account-sign-in',
+            ]) {
+              final item = find.byKey(Key(key));
+              expect(item.hitTestable(), findsOneWidget, reason: key);
+              expect(tester.getBottomLeft(item).dy, lessThanOrEqualTo(tabs.dy));
+            }
+            final policy = find.byKey(const Key('store-privacy-policy'));
+            final languageTile = find.byKey(const Key('account-language'));
+            final gap =
+                tester.getTopLeft(policy).dy -
+                tester.getBottomLeft(languageTile).dy;
+            expect(gap, inInclusiveRange(0, 8));
+            expect(
+              find.byKey(const Key('account-privacy-choices')),
+              findsNothing,
+            );
+            expect(find.byKey(const Key('privacy-choices')), findsNothing);
+            expect(find.text('Privacy choices'), findsNothing);
+            expect(find.text('اختيارات الخصوصية'), findsNothing);
+            if (!flat) {
+              await tester.tap(policy);
+              await tester.pumpAndSettle();
+              expect(
+                find.byKey(const Key('store-privacy-retry')),
+                findsOneWidget,
+              );
+              await _openPrivacyChoices(tester);
+            }
+            expect(tester.takeException(), isNull);
+          },
+        );
+      }
+    }
+  }
+
+  for (final signedIn in [false, true]) {
+    testWidgets(
+      'without a privacy URL, support offers choices: signedIn=$signedIn',
+      (tester) async {
+        await _openAccount(tester, signedIn: signedIn, policy: false);
+        expect(find.byKey(const Key('store-privacy-policy')), findsNothing);
+        expect(find.byKey(const Key('privacy-choices')), findsNothing);
+        await tester.tap(find.byKey(const Key('account-action-support')));
+        await tester.pumpAndSettle();
+        await _openPrivacyChoices(tester);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
+  for (final scale in [1.0, 1.6]) {
+    testWidgets(
+      'short or enlarged account can scroll to sign out: scale=$scale',
+      (tester) async {
+        await _openAccount(
+          tester,
+          signedIn: true,
+          height: scale == 1 ? 480 : 780,
+          scale: scale,
+        );
+        final position = tester
+            .state<ScrollableState>(find.byType(Scrollable).first)
+            .position;
+        expect(position.maxScrollExtent, greaterThan(0));
+        expect(position.physics.shouldAcceptUserOffset(position), isTrue);
+        await tester.scrollUntilVisible(
+          find.byKey(const Key('account-sign-out')),
+          100,
+        );
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const Key('account-sign-out')).hitTestable(),
+          findsOneWidget,
+        );
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
   for (final unavailable in [false, true]) {
     testWidgets(
       'deletion remains discoverable when availability fails=$unavailable',
@@ -40,9 +151,9 @@ void main() {
               authRepositoryProvider.overrideWithValue(_SignedInRepository()),
               accountDeletionAvailabilityProvider.overrideWith((ref) async {
                 checks++;
-                  if (unavailable) {
+                if (unavailable) {
                   throw StateError('Temporary connection failure');
-                  }
+                }
                 return false;
               }),
               cmsPageLayoutProvider(
@@ -201,7 +312,7 @@ void main() {
               find.byKey(const Key('account-language')),
             );
             expect(privacy.center.dy, closeTo(deletion.center.dy, 1));
-            expect(privacy.top - languageTile.bottom, greaterThanOrEqualTo(8));
+            expect(privacy.top - languageTile.bottom, inInclusiveRange(0, 8));
             for (final key in [
               'account-action-orders',
               'account-action-addresses',
@@ -610,6 +721,103 @@ void main() {
     }
     expect(find.textContaining('الخطوة التالية'), findsNothing);
   });
+}
+
+Future<void> _openAccount(
+  WidgetTester tester, {
+  required bool signedIn,
+  String language = 'en',
+  bool flat = false,
+  bool policy = true,
+  double height = 780,
+  double scale = 1,
+}) async {
+  SharedPreferences.setMockInitialValues({});
+  tester.view.devicePixelRatio = 1;
+  tester.view.physicalSize = Size(360, height);
+  tester.view.padding = const FakeViewPadding(top: 24, bottom: 48);
+  tester.view.viewPadding = const FakeViewPadding(top: 24, bottom: 48);
+  addTearDown(tester.view.reset);
+  final router = GoRouter(
+    initialLocation: '/account',
+    routes: [
+      GoRoute(
+        path: '/account',
+        builder: (_, _) => const Scaffold(
+          body: AccountScreen(),
+          bottomNavigationBar: SafeArea(
+            top: false,
+            child: SizedBox(key: Key('tabs'), height: 64),
+          ),
+        ),
+      ),
+      GoRoute(
+        path: '/support',
+        builder: (_, _) => const CustomerSupportScreen(),
+      ),
+    ],
+  );
+  addTearDown(router.dispose);
+  final base = CmsPageLayout.fallback('account');
+  await tester.pumpWidget(
+    ProviderScope(
+      overrides: [
+        authRepositoryProvider.overrideWithValue(
+          signedIn ? _SignedInRepository() : _SignedOutRepository(),
+        ),
+        storePrivacyProvider.overrideWithValue(
+          policy ? Uri.parse('https://merchant.example/privacy') : null,
+        ),
+        storePrivacyBodyLoaderProvider.overrideWithValue((_) async => []),
+        telemetryRuntimeProvider.overrideWith(
+          (_) async => const TelemetryRuntime(),
+        ),
+        cartBadgeCountProvider.overrideWithValue(0),
+        cmsPageLayoutProvider('account').overrideWith(
+          (_) => CmsPageLayout(
+            page: base.page,
+            header: base.header,
+            footer: base.footer,
+            settings: base.settings,
+            elements: [
+              for (final element in base.elements)
+                if (element.id == 'account_menu')
+                  CmsPageComponent(
+                    id: element.id,
+                    type: element.type,
+                    enabled: true,
+                    settings: {...element.settings, 'compact_family': flat},
+                  )
+                else
+                  element,
+            ],
+          ),
+        ),
+      ],
+      child: MaterialApp.router(
+        routerConfig: router,
+        theme: MobiShopTheme.light.copyWith(platform: TargetPlatform.android),
+        locale: Locale(language),
+        supportedLocales: const [Locale('en'), Locale('ar')],
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(
+            context,
+          ).copyWith(textScaler: TextScaler.linear(scale)),
+          child: child!,
+        ),
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
+Future<void> _openPrivacyChoices(WidgetTester tester) async {
+  final choices = find.byKey(const Key('privacy-choices'));
+  await tester.ensureVisible(choices);
+  await tester.tap(choices);
+  await tester.pumpAndSettle();
+  expect(find.byKey(const Key('telemetry-analytics')), findsOneWidget);
 }
 
 class _SignedOutRepository implements AuthRepository {
