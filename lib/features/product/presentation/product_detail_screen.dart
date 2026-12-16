@@ -1643,17 +1643,23 @@ class _ProductGalleryState extends State<_ProductGallery> {
           itemBuilder: (BuildContext context, int index) {
             final int imageIndex = index % widget.images.length;
             final CatalogImage image = widget.images[imageIndex];
+            // Small cards may have loaded the compact URL instead of the
+            // larger card variant. Neither replaces the original gallery URL.
+            final previews = {?image.cardVariant, ?image.compactVariant}
+              ..remove(image.source);
             final Widget imageWidget = AppNetworkImage(
               key: Key('product-image-$imageIndex'),
               imageUrl: image.source.toString(),
-              placeholder:
-                  image.cardVariant != null && image.cardVariant != image.source
-                  ? CachedProductImagePreview(
-                      imageUrl: image.cardVariant.toString(),
+              placeholder: previews.isEmpty
+                  ? null
+                  : CachedProductImagePreview(
+                      imageUrl: previews.first.toString(),
+                      fallbackImageUrl: previews.length > 1
+                          ? previews.last.toString()
+                          : null,
                       fit: fit,
                       backgroundColor: galleryBackground,
-                    )
-                  : null,
+                    ),
               width: double.infinity,
               height: double.infinity,
               fit: fit,
@@ -1770,10 +1776,7 @@ class _ProductGalleryState extends State<_ProductGallery> {
                   );
                 },
                 child: AppNetworkImage(
-                  imageUrl:
-                      (widget.images[index].thumbnail ??
-                              widget.images[index].source)
-                          .toString(),
+                  imageUrl: widget.images[index].thumbnailSource.toString(),
                   decodeAtDisplaySize: true,
                   width: 54,
                   height: 54,

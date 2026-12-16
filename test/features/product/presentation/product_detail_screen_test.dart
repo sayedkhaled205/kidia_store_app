@@ -741,6 +741,10 @@ void main() {
         (main.placeholder as CachedProductImagePreview).imageUrl,
         'https://example.com/card-41.png',
       );
+      expect(
+        (main.placeholder as CachedProductImagePreview).fallbackImageUrl,
+        'https://example.com/compact-41.png',
+      );
       expect(find.byKey(const Key('add-to-cart-button')), findsNothing);
       expect(find.text(simpleProduct.name), findsNothing);
       expect(repository.productCalls, 1);
@@ -1029,7 +1033,11 @@ void main() {
           thumbnail: Uri.parse('https://example.com/thumb-a.jpg'),
           cardVariant: Uri.parse('https://example.com/card-a.jpg'),
         ),
-        CatalogImage(source: Uri.parse('https://example.com/original-b.jpg')),
+        CatalogImage(
+          source: Uri.parse('https://example.com/original-b.jpg'),
+          compactVariant: Uri.parse('https://example.com/compact-b.jpg'),
+        ),
+        CatalogImage(source: Uri.parse('https://example.com/original-c.jpg')),
       ];
       final product = CatalogProduct(
         id: 91,
@@ -1077,7 +1085,8 @@ void main() {
           .toList();
       expect(thumbnails.map((w) => w.imageUrl), [
         images[0].thumbnail.toString(),
-        images[1].source.toString(),
+        images[1].compactVariant.toString(),
+        images[2].source.toString(),
       ]);
       expect(thumbnails.every((w) => w.decodeAtDisplaySize), isTrue);
       final main = tester.widget<AppNetworkImage>(
@@ -1108,7 +1117,11 @@ void main() {
     tester,
   ) async {
     _useTallSurface(tester);
-    final red = CatalogImage(source: Uri.parse('https://example.com/red.jpg'));
+    final red = CatalogImage(
+      source: Uri.parse('https://example.com/red.jpg'),
+      thumbnail: Uri.parse('https://example.com/red.jpg'),
+      compactVariant: Uri.parse('https://example.com/red-compact.jpg'),
+    );
     final blue = CatalogImage(
       source: Uri.parse('https://example.com/blue.jpg'),
     );
@@ -1153,6 +1166,14 @@ void main() {
     final controller = tester
         .widget<ProductOptionTiles>(find.byType(ProductOptionTiles).first)
         .controller;
+    final redTile = find.descendant(
+      of: find.byKey(const Key('product-option-pa_color-red')),
+      matching: find.byType(AppNetworkImage),
+    );
+    expect(
+      tester.widget<AppNetworkImage>(redTile).imageUrl,
+      red.compactVariant.toString(),
+    );
     await tester.tap(find.byKey(const Key('product-option-pa_color-red')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
@@ -2613,6 +2634,9 @@ class _PendingImageRepository extends ProductFakeCatalogRepository
           CatalogImage(
             source: Uri.parse('https://example.com/original-$productId.png'),
             cardVariant: Uri.parse('https://example.com/card-$productId.png'),
+            compactVariant: Uri.parse(
+              'https://example.com/compact-$productId.png',
+            ),
           ),
           if (imageCount > 1)
             CatalogImage(

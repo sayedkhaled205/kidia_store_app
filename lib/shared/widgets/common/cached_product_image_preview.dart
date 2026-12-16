@@ -11,6 +11,7 @@ import 'app_network_image.dart';
 class CachedProductImagePreview extends StatefulWidget {
   const CachedProductImagePreview({
     required this.imageUrl,
+    this.fallbackImageUrl,
     super.key,
     this.fit = BoxFit.contain,
     this.backgroundColor,
@@ -18,6 +19,7 @@ class CachedProductImagePreview extends StatefulWidget {
   });
 
   final String imageUrl;
+  final String? fallbackImageUrl;
   final BoxFit fit;
   final Color? backgroundColor;
   final BaseCacheManager? cacheManager;
@@ -45,6 +47,7 @@ class _CachedProductImagePreviewState extends State<CachedProductImagePreview> {
     super.didUpdateWidget(oldWidget);
     if (kIsWeb) return;
     if (oldWidget.imageUrl != widget.imageUrl ||
+        oldWidget.fallbackImageUrl != widget.fallbackImageUrl ||
         oldWidget.cacheManager != widget.cacheManager) {
       // Discard the previous preview immediately so a stale completion from
       // the prior URL can never flash over the new one.
@@ -55,18 +58,21 @@ class _CachedProductImagePreviewState extends State<CachedProductImagePreview> {
 
   Future<void> _load() async {
     final generation = ++_generation;
-    final url = widget.imageUrl.trim();
-    if (url.isEmpty) return;
-
-    FileInfo? info;
-    try {
-      info = await _cacheManager.getFileFromCache(url);
-    } catch (_) {
+    final urls = {widget.imageUrl.trim(), ?widget.fallbackImageUrl?.trim()};
+    for (final url in urls) {
+      if (!mounted || generation != _generation) return;
+      if (url.isEmpty) continue;
+      FileInfo? info;
+      try {
+        info = await _cacheManager.getFileFromCache(url);
+      } catch (_) {
+        continue;
+      }
+      if (!mounted || generation != _generation) return;
+      if (info == null || !info.validTill.isAfter(DateTime.now())) continue;
+      setState(() => _info = info);
       return;
     }
-    if (!mounted || generation != _generation) return;
-    if (info == null || !info.validTill.isAfter(DateTime.now())) return;
-    setState(() => _info = info);
   }
 
   @override
