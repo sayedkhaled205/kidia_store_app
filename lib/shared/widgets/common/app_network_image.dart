@@ -123,15 +123,47 @@ class AppNetworkImage extends StatelessWidget {
     return ClipRRect(borderRadius: borderRadius!, child: image);
   }
 
-  ImageProvider _packagedImage(BuildContext context, MemoryImage image) {
-    if (!decodeAtDisplaySize) return image;
-    final density = MediaQuery.devicePixelRatioOf(context);
-    return HomeArtwork.displayImage(
-      imageUrl,
-      image,
-      screenPixels: MediaQuery.sizeOf(context).width * density,
-      targetPixels: width == null ? null : width! * density,
-    );
+  Widget _bundledCover(
+    BuildContext context,
+    MemoryImage bytes,
+    ImageErrorWidgetBuilder onError,
+  ) {
+    Widget paintCover(BuildContext ctx, double? logicalSize) {
+      final density = MediaQuery.devicePixelRatioOf(ctx);
+      final provider = decodeAtDisplaySize
+          ? HomeArtwork.displayImage(
+              imageUrl,
+              bytes,
+              screenPixels: MediaQuery.sizeOf(ctx).width * density,
+              targetPixels: logicalSize == null ? null : logicalSize * density,
+            )
+          : bytes;
+      return Image(
+        image: provider,
+        width: width,
+        height: height,
+        fit: fit,
+        alignment: alignment,
+        filterQuality: provider is ResizeImage
+            ? FilterQuality.low
+            : FilterQuality.medium,
+        errorBuilder: onError,
+      );
+    }
+
+    // Refresh placeholders and current covers must use the same cache key.
+    if (decodeAtDisplaySize && HomeArtwork.isSquareCover(imageUrl)) {
+      return LayoutBuilder(
+        builder: (ctx, bounds) => paintCover(
+          ctx,
+          Size(
+            width ?? bounds.maxWidth,
+            height ?? bounds.maxHeight,
+          ).longestSide,
+        ),
+      );
+    }
+    return paintCover(context, width);
   }
 
   Widget _nativeImage(
@@ -141,42 +173,10 @@ class AppNetworkImage extends StatelessWidget {
   ) {
     final packaged = HomeArtwork.lookup(imageUrl);
     if (packaged != null) {
-      if (decodeAtDisplaySize && HomeArtwork.isSquareCover(imageUrl)) {
-        return LayoutBuilder(
-          builder: (ctx, bounds) {
-            final density = MediaQuery.devicePixelRatioOf(ctx);
-            final pixels = Size(width ?? bounds.maxWidth, height ?? bounds.maxHeight)
-                .longestSide * density;
-            return Image(
-              image: HomeArtwork.displayImage(
-                imageUrl,
-                packaged,
-                screenPixels: MediaQuery.sizeOf(ctx).width * density,
-                targetPixels: pixels,
-              ),
-              width: width,
-              height: height,
-              fit: fit,
-              alignment: alignment,
-              errorBuilder: (ctx, error, stack) {
-                HomeArtwork.forget(imageUrl);
-                return _cachedImage(retryKey, onError);
-              },
-            );
-          },
-        );
-      }
-      return Image(
-        image: _packagedImage(context, packaged),
-        width: width,
-        height: height,
-        fit: fit,
-        alignment: alignment,
-        errorBuilder: (context, error, stack) {
-          HomeArtwork.forget(imageUrl);
-          return _cachedImage(retryKey, onError);
-        },
-      );
+      return _bundledCover(context, packaged, (ctx, error, stack) {
+        HomeArtwork.forget(imageUrl);
+        return _cachedImage(retryKey, onError);
+      });
     }
     final reading = HomeArtwork.pending(imageUrl);
     if (reading != null) {
@@ -259,14 +259,7 @@ class AppNetworkImage extends StatelessWidget {
     // a fresh response or an error always replaces it.
     final pending = HomeArtwork.lookup(imageUrl, placeholder: true);
     if (pending == null) return loading;
-    return Image(
-      image: _packagedImage(context, pending),
-      width: width,
-      height: height,
-      fit: fit,
-      alignment: alignment,
-      errorBuilder: (context, error, stack) => loading,
-    );
+    return _bundledCover(context, pending, (ctx, error, stack) => loading);
   }
 
   Widget _cachedImage(Key retryKey, Widget Function(Widget) onError) =>
@@ -280,7 +273,8 @@ class AppNetworkImage extends StatelessWidget {
         fadeInDuration: const Duration(milliseconds: 65),
         fadeOutDuration: const Duration(milliseconds: 40),
         placeholderFadeInDuration: const Duration(milliseconds: 120),
-        placeholder: (BuildContext context, String url) => _loadingImage(context),
+        placeholder: (BuildContext context, String url) =>
+            _loadingImage(context),
         errorWidget: (BuildContext context, String url, Object error) {
           return onError(
             errorWidget ??

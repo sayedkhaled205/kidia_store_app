@@ -210,6 +210,36 @@ class ProductSizeChart extends StatelessWidget {
             ),
           ),
         );
+        final content = numbered
+            ? Padding(
+                padding: const EdgeInsets.fromLTRB(3, 6, 3, 3),
+                child: Column(
+                  children: [
+                    MeasurementNumber(column + 1, ink, diameter: 17),
+                    const SizedBox(height: 2),
+                    Expanded(child: Center(child: label)),
+                  ],
+                ),
+              )
+            : Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 6),
+                child: swipe
+                    ? Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          label,
+                          Icon(
+                            Icons.swap_horiz_rounded,
+                            size: 19,
+                            color: ink,
+                            semanticLabel: arabic
+                                ? 'اسحب الجدول لعرض باقي القياسات'
+                                : 'Swipe to see more measurements',
+                          ),
+                        ],
+                      )
+                    : label,
+              );
         return Semantics(
           header: row < 0,
           selected: option == null ? null : active,
@@ -220,44 +250,15 @@ class ProductSizeChart extends StatelessWidget {
           child: SizedBox(
             width: width,
             height: row < 0 ? headerHeight : rowHeight,
-            child: Material(
-              color: background,
-              child: InkWell(
-                onTap: option == null
-                    ? null
-                    : () => Navigator.pop(context, option),
-                child: numbered
-                    ? Padding(
-                        padding: const EdgeInsets.fromLTRB(3, 6, 3, 3),
-                        child: Column(
-                          children: [
-                            MeasurementNumber(column + 1, ink, diameter: 17),
-                            const SizedBox(height: 2),
-                            Expanded(child: Center(child: label)),
-                          ],
-                        ),
-                      )
-                    : Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 6),
-                        child: swipe
-                            ? Column(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  label,
-                                  Icon(
-                                    Icons.swap_horiz_rounded,
-                                    size: 19,
-                                    color: ink,
-                                    semanticLabel: arabic
-                                        ? 'اسحب الجدول لعرض باقي القياسات'
-                                        : 'Swipe to see more measurements',
-                                  ),
-                                ],
-                              )
-                            : label,
-                      ),
-              ),
-            ),
+            child: option == null
+                ? ColoredBox(color: background, child: content)
+                : Material(
+                    color: background,
+                    child: InkWell(
+                      onTap: () => Navigator.pop(context, option),
+                      child: content,
+                    ),
+                  ),
           ),
         );
       }

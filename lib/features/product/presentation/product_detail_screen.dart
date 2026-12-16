@@ -1734,14 +1734,14 @@ CatalogSizeChart? _visibleSizeChart(
 bool get _quickProductNavigation =>
     !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
-// Preserve Material's back gesture and route semantics for this short trip.
+// Render the already-loaded chart immediately. Keep the Material route for back gestures.
 // Other platforms retain the transition supplied by their theme.
 class _SizeChartRoute extends MaterialPageRoute<String> {
   _SizeChartRoute({required super.builder});
 
   @override
   Duration get transitionDuration => _quickProductNavigation
-      ? const Duration(milliseconds: 105)
+      ? Duration.zero
       : super.transitionDuration;
 
   @override

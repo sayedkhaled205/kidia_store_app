@@ -876,10 +876,13 @@ class _CatalogToolbarHeaderDelegate extends SliverPersistentHeaderDelegate {
     double shrinkOffset,
     bool overlapsContent,
   ) {
-    return Material(
-      color: Theme.of(context).scaffoldBackgroundColor,
-      elevation: overlapsContent ? 1 : 0,
-      child: child,
+    // Scrolling the grid should not repaint the pinned controls and shadow.
+    return RepaintBoundary(
+      child: Material(
+        color: Theme.of(context).scaffoldBackgroundColor,
+        elevation: overlapsContent ? 1 : 0,
+        child: child,
+      ),
     );
   }
 

@@ -1,7 +1,8 @@
 import 'package:mobishop_store_app/features/page_builder/presentation/widgets/preview_edit_region.dart';
 import 'dart:async';
 
-import 'package:flutter/foundation.dart' show kIsWeb, defaultTargetPlatform;
+import 'package:flutter/foundation.dart'
+    show kIsWeb, defaultTargetPlatform, TargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -97,19 +98,41 @@ class _MainShellState extends ConsumerState<MainShell>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    ref.read(mobileAnalyticsProvider).trackInBackground('app_open');
-    // Start the public login configuration after the first frame, while the
-    // customer browses. Opening sign-in then reuses the same in-flight/result.
-    if ((AppConfig.isCmsPreview || AppConfig.hasConfiguredStore) &&
-        AppConfig.commercePlatform == CommercePlatform.wooCommerce) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted) return;
-        unawaited(
-          ref
-              .read(nativeAuthConfigProvider.future)
-              .then<void>((_) {}, onError: (Object _, StackTrace _) {}),
-        );
-      });
+    final warmLogin =
+        (AppConfig.isCmsPreview || AppConfig.hasConfiguredStore) &&
+        AppConfig.commercePlatform == CommercePlatform.wooCommerce;
+    void prepareLogin() {
+      if (!mounted || !warmLogin) return;
+      unawaited(
+        ref
+            .read(nativeAuthConfigProvider.future)
+            .then<void>((_) {}, onError: (Object _, StackTrace _) {}),
+      );
+    }
+
+    void opened() {
+      if (mounted) {
+        ref.read(mobileAnalyticsProvider).trackInBackground('app_open');
+      }
+    }
+
+    // Let the native storefront paint before optional background reads.
+    // Explicit sign-in still reads the config immediately.
+    if (!kIsWeb &&
+        defaultTargetPlatform == TargetPlatform.android &&
+        AppConfig.appDesignBundle.isNotEmpty &&
+        !AppConfig.isCmsPreview) {
+      unawaited(
+        WidgetsBinding.instance.waitUntilFirstFrameRasterized.then((_) {
+          opened();
+          prepareLogin();
+        }),
+      );
+    } else {
+      opened();
+      if (warmLogin) {
+        WidgetsBinding.instance.addPostFrameCallback((_) => prepareLogin());
+      }
     }
     // Layout providers own completion-based 15-second polling. A second shell
     // timer would invalidate slow initial reads before the page can open.
@@ -145,7 +168,8 @@ class _MainShellState extends ConsumerState<MainShell>
     final home = homeLayoutProvider(locale);
     if (ref.exists(home)) {
       final state = ref.read(home);
-      final stale = ref.exists(homeReadSessionProvider) &&
+      final stale =
+          ref.exists(homeReadSessionProvider) &&
           ref.read(homeReadSessionProvider).isStale(locale);
       final transientError =
           state.hasError && HomeReadSession.isTransient(state.error!);
@@ -271,10 +295,12 @@ class _MainShellState extends ConsumerState<MainShell>
                   footer.number('icon_label_gap', 3).clamp(0, 12)
             : 0) +
         8;
-    final compactIosFooter = !AppConfig.isCmsPreview &&
+    final compactIosFooter =
+        !AppConfig.isCmsPreview &&
         Theme.of(context).platform == TargetPlatform.iOS &&
         (page == 'home' || page == 'category');
-    final footerHeight = footer.number('height', 64).clamp(48, 100).toDouble() *
+    final footerHeight =
+        footer.number('height', 64).clamp(48, 100).toDouble() *
         (compactIosFooter ? .95 : 1);
     final requiredHeight =
         minimumRowHeight.clamp(48, double.infinity).toDouble() * rowCount;

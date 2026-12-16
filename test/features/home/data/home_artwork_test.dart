@@ -266,6 +266,27 @@ void main() {
       );
       expect(HomeArtwork.pending(bundle.cover), same(pending));
       expect(cache.requested, isEmpty);
+      // In product grids the parent supplies both dimensions. The expired
+      // placeholder must still reuse the same warm 448px decoded entry.
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Center(
+            child: SizedBox.square(
+              dimension: 120,
+              child: AppNetworkImage(
+                imageUrl: bundle.cover,
+                decodeAtDisplaySize: true,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      final constrained = find.image(displayed(packaged));
+      expect(constrained, findsOneWidget);
+      final cached = tester.widget<Image>(constrained);
+      expect((cached.image as ResizeImage).width, 448);
+      expect(cached.filterQuality, FilterQuality.low);
       final bytes = base64Decode(webp);
       final until = DateTime.now().add(const Duration(minutes: 1));
       live.complete((url: bundle.cover, bytes: bytes, validTill: until));
