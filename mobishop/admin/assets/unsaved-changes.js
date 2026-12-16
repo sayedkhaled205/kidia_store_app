@@ -10,6 +10,7 @@
 	var labels = config.labels || {};
 	var dirty = false;
 	var submitting = false;
+	var pendingFormEvent = null;
 	var pending = null;
 	var draftKey = "mobishop-unsaved-draft:" + window.location.pathname + window.location.search;
 	var modal = document.createElement("div");
@@ -39,6 +40,7 @@
 
 	function setDirty() {
 		if (!submitting) {
+			pendingFormEvent = null;
 			dirty = true;
 			form.dataset.mobishopDirty = "true";
 			storeDraft();
@@ -137,17 +139,24 @@
 	form.addEventListener("input", setDirty);
 	form.addEventListener("change", setDirty);
 	form.addEventListener("mobishop:dirty", setDirty);
-	form.addEventListener("submit", function () {
-		submitting = true;
+	function finishFormEvent(event) {
+		if (pendingFormEvent !== event) return;
+		pendingFormEvent = null;
+		if (event.defaultPrevented) return;
 		dirty = false;
 		clearDraft();
 		form.dataset.mobishopDirty = "false";
-	});
-	form.addEventListener("reset", function () {
-		dirty = false;
-		clearDraft();
-		form.dataset.mobishopDirty = "false";
-	});
+	}
+
+	function handleFormEvent(event) {
+		// Validation may cancel the event further up the DOM. A later edit
+		// also supersedes it, even when both happen in the same task.
+		pendingFormEvent = event;
+		window.setTimeout(function () { finishFormEvent(event); }, 0);
+	}
+
+	form.addEventListener("submit", handleFormEvent);
+	form.addEventListener("reset", handleFormEvent);
 
 	document.addEventListener("click", function (event) {
 		var anchor = event.target.closest && event.target.closest("a[href]");
@@ -184,12 +193,13 @@
 		if (event.target.closest("[data-mobishop-unsaved-discard]")) {
 			var target = pending;
 			dirty = false;
-			submitting = true;
+			form.dataset.mobishopDirty = "false";
 			clearDraft();
 			if (target && target.fields) {
 				closeModal();
 				return;
 			}
+			submitting = true;
 			navigate(target);
 			return;
 		}
@@ -199,6 +209,7 @@
 	});
 
 	window.addEventListener("beforeunload", function (event) {
+		if (pendingFormEvent) finishFormEvent(pendingFormEvent);
 		if (!dirty || submitting) {
 			return;
 		}
@@ -209,6 +220,7 @@
 	window.setTimeout(function () {
 		var raw;
 		var fields;
+		if (dirty || pendingFormEvent) return;
 		try { raw = window.sessionStorage.getItem(draftKey); } catch (error) { raw = null; }
 		if (!raw) return;
 		try { fields = JSON.parse(raw); } catch (error) { clearDraft(); return; }

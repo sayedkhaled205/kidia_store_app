@@ -37,11 +37,14 @@ for (const command of ["build apk", "build appbundle"]) {
     `${command} must compile the customer-specific STORE_URL.`
   );
 }
+const release = workflow.split("  mobishop-ios-simulator-check:")[0];
+assert.doesNotMatch(release, /--no-codesign\b/, "Customer releases must retain code signing.");
 assert.doesNotMatch(
-  workflow.split("  mobishop-ios-simulator-check:")[0],
-  /flutter build ios/,
-  "Release workflows must not produce unsigned iOS customer builds; the separate simulator check is only a QA artifact."
+  release,
+  /flutter build ios\b(?! --release --config-only(?:\s|$))/,
+  "Only configuration preparation is allowed before the signed iOS build."
 );
+assert.match(release, /flutter build ipa --release\b/, "Customer releases must produce a signed IPA.");
 assert.match(
   workflow,
   /Analyze Flutter project[\s\S]*flutter analyze lib test/,
@@ -58,14 +61,24 @@ assert.match(
   /'dartDefines'\s*=>\s*array\([\s\S]*'STORE_NAME'[\s\S]*'STORE_LOCALE'[\s\S]*'PUSH_CONFIG_URL'/,
   "The WordPress build manifest must send the customer application values."
 );
+const method = name => {
+  const start = exporter.indexOf(`function ${name}(`);
+  assert.notEqual(start, -1, `Missing ${name}.`);
+  return exporter.slice(start).split(/\n\t(?:public|protected|private) /)[0];
+};
 assert.match(
-  exporter,
-  /handle_build_start\(\)[\s\S]*'status'\s*=>\s*'building'[\s\S]*dispatch_build\(\s*\$request_token\s*\)[\s\S]*wp_send_json_success/,
+  method("handle_build_start"),
+  /'status'\s*=>\s*'building'[\s\S]*'request_token'\s*=>\s*\$request_token[\s\S]*\$result\s*=\s*\$this->dispatch_build\(\s*\$state\s*\)[\s\S]*is_wp_error\(\s*\$result\s*\)[\s\S]*wp_send_json_error[\s\S]*wp_send_json_success\(\s*\$this->browser_state\(\s*\$result\s*\)/,
   "Interactive builds must wait for provider dispatch and a real build ID before returning success."
 );
+assert.match(
+  method("dispatch_build"),
+  /''\s*===\s*\(string\)\s*\$build\['build_id'\][\s\S]*'invalid_build_response'[\s\S]*return \$error;[\s\S]*return \$build;/,
+  "A provider response without a build ID must be rejected."
+);
 assert.doesNotMatch(
-  exporter,
-  /refresh_build\([\s\S]*Action Scheduler and WP-Cron can be delayed[\s\S]*dispatch_build/,
+  method("refresh_build"),
+  /dispatch_build\(|process_queued_build\(/,
   "Status polling must never start a provider build automatically."
 );
 for (const field of [

@@ -4,7 +4,7 @@ const fs=require('node:fs');
 const {JSDOM}=require('jsdom');
 const source=fs.readFileSync(require('node:path').join(__dirname,'page-controls.js'),'utf8');
 const schema=JSON.parse(fs.readFileSync(require('node:path').join(__dirname,'schema.json'),'utf8'));
-const {draftKey}=require('./page-controls.js');
+const {draftKey, pageKeys, inputValue}=require('./page-controls.js');
 async function fixture(store, draft, screen='account-builder', initialValues={}) {
   const dom=new JSDOM('<main class="kidia-central-stage"><iframe data-screen="'+screen+'"></iframe></main>',{url:'https://builder.example/index.html?store='+store,runScripts:'outside-only'});
   const w=dom.window, frame=w.document.querySelector('iframe'), doc=frame.contentDocument;
@@ -27,7 +27,168 @@ async function fixture(store, draft, screen='account-builder', initialValues={})
   const packet={page:'account',layouts:{home:{page:'home',settings:{existing:true}},account:{page:'account'}}};
   return {w,dom,frame,input,packet,writes:()=>writes,refreshes:()=>refreshes,values:()=>values};
 }
+function nonDefaultValue(key, spec) {
+  switch (spec.type) {
+    case 'boolean': return !spec.default;
+    case 'number': return spec.min === spec.default ? spec.max : spec.min;
+    case 'color': return spec.default === '#903DB7' ? '#2E7DB9' : '#903DB7';
+    case 'choice': return Object.keys(spec.options).find(value => value !== spec.default);
+    case 'text':
+      if (key === 'support_contact_email') return 'customer@example.test';
+      if (key === 'support_whatsapp') return '+201000000000';
+      return key.endsWith('_ar') ? 'اختبار' : 'Control';
+    default: assert.fail('No test value for ' + key);
+  }
+}
+
+function edit(f, values) {
+  for (const [key, value] of Object.entries(values)) {
+    const input = f.input(key);
+    if (input.type === 'checkbox') input.checked = value;
+    else input.value = value ?? '';
+    input.dispatchEvent(new f.w.Event('input', {bubbles: true}));
+  }
+}
+
+async function pendingEdit(screen, submitted, newer, duringWrite) {
+  const f = await fixture('editing', null, screen);
+  try {
+    const api = f.w.MobiShopPageControls, fetch = f.w.fetch;
+    let edited = false;
+    f.w.fetch = async (url, options) => {
+      if (!!options.body === duringWrite) {
+        edited = true;
+        edit(f, newer);
+      }
+      return fetch(url, options);
+    };
+    edit(f, submitted);
+    await api.save(f.frame);
+    f.w.fetch = fetch;
+    assert.ok(edited);
+    assert.deepEqual(f.values(), submitted);
+    assert.equal((await api.inspect(f.frame)).dirty, true, 'Publish must notice newer edits');
+    const storageKey = draftKey('editing', screen);
+    const draft = JSON.parse(f.w.sessionStorage.getItem(storageKey));
+    const preview = api.decoratePreview(f.packet).layouts.home.settings.ui_controls_v1;
+    for (const [key, value] of Object.entries(newer)) {
+      assert.equal(inputValue(f.input(key), schema[key]), value, key + ' retained');
+      assert.equal(preview[key], value, key + ' retained in preview');
+      assert.equal(draft.changed[key], value, key + ' retained in draft');
+      assert.equal(draft.baseline[key], submitted[key] ?? schema[key].default, key + ' updated baseline');
+    }
+    await api.save(f.frame);
+    assert.deepEqual(f.values(), {...submitted, ...newer});
+    assert.equal(f.writes(), 2);
+    assert.equal(f.w.sessionStorage.getItem(storageKey), null);
+    assert.equal((await api.inspect(f.frame)).dirty, false);
+  } finally {
+    f.dom.window.close();
+  }
+}
+
+async function conflictsAndRetry() {
+  const key = 'auth_title_en', screen = 'account-builder', storageKey = draftKey('retry', screen);
+  const stale = await fixture('retry', {baseline: {[key]: 'old'}, changed: {[key]: 'draft'}},
+                              screen, {[key]: 'saved in another tab'});
+  try {
+    const api = stale.w.MobiShopPageControls;
+    await assert.rejects(api.save(stale.frame), /جلسة أخرى/);
+    assert.equal(stale.writes(), 0);
+    assert.equal(stale.input(key).value, 'draft');
+    assert.ok(stale.w.sessionStorage.getItem(storageKey));
+    stale.input(key).form.reset();
+    await new Promise(resolve => stale.w.setTimeout(resolve, 0));
+    assert.equal(stale.input(key).value, 'saved in another tab');
+    assert.equal(stale.w.sessionStorage.getItem(storageKey), null);
+    assert.equal((await api.inspect(stale.frame)).dirty, false);
+  } finally {
+    stale.dom.window.close();
+  }
+  const retry = await fixture('retry');
+  try {
+    const api = retry.w.MobiShopPageControls, fetch = retry.w.fetch;
+    edit(retry, {[key]: 'retained'});
+    retry.w.fetch = async (url, options) => {
+      if (options.body) throw new Error('simulated disconnect');
+      return fetch(url, options);
+    };
+    await assert.rejects(api.save(retry.frame), /simulated disconnect/);
+    assert.equal(retry.writes(), 0);
+    assert.equal(JSON.parse(retry.w.sessionStorage.getItem(storageKey)).changed[key], 'retained');
+    assert.equal((await api.inspect(retry.frame)).dirty, true);
+    retry.w.fetch = fetch;
+    await api.save(retry.frame);
+    assert.equal(retry.values()[key], 'retained');
+    assert.equal(retry.writes(), 1);
+    assert.equal(retry.w.sessionStorage.getItem(storageKey), null);
+  } finally {
+    retry.dom.window.close();
+  }
+}
+
+async function roundTripPage(page) {
+  const screen = page + '-builder';
+  const store = 'roundtrip';
+  const keys = pageKeys(screen, schema);
+  const opened = [];
+  async function open(draft, saved) {
+    const f = await fixture(store, draft, screen, saved);
+    opened.push(f);
+    return f;
+  }
+  try {
+    const first = await open();
+    const fields = first.frame.contentDocument.querySelectorAll('[data-wm-ui-control]');
+    assert.deepEqual(Array.from(fields, field => field.dataset.wmUiControl).sort(), [...keys].sort(), screen);
+    const expected = {};
+    for (const key of keys) {
+      const input = first.input(key), spec = schema[key];
+      assert.equal(inputValue(input, spec), spec.default, key + ' default');
+      const value = nonDefaultValue(key, spec);
+      assert.notEqual(value, spec.default, key + ' must exercise a change');
+      const before = first.refreshes();
+      edit(first, {[key]: value});
+      assert.ok(input.checkValidity(), key + ' valid input');
+      assert.ok(first.refreshes() > before, key + ' refresh');
+      const packet = first.w.MobiShopPageControls.decoratePreview({...first.packet, page});
+      assert.equal(packet.layouts.home.settings.ui_controls_v1[key], value, key + ' preview');
+      assert.equal(first.writes(), 0, key + ' must not autosave');
+      expected[key] = value;
+    }
+    const storageKey = draftKey(store, screen);
+    const draft = JSON.parse(first.w.sessionStorage.getItem(storageKey));
+    assert.deepEqual(draft.changed, expected, screen + ' stored draft');
+    const restored = await open(draft);
+    await restored.w.MobiShopPageControls.save(restored.frame);
+    assert.equal(restored.writes(), 1, screen + ' save count');
+    assert.deepEqual(restored.values(), expected, screen + ' saved values');
+    assert.equal(restored.w.sessionStorage.getItem(storageKey), null);
+    const reloaded = await open(null, restored.values());
+    for (const key of keys) {
+      assert.equal(inputValue(reloaded.input(key), schema[key]), expected[key], key + ' reloaded');
+    }
+    await reloaded.w.MobiShopPageControls.save(reloaded.frame);
+    assert.equal(reloaded.writes(), 0, screen + ' no changes');
+    return keys;
+  } finally {
+    for (const f of opened) f.dom.window.close();
+  }
+}
+
 (async()=>{
+  const exercised = [];
+  for (const page of ['account', 'home', 'catalog', 'checkout', 'product']) {
+    exercised.push(...await roundTripPage(page));
+  }
+  assert.deepEqual(exercised.sort(), Object.keys(schema).filter(key => key !== 'privacy_policy_url').sort());
+  console.log('PASS ' + exercised.length + ' controls from input through preview, draft, save and reload');
+  await pendingEdit('account-builder', {auth_title_en: 'submitted', support_whatsapp_enabled: false},
+    {auth_title_en: 'newer', support_whatsapp_enabled: true, auth_background: '#256B73'}, true);
+  await pendingEdit('checkout-builder', {cart_layout: 'classic', cart_item_image_radius: 6},
+    {cart_layout: 'compact', cart_item_image_radius: null}, false);
+  await conflictsAndRetry();
+  console.log('PASS edits during save, stale draft reset, failed save and retry');
   const f=await fixture('alpha');
   assert.ok(f.refreshes()>0,'Async initial load refreshes preview');
   await f.w.MobiShopPageControls.save(f.frame);

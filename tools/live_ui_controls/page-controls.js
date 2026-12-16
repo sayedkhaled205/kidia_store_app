@@ -7,11 +7,22 @@
     screen === 'catalog-builder' ? key.startsWith('filters_') :
     screen === 'product-builder' ? key.startsWith('quickadd_') : false);
   const valueOf = (data, key) => data.values[key] ?? data.schema[key].default;
-  function setSavedInput(input, spec, value) {
-    if (spec.type === 'boolean') { input.defaultChecked = input.checked = value; return; }
-    input.value = value === null ? '' : String(value);
-    if (spec.type === 'choice') for (const option of input.options) option.defaultSelected = option.value === value;
-    else input.defaultValue = input.value;
+  function setSavedInput(input, spec, value, keepEdit = false) {
+    if (spec.type === 'boolean') {
+      const checked = keepEdit ? input.checked : value;
+      input.defaultChecked = value;
+      input.checked = checked;
+      return;
+    }
+    const saved = value === null ? '' : String(value);
+    if (spec.type === 'choice') {
+      const selected = keepEdit ? input.value : saved;
+      for (const option of input.options) option.defaultSelected = option.value === saved;
+      input.value = selected;
+    } else {
+      input.defaultValue = saved;
+      if (!keepEdit) input.value = saved;
+    }
   }
   function mergeChanges(schema, baseline, changed, latest) {
     const merged = {...latest};
@@ -265,7 +276,12 @@
       };
       form.addEventListener('input', update);
       form.addEventListener('change', update);
-      form.addEventListener('reset', () => setTimeout(() => { storeDraft(state); refreshPreview(); }, 0));
+      form.addEventListener('reset', event => setTimeout(() => {
+        if (event.defaultPrevented) return;
+        // A recovered draft may have been based on an older server revision.
+        for (const key of state.inputs.keys()) state.baseline[key] = valueOf(state.data, key);
+        storeDraft(state); refreshPreview();
+      }, 0));
       doc.addEventListener('click', event => {
         if (event.target.closest('#mobishop-collapse-all')) for (const node of Object.values(containers)) if (node.tagName === 'DETAILS') node.open = false;
         if (event.target.closest('#mobishop-expand-all')) for (const node of Object.values(containers)) if (node.tagName === 'DETAILS') node.open = true;
@@ -306,11 +322,12 @@
     if (!state) throw new Error('إعدادات الصفحة لسه بتتحمل. حاول الحفظ بعد اكتمالها.');
     await state.ready;
     if (!state.data || store !== new URL(location.href).searchParams.get('store')) throw new Error('اتغير المتجر. حدّث الصفحة قبل الحفظ.');
-    const changed = {};
+    const changed = {}, submitted = {};
     for (const [key, input] of state.inputs) {
       if (!input.checkValidity()) { input.reportValidity(); throw new Error('راجع القيم والأحجام قبل الحفظ.'); }
       const spec = state.data.schema[key];
       const value = inputValue(input, spec);
+      submitted[key] = value;
       if (value !== state.baseline[key]) changed[key] = value;
     }
     if (!Object.keys(changed).length) { storeDraft(state); return; }
@@ -318,9 +335,12 @@
     const controls = mergeChanges(latest.schema, state.baseline, changed, latest.values);
     const result = await request(endpoint, {store, controls, controls_digest: latest.controls_digest}, state.context.csrf_token);
     for (const [key, input] of state.inputs) {
+      // Both the read and the write can overlap typing. Acknowledge only the
+      // submitted state, including reset defaults, and retain newer edits.
+      const edited = !input.validity.valid || inputValue(input, state.data.schema[key]) !== submitted[key];
       const value = valueOf(result, key);
       state.baseline[key] = value;
-      setSavedInput(input, result.schema[key], value);
+      setSavedInput(input, result.schema[key], value, edited);
     }
     state.data = result;
     previewData = result;

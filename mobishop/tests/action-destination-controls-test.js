@@ -1,12 +1,19 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),{JSDOM}=require('jsdom');
 const actual=path.resolve(__dirname,'../admin/assets/home-builder.js'),source=fs.readFileSync(actual,'utf8');
+const frameErrors=[];
+require('node:test').afterEach(()=>assert.deepEqual(frameErrors.splice(0),[],'uncaught frame errors'));
 function fn(name){const re=new RegExp('^([ \\t]*)function '+name+'\\(','m'),m=re.exec(source);assert(m,name);const end=source.indexOf('\n'+m[1]+'}',m.index);assert(end>m.index);return source.slice(m.index,end+m[1].length+2);}
 const kinds=['','product','category','collection','brand','brands','search','external','support','on_sale'];
 function setup(family='image_banner',initial='category',value='17',name='blocks[0][settings]'){
  const dom=new JSDOM(`<form><div id="b"><section data-type="${family}"><div class="mobishop-builder-field"><select name="${name}[action_type]">${kinds.map(k=>`<option value="${k}">${k||'None'}</option>`).join('')}</select></div><div class="mobishop-builder-field"><label>Action Value</label><input name="${name}[action_value]" value="${value}"></div></section></div></form>`,{runScripts:'outside-only',url:'https://api.woomobile.app/'}),w=dom.window;
  w.requests=[];w.parent.postMessage=p=>w.requests.push(p);w.timers=[];w.setTimeout=fn=>{w.timers.push(fn);return w.timers.length;};w.clearTimeout=()=>{};
  w.eval(`var builder=document.getElementById('b'),labels={},config={},actionChoices={category:[{value:'17',label:'Category'}],product:[{value:'100',label:'Product'}],collection:[{value:'latest',label:'Latest'}],brand:[]},destinationRequests=new Map(),actionValueControls=new WeakSet();`+[fn('toArray'),fn('actionValueField'),fn('makeActionValueControl'),fn('refreshActionValueControls')].join('\n')+(source.includes('function productSearch(')?fn('productSearch'):'')+`;window.make=makeActionValueControl;window.refresh=refreshActionValueControls;window.pending=destinationRequests;`);
- const listener=source.match(/document.addEventListener\('mobishop:action-choices', function[\s\S]*?\}\);/);if(listener)w.eval(listener[0]);
+ // The real late-catalog listener also refreshes quick links and product sources.
+ // jsdom reports uncaught event errors on its console without failing the test.
+ w.addEventListener('error',event=>frameErrors.push(event.error));
+ const listener=source.match(/document.addEventListener\('mobishop:action-choices', function[\s\S]*?\}\);/);
+ assert.ok(listener,'late catalog listener');
+ w.eval([fn('refreshUnifiedProducts'),fn('refreshQuickLinkNavigation'),listener[0]].join('\n'));
  const type=w.document.querySelector('select');type.value=initial;w.make(type);return {w,dom,type,value:()=>w.document.querySelector('[name$="[action_value]"]')};
 }
 for(const family of ['image_banner','hero_slider','quick_links','banner_grid','brand_carousel','countdown','coupon_banner','product_carousel','product_grid','promo_strip','section_header','video_banner'])test(family+' all action kinds and explicit switch isolation',()=>{

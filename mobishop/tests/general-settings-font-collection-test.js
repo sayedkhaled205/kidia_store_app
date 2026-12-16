@@ -22,6 +22,15 @@ for (const font of ['system', 'poppins', 'roboto', 'noto_sans_arabic', 'serif', 
 assert.match(wizard, /app_icon_shape[\s\S]*font_family/);
 assert.match(wizard, /apply_pages\([\s\S]*\$font_family/);
 assert.match(exporter, /appIconShape[\s\S]*fontFamily/);
-assert.match(chrome, /configuredFont[\s\S]*noto_sans_arabic/);
+const resolver = read('..', 'lib', 'core', 'theme', 'builder_font_family.dart');
+assert.match(chrome, /cmsPageFontFamily\(String configuredFont\)\s*=>\s*builderFontFamily\(configuredFont\);/);
+assert.match(chrome, /configuredFont = widget\.layout\.string\('font_family', 'system'\);\s*final String\? fontFamily = cmsPageFontFamily\(configuredFont\);/);
+for (const [key, family] of Object.entries({
+  poppins: 'Poppins', roboto: 'Roboto', noto_sans_arabic: 'Noto Sans Arabic',
+  serif: 'Noto Serif', monospace: 'Roboto Mono',
+})) {
+  assert.match(resolver, new RegExp(`'${key}'\\s*=>\\s*'${family}'`));
+}
+assert.match(resolver, /_\s*=>\s*null/);
 
 console.log('General Settings and font collection contract passed.');
