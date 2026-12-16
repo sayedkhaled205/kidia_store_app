@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:mobishop_store_app/features/catalog/presentation/catalog_cover_prefetch.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mobishop_store_app/features/catalog/presentation/controllers/catalog_product_list_controller.dart';
@@ -13,6 +14,8 @@ final catalogProductListControllerProvider = Provider.autoDispose
           CatalogProductListController(
             ref.watch(catalogRepositoryProvider),
             request: request,
+            onSearchMatch: (product) =>
+                prepareCatalogCovers([product.primaryImage]),
           );
       ref.onDispose(controller.dispose);
 

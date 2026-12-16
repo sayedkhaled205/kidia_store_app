@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:mobishop_store_app/features/catalog/presentation/catalog_cover_prefetch.dart';
 import 'dart:collection';
 import 'package:mobishop_store_app/features/page_builder/presentation/providers/cms_page_layout_providers.dart';
 import 'package:mobishop_store_app/features/catalog/data/models/catalog_image_model.dart';
@@ -1079,40 +1080,14 @@ class _CatalogProductGridState extends ConsumerState<_CatalogProductGrid> {
           query.toStoreApiQuery(),
           onRows: (rows) {
             if (!visible()) return;
-            final origin = Uri.tryParse(AppConfig.apiBaseUrl);
-            if (origin == null ||
-                origin.scheme != 'https' ||
-                origin.host.isEmpty) {
-              return;
-            }
-            final urls = <String>{};
-            for (final row in rows.take(4)) {
-              if (row is! Map) continue;
-              final images = row['images'];
-              if (images is! List || images.isEmpty) continue;
-              final image = CatalogImageModel.tryParse(images.first);
-              final url = image?.compactVariant;
-              if (url == null ||
-                  url == image?.source ||
-                  url.scheme != 'https' ||
-                  url.host.isEmpty ||
-                  url.origin != origin.origin ||
-                  url.userInfo.isNotEmpty ||
-                  url.hasQuery ||
-                  url.hasFragment ||
-                  !url.path.startsWith('/wp-content/uploads/') ||
-                  !RegExp(
-                    r'\.(jpe?g|webp)$',
-                    caseSensitive: false,
-                  ).hasMatch(url.path) ||
-                  !urls.add(url.toString())) {
-                continue;
-              }
-              Future.sync(
-                () => CachedNetworkImageProvider.defaultCacheManager
-                    .getSingleFile(url.toString()),
-              ).ignore();
-            }
+            prepareCatalogCovers(
+              rows.take(4).map((row) {
+                if (row is! Map) return null;
+                final images = row['images'];
+                if (images is! List || images.isEmpty) return null;
+                return CatalogImageModel.tryParse(images.first);
+              }),
+            );
           },
         )
         .ignore();

@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mobishop_store_app/core/analytics/mobile_analytics.dart';
+import 'package:mobishop_store_app/features/catalog/presentation/catalog_cover_prefetch.dart';
 import 'package:mobishop_store_app/features/brands/domain/entities/store_brand.dart';
 import 'package:mobishop_store_app/features/brands/presentation/providers/brands_providers.dart';
 import 'package:mobishop_store_app/features/catalog/domain/entities/catalog_attribute.dart';
@@ -124,6 +125,56 @@ void main() {
     addTearDown(list.dispose);
     return list;
   }
+
+  test('confirmed search warms one card, never snapshots or lists', () async {
+    const snapshot = CatalogPage<CatalogProduct>(
+      items: [_product],
+      page: 1,
+      perPage: 20,
+      totalItems: 1,
+      totalPages: 1,
+      fromSnapshot: true,
+    );
+    final warmed = <CatalogProduct>[];
+    for (final page in [
+      snapshot,
+      catalogPage([_product, wishlistProductOne]),
+      catalogPage([_product]),
+    ]) {
+      final list = CatalogProductListController(
+        _Repository(page: page),
+        request: _search,
+        onSearchMatch: warmed.add,
+      );
+      addTearDown(list.dispose);
+      await list.loadInitial();
+    }
+    expect(warmed, [_product]);
+  });
+
+  test('compact uploads include PNG and stay inside the store', () {
+    final store = Uri.parse('https://shop.example');
+    final source = store.resolve('/wp-content/uploads/original.jpg');
+    Uri? candidate(String path) => compactCoverForCache(
+      CatalogImage(source: source, compactVariant: store.resolve(path)),
+      store,
+    );
+    for (final ext in ['jpg', 'PNG', 'webp', 'jpeg']) {
+      final path = '/wp-content/uploads/item-768x768.$ext';
+      expect(candidate(path), store.resolve(path));
+    }
+    for (final path in [
+      '//other.example/wp-content/uploads/item.png',
+      'http://shop.example/wp-content/uploads/item.png',
+      '/wp-content/uploads/item.png?token=a',
+      '/wp-content/uploads/item.png#x',
+      '/wp-content/uploads/item.svg',
+      '/wp-content/uploads/original.jpg',
+      '/private/item.png',
+    ]) {
+      expect(candidate(path), isNull, reason: path);
+    }
+  });
 
   test(
     'only a fresh exact match without colors prepares related items',

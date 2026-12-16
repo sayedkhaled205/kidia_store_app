@@ -13,6 +13,49 @@ import '../../wishlist/support/wishlist_test_data.dart';
 
 void main() {
   testWidgets(
+    'search opens with the themed focus outline and paints the first edit',
+    (tester) async {
+      const focused = OutlineInputBorder(
+        borderSide: BorderSide(color: Colors.indigo, width: 2),
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData(
+            inputDecorationTheme: const InputDecorationTheme(
+              enabledBorder: OutlineInputBorder(),
+              focusedBorder: focused,
+            ),
+          ),
+          home: const Scaffold(),
+        ),
+      );
+      final dialog = showCatalogSearch(tester.element(find.byType(Scaffold)));
+      await tester.pump();
+
+      final frame = find.byKey(const Key('catalog-search-field-frame'));
+      expect(tester.widget<SizedBox>(frame).child, isA<RepaintBoundary>());
+      final decoration = tester
+          .widget<InputDecorator>(find.byType(InputDecorator))
+          .decoration;
+      expect(decoration.enabledBorder, focused);
+      expect(decoration.focusedBorder, focused);
+
+      await tester.pumpAndSettle();
+      final input = tester.widget<EditableText>(find.byType(EditableText));
+      expect(input.focusNode.hasFocus, isTrue);
+      tester.testTextInput.enterText('ب');
+      await tester.pump();
+      expect(find.text('ب'), findsOneWidget);
+      expect(input.focusNode.hasFocus, isTrue);
+
+      await tester.tapAt(const Offset(20, 200));
+      await tester.pumpAndSettle();
+      expect(frame, findsNothing);
+      await dialog;
+    },
+  );
+
+  testWidgets(
     'submit starts one scoped read before route build and preserves retry',
     (tester) async {
       var resultPageBuilt = false;

@@ -1746,7 +1746,7 @@ class _SizeChartRoute extends MaterialPageRoute<String> {
 
   @override
   Duration get reverseTransitionDuration => _quickProductNavigation
-      ? const Duration(milliseconds: 65)
+      ? Duration.zero
       : super.reverseTransitionDuration;
 }
 

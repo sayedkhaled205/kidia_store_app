@@ -414,12 +414,15 @@ class CatalogProductListState {
 const Object _notProvided = Object();
 
 class CatalogProductListController extends ChangeNotifier {
-  CatalogProductListController(this._repository, {required this.request})
-    : _state = CatalogProductListState(
-        search: request.search.trim(),
-        filters: _filtersForRequest(request, request.initialFilters),
-        sort: request.initialSort,
-      ) {
+  CatalogProductListController(
+    this._repository, {
+    required this.request,
+    this.onSearchMatch,
+  }) : _state = CatalogProductListState(
+         search: request.search.trim(),
+         filters: _filtersForRequest(request, request.initialFilters),
+         sort: request.initialSort,
+       ) {
     if (_repository is CatalogChangeSource) {
       _catalogSubscription = (_repository as CatalogChangeSource).catalogChanges
           .listen((_) => unawaited(refreshSourceData()));
@@ -427,6 +430,7 @@ class CatalogProductListController extends ChangeNotifier {
   }
 
   final CatalogRepository _repository;
+  final void Function(CatalogProduct)? onSearchMatch;
   final CatalogProductListRequest request;
   CatalogProductListState _state;
   int _operation = 0;
@@ -483,6 +487,11 @@ class CatalogProductListController extends ChangeNotifier {
         (page.totalItems ?? 1) == 1 &&
         page.discardedItems == 0) {
       _freshSearchOperation = operation;
+      // Start the confirmed result cover before optional facets. The active
+      // operation has already been checked and the page is never a snapshot.
+      if (_queuedSourceRefresh == null) {
+        onSearchMatch?.call(page.items.single);
+      }
     }
   }
 

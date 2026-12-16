@@ -19,8 +19,12 @@ FILE_LIMIT = 200_000
 TOTAL_LIMIT = 600_000
 COVER_LIMIT = 150_000
 COVERS_TOTAL = 300_000
-JSON_LIMIT = 128_000
-IMAGES_PATH = "/wp-json/wc/store/v1/products?page=1&per_page=2&orderby=date&order=desc&_fields=images"
+# Match the public launch page, including its projection and cache key. An
+# images-only request for two rows may return a different cached listing.
+JSON_LIMIT = 512 * 1024
+LAUNCH_PATH = ("/wp-json/wc/store/v1/products?page=1&per_page={size}&orderby=date&order=desc"
+               "&_fields=id%2Cname%2Cprices%2Cimages%2Cis_in_stock%2Caverage_rating"
+               "%2Creview_count%2Cbrands%2Cextensions")
 MAX_AGE = 4 * 3600
 UPLOAD = re.compile(r"/wp-content/uploads/(?:[\w-][\w.-]*/)*[\w-][\w.-]*\.webp", re.ASCII)
 JPEG_PATH = re.compile(r"/wp-content/uploads/(?:[\w-][\w.-]*/)*[\w-][\w.-]*\.(?i:jpe?g)")
@@ -85,17 +89,40 @@ def artwork_urls(design, origin):
     return list(dict.fromkeys(urls))
 
 
-def wants_covers(design):
-    # Match firstHomeCovers58. A different leading product selection must not
-    # silently warm the newest products from a later block.
+def page_number(value, fallback=None):
+    if type(value) is int:
+        return value
+    if isinstance(value, str) and re.fullmatch(r"[+-]?[0-9]{1,10}", value):
+        return int(value)
+    return fallback
+
+
+def cover_page_size(design):
+    # Mirror nativeHomePageSize. Only the first enabled, unfiltered newest
+    # grid may supply covers. Never silently move on to a later section.
     for block in design["home"]["blocks"]:
         if not isinstance(block, dict) or block.get("enabled") is not True:
             continue
         query = block.get("catalog_query")
-        if isinstance(query, dict) and query.get("kind") == "products":
-            return (block.get("type") == "product_grid" and query.get("mode") == "latest"
-                    and query.get("sort") == "newest")
-    return False
+        if not isinstance(query, dict) or query.get("kind") != "products":
+            continue
+        data = block.get("data")
+        size = query.get("limit")
+        if (block.get("type") != "product_grid" or query.get("mode") != "latest"
+                or query.get("sort") != "newest" or set(query) != {"kind", "mode", "sort", "limit"}
+                or not isinstance(data, dict) or type(size) is not int or not 1 <= size <= 100):
+            return None
+        settings = data.get("catalog_settings")
+        limit = data.get("limit")
+        if isinstance(settings, dict) or limit == "all":
+            if isinstance(settings, dict):
+                size = page_number(settings.get("products_per_page"), size)
+            cap = 100 if limit == "all" else 8 if limit is None else page_number(limit)
+            if cap is None:
+                return None
+            size = min(size, cap)
+        return size if 1 <= size <= 24 else None
+    return None
 
 
 def cover_url(srcset, origin):
@@ -124,11 +151,12 @@ def cover_url(srcset, origin):
     return None
 
 
-def cover_urls(host, origin, endpoint):
+def cover_urls(host, origin, endpoint, size):
     connection = ArtworkConnection(host, endpoint)
     try:
-        connection.request("GET", IMAGES_PATH, headers={
+        connection.request("GET", LAUNCH_PATH.format(size=size), headers={
             "Accept": "application/json", "X-MobiShop-Channel": "mobile",
+            "Cache-Control": "no-cache, no-store, must-revalidate", "Pragma": "no-cache",
         })
         with connection.getresponse() as response:
             if (response.status != 200 or response.headers.get_content_type() != "application/json"
@@ -141,8 +169,10 @@ def cover_urls(host, origin, endpoint):
     finally:
         connection.close()
     products = json.loads(body)
-    if not isinstance(products, list):
+    if not isinstance(products, list) or len(products) > size:
         return []
+    # The full page is transient. Persist only the two leading image assets,
+    # keyed by exact URL for the next live listing to match.
     urls = []
     for product in products[:2]:
         images = product.get("images") if isinstance(product, dict) else None
@@ -322,19 +352,19 @@ def build(design, origin, output):
     logo = wordmark_url(design, origin)
     if logo:
         urls.append(logo)
-    include_covers = wants_covers(design)
+    page_size = cover_page_size(design)
     if output.is_symlink():
         raise ValueError("Output must be a local directory")
     output.mkdir(parents=True, exist_ok=True)
     try:
-        endpoint = public_endpoint(host) if urls or include_covers else None
+        endpoint = public_endpoint(host) if urls or page_size else None
     except OSError:
         endpoint = None
     manifest = bundle_images(urls, endpoint, output, logo=logo)
     covers = []
-    if include_covers and endpoint:
+    if page_size and endpoint:
         try:
-            covers = cover_urls(host, origin, endpoint)
+            covers = cover_urls(host, origin, endpoint, page_size)
         except (OSError, ValueError, RecursionError, http.client.HTTPException):
             pass  # Optional covers must not block the normal live catalog.
     bundle_images(covers, endpoint, output, covers=True)
