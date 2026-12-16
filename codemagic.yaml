@@ -1,8 +1,8 @@
 workflows:
   mobishop-release:
-    name: Kidia Android signed 430
+    name: Kidia Android signed 431
     instance_type: mac_mini_m2
-    max_build_duration: 45
+    max_build_duration: 35
     environment:
       # Keep Android on the same validated SDK as the other release workflows.
       flutter: 3.47.8
@@ -24,7 +24,7 @@ workflows:
           test "${ANDROID_APPLICATION_ID:?}" = 'app.woomobile.store.s6990b322e39646bba188a1e472b6bf64'
           test "${MOBISHOP_ANDROID_BUILD_MODE:?}" = release
           test "${MOBISHOP_REQUIRE_RELEASE_SIGNING:?}" = true
-          test "${BUILD_VERSION_CODE:?}" = 430
+          test "${BUILD_VERSION_CODE:?}" = 431
           test "${BUILD_VERSION_NAME:?}" = 1.0.0
           test "${APP_DESIGN_MIN_REVISION:?}" = 165
           test "${MOBISHOP_REQUIRED_ANDROID_LOGIN:?}" = google,facebook_native
@@ -157,6 +157,7 @@ workflows:
       - name: Mark build successful
         script: touch "$CM_BUILD_DIR/.mobishop-build-success"
     artifacts:
+      - build/mobishop-package/app-release.apk
       - build/mobishop-artifacts/mobishop-build-files.zip
       - build/android-build-verification.json
     publishing:

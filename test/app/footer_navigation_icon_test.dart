@@ -79,11 +79,44 @@ void main() {
             ),
           ),
         );
+        // Layout is independent of font hinting. Check every hit box and
+        // glyph scale before inspecting platform-specific raster output.
+        final visualOrder = direction == TextDirection.rtl
+            ? tabs.keys.toList().reversed.toList()
+            : tabs.keys.toList();
+        final origin = tester.getTopLeft(find.byKey(boundaryKey));
+        for (final (index, id) in visualOrder.indexed) {
+          final icon = find.byKey(Key('cms-bottom-nav-icon-box-$id'));
+          expect(tester.getSize(icon), const Size.square(28));
+          expect(
+            tester.getCenter(icon) - origin,
+            Offset(36.0 + 72 * index, 14),
+          );
+          if (id == 'sale') continue;
+          final glyph = tester.widget<Icon>(
+            find.descendant(of: icon, matching: find.byType(Icon)),
+          );
+          final expected = tabs[id]!;
+          expect(glyph.icon, id == active ? expected.$2 : expected.$1);
+          final scale = switch (id) {
+            'home' => active == id ? 1.0 : .94,
+            'categories' => .97,
+            'wishlist' => .91,
+            'account' => 1.10,
+            _ => throw StateError('Unknown tab $id'),
+          };
+          expect(glyph.size, closeTo(24 * scale, .001));
+        }
         final boundary = tester.renderObject<RenderRepaintBoundary>(
           find.byKey(boundaryKey),
         );
+        // Supersample the 24dp art so one thresholded edge moves by at
+        // most 1/6 dp, well below the visible spacing tolerances below.
+        const ratio = 6;
+        const rowWidth = 360 * ratio;
+        const tabWidth = 72 * ratio;
         final rgba = (await tester.runAsync(() async {
-          final image = await boundary.toImage(pixelRatio: 3);
+          final image = await boundary.toImage(pixelRatio: ratio.toDouble());
           final bytes = await image.toByteData(
             format: ui.ImageByteFormat.rawRgba,
           );
@@ -93,11 +126,16 @@ void main() {
         final bounds = <Rect>[];
         for (var column = 0; column < 5; column++) {
           Rect? ink;
-          for (var y = 0; y < 84; y++) {
-            for (var x = column * 216; x < (column + 1) * 216; x++) {
-              final offset = (y * 1080 + x) * 4;
+          for (var y = 0; y < 28 * ratio; y++) {
+            for (var x = column * tabWidth; x < (column + 1) * tabWidth; x++) {
+              final offset = (y * rowWidth + x) * 4;
               if (rgba.getUint8(offset + 3) < 128) continue;
-              final point = Rect.fromLTWH(x / 3, y / 3, 1 / 3, 1 / 3);
+              final point = Rect.fromLTWH(
+                x / ratio,
+                y / ratio,
+                1 / ratio,
+                1 / ratio,
+              );
               ink = ink?.expandToInclude(point) ?? point;
               if (column == 2 && rgba.getUint8(offset + 3) == 255) {
                 expect(rgba.getUint32(offset), 0xFFC21AFF);
@@ -106,12 +144,23 @@ void main() {
           }
           bounds.add(ink!);
         }
-        final reason = '$direction with $active selected';
+        final state = '$direction with $active selected';
         final gaps = <double>[];
         for (final (index, box) in bounds.indexed) {
+          final id = visualOrder[index];
+          final reason = '$state, $id ink $box';
           expect(box.center.dx, closeTo(36 + 72 * index, .35), reason: reason);
           expect(box.center.dy, closeTo(14, .6), reason: reason);
-          expect(box.width, closeTo(17.75, .85), reason: reason);
+          // The Material house and heart are wider than the grid/person.
+          // CoreText and FreeType round their outer edges differently.
+          // Compare each glyph with its own ink width, keeping the same limit.
+          final inkWidth = switch (id) {
+            'home' => 18.5,
+            'wishlist' => 18.0,
+            'sale' => 17.75,
+            _ => 17.5,
+          };
+          expect(box.width, closeTo(inkWidth, .85), reason: reason);
           if (index == 2) {
             // The original flame rises above the other icons without widening.
             final height = active == 'sale' ? 21.9 : 21.45;
@@ -131,8 +180,9 @@ void main() {
           }
         }
         gaps.sort();
-        expect(gaps.last - gaps.first, lessThan(.85), reason: reason);
-        expect(rgba.getUint8((56 * 1080 + 540) * 4 + 3), lessThan(128));
+        expect(gaps.last - gaps.first, lessThan(.85), reason: state);
+        final hole = (56 * ratio ~/ 3) * rowWidth + rowWidth ~/ 2;
+        expect(rgba.getUint8(hole * 4 + 3), lessThan(128));
       }
     }
   });
