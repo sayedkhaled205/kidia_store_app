@@ -34,16 +34,21 @@ class PrivacyPageFetcher {
     }
   }
 
-  Future<String> fetchHtml(Uri policy, {String? navigationLanguage}) async {
+  Future<String> fetchHtml(
+    Uri policy, {
+    String? navigationLanguage,
+    String? articleLanguage,
+  }) async {
     if (safeStorePrivacyUri(policy.toString()) == null) {
       throw const FormatException('Invalid policy URL');
     }
+    final language = navigationLanguage ?? articleLanguage;
     final dio = Dio(
       BaseOptions(
         followRedirects: false,
         headers: {
-          if (navigationLanguage != null)
-            'Accept-Language': navigationLanguage == 'ar' ? 'ar' : 'en',
+          if (language != null)
+            'Accept-Language': language == 'ar' ? 'ar' : 'en',
         },
         validateStatus: (status) => status != null && status < 400,
         connectTimeout: const Duration(seconds: 8),

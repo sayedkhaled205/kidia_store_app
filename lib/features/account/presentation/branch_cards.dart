@@ -23,7 +23,8 @@ Widget? buildBranchCards(
         row.type == PrivacyBlockType.paragraph &&
         i + 1 < rows.length &&
         rows[i + 1].isBranchHeading &&
-        row.direction != rows[i + 1].direction;
+        (row.direction != rows[i + 1].direction ||
+            row.content == rows[i + 1].content);
     if (!row.isBranchHeading && !bilingual) {
       final title = row.type == PrivacyBlockType.heading1;
       if (!title && row.type != PrivacyBlockType.paragraph) return null;
@@ -134,9 +135,8 @@ class _BranchCard extends StatelessWidget {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final text = theme.textTheme;
-    final preferAlternate = alternate?.direction == Directionality.of(context);
-    final title = preferAlternate ? alternate! : name;
-    final subtitle = preferAlternate ? name : alternate;
+    final languageDirection = ar ? TextDirection.rtl : TextDirection.ltr;
+    final title = alternate?.direction == languageDirection ? alternate! : name;
     final mapLabel = ar ? 'الخريطة' : 'Directions';
     final callLabel = ar ? 'اتصال' : 'Call';
     const padding = EdgeInsets.symmetric(horizontal: 10, vertical: 8);
@@ -165,28 +165,13 @@ class _BranchCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Wrap(
-              alignment: WrapAlignment.spaceBetween,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              spacing: 8,
-              children: [
-                Semantics(
-                  header: true,
-                  child: Text(
-                    title.content,
-                    textDirection: title.direction,
-                    style: text.titleLarge,
-                  ),
-                ),
-                if (subtitle != null)
-                  Text(
-                    subtitle.content,
-                    textDirection: subtitle.direction,
-                    style: text.bodySmall?.copyWith(
-                      color: colors.onSurfaceVariant,
-                    ),
-                  ),
-              ],
+            Semantics(
+              header: true,
+              child: Text(
+                title.content,
+                textDirection: title.direction,
+                style: text.titleLarge,
+              ),
             ),
             const SizedBox(height: 6),
             SelectableText(

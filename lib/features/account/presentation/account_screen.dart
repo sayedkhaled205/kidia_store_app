@@ -465,10 +465,10 @@ class _AccountActionTile extends StatelessWidget {
         vertical: flat
             ? MobiShopSpacing.xs
             : compactCards
-            ? rowInset + 3.5
-            : MobiShopSpacing.xs + 4,
+            ? rowInset + 7.5
+            : MobiShopSpacing.xs + 8.5,
       ),
-      minTileHeight: flat ? (compact ? 54 : 71) : null,
+      minTileHeight: flat ? (compact ? 60 : 79) : null,
       leading: flat
           ? Icon(action.icon, size: 24, color: MobiShopColors.textPrimary)
           : Container(

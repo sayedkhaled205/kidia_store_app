@@ -62,7 +62,7 @@ Future<List<Uri>> _open(
 }
 
 void main() {
-  testWidgets('keeps bilingual names, opening hours and per-branch actions', (
+  testWidgets('Arabic names, opening hours and per-branch actions', (
     tester,
   ) async {
     final links = await _open(tester);
@@ -70,7 +70,13 @@ void main() {
     expect(find.text('Open daily from 10 am'), findsOneWidget);
     expect(find.text('Please call before visiting'), findsOneWidget);
     expect(find.text('فرع الشمال'), findsOneWidget);
-    expect(find.text('North branch'), findsOneWidget);
+    expect(find.text('فرع الجنوب'), findsOneWidget);
+    expect(find.text('North branch'), findsNothing);
+    expect(find.text('South branch'), findsNothing);
+    expect(
+      tester.widget<Text>(find.text('الخريطة').first).semanticsLabel,
+      'الخريطة فرع الشمال',
+    );
     expect(find.text('01234567890'), findsOneWidget);
     expect(find.text('اتصال'), findsNWidgets(2));
     expect(find.text('الخريطة'), findsNWidgets(2));
@@ -90,7 +96,15 @@ void main() {
     tester,
   ) async {
     await _open(tester, language: 'en', scale: 2);
+    expect(find.text('North branch'), findsOneWidget);
+    expect(find.text('South branch'), findsOneWidget);
+    expect(find.text('فرع الشمال'), findsNothing);
+    expect(find.text('فرع الجنوب'), findsNothing);
     expect(find.text('Call'), findsNWidgets(2));
+    expect(
+      tester.widget<Text>(find.text('Call').first).semanticsLabel,
+      'Call North branch',
+    );
     final address = tester.widget<SelectableText>(
       find.byWidgetPredicate(
         (w) => w is SelectableText && w.data == '48 شارع النور',
@@ -101,6 +115,35 @@ void main() {
       tester.getTopLeft(find.text('Call').first).dy,
       greaterThan(tester.getBottomLeft(find.text('Directions').first).dy),
     );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('an untranslated branch keeps its published name', (
+    tester,
+  ) async {
+    await _open(
+      tester,
+      language: 'en',
+      html: _directory.replaceFirst('<p>South branch</p>', ''),
+    );
+    expect(find.byType(Card), findsNWidgets(2));
+    expect(find.text('North branch'), findsOneWidget);
+    expect(find.text('فرع الجنوب'), findsOneWidget);
+    expect(find.text('فرع الشمال'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a translated heading does not duplicate its matching label', (
+    tester,
+  ) async {
+    await _open(
+      tester,
+      language: 'en',
+      html: _directory.replaceFirst('فرع الشمال', 'North branch'),
+    );
+    expect(find.byType(Card), findsNWidgets(2));
+    expect(find.text('North branch'), findsOneWidget);
+    expect(find.text('South branch'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
