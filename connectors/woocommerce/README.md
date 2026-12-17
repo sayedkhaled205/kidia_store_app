@@ -4,6 +4,10 @@ This is the canonical source of **Mobi2App Connector for WooCommerce** distribut
 to new WooMobile stores. The `mobishop/` directory and `mobishop.zip` are the older
 CMS plugin; do not use those packages as replacements for this connector.
 
+Version 1.46.149 preserves category artwork across layout changes and partial
+saves. Explicit image changes and resets still apply. Deleted categories are
+excluded from the saved settings and the builder response.
+
 Version 1.46.148 links existing colour terms to public gallery images on single
 Store API product reads, including a lookup by one exact ID. A compatible app
 can show the thumbnail for a sold-out colour while WooCommerce continues to

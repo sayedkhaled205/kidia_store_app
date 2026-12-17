@@ -5,7 +5,7 @@ Requires at least: 6.4
 Tested up to: 7.1
 Requires PHP: 8.0
 Requires Plugins: woocommerce
-Stable tag: 1.46.148
+Stable tag: 1.46.149
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -99,6 +99,9 @@ No. Store checkout is handled by the payment methods configured in WooCommerce, 
 Yes. Application language, direction, typography, and other visual settings can be configured from the builder.
 
 == Changelog ==
+
+= 1.46.149 =
+* Preserve saved category images when applying a theme or saving before the category list finishes loading. You can still clear images explicitly.
 
 = 1.46.148 =
 * Match existing colour options to public gallery thumbnails, including sold-out colours. Stock and checkout rules stay unchanged.

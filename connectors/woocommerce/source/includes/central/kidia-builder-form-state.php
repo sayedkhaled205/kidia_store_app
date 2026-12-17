@@ -110,12 +110,25 @@ final class MobiShop_Central_Form_State
         if ($screen === 'category-builder') {
             if (!isset($form['category_general']) || !is_array($form['category_general'])) throw new InvalidArgumentException('Category settings required.');
             if (isset($form['categories']) && !is_array($form['categories'])) throw new InvalidArgumentException('Invalid category overrides.');
-            $rows = [];
+            // The catalog loads separately. Missing controls do not clear saved artwork.
+            // "Use website image" submits image_id=0 and must still win.
+            $store = new MobiShop_Category_Page_Store;
+            $rows = $store->get_settings()['categories'];
             foreach (($form['categories'] ?? []) as $id=>$row) {
-                if (!is_array($row) || !term_exists(absint($id),'product_cat')) continue;
-                $rows[absint($id)] = $row;
+                $id = absint($id);
+                if (!$id || !is_array($row)) continue;
+                $rows[$id] = array_replace($rows[$id] ?? [], $row);
             }
-            $plan['category'] = (new MobiShop_Category_Page_Store)->preview_settings(['enabled'=>!empty($form['category_element_enabled']),'general'=>$form['category_general'],'categories'=>$rows]);
+            if ($rows) {
+                $ids = get_terms([
+                    'taxonomy'=>'product_cat', 'fields'=>'ids', 'include'=>array_keys($rows),
+                    'hide_empty'=>false, 'hierarchical'=>false, 'update_term_meta_cache'=>false,
+                    'suppress_filter'=>true,
+                ]);
+                if (!is_array($ids)) throw new RuntimeException('Unable to verify product categories.');
+                $rows = array_intersect_key($rows, array_fill_keys($ids, true));
+            }
+            $plan['category'] = $store->preview_settings(['enabled'=>!empty($form['category_element_enabled']),'general'=>$form['category_general'],'categories'=>$rows]);
         }
         if ($screen === 'home-builder') {
             if (isset($form['blocks_payload'])) {
