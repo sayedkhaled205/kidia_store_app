@@ -13,7 +13,7 @@ String sizeChartLabel(String label, bool arabic) {
   };
 }
 
-String _description(String text, bool arabic) {
+String sizeChartDescription(String text, bool arabic) {
   return switch (text.trim().toLowerCase().replaceFirst(RegExp(r'[.]$'), '')) {
     'choose the size that fits you best' || 'اختر المقاس المناسب لك' =>
       arabic ? 'اختر المقاس المناسب لك' : 'Choose the size that fits you best.',
@@ -91,7 +91,7 @@ class ProductSizeChart extends StatelessWidget {
         : const <GarmentGuide>[];
     final showDescription =
         settings.boolean('show_description', true) && description.isNotEmpty;
-    final caption = _description(description, arabic);
+    final caption = sizeChartDescription(description, arabic);
 
     Widget buildBody(BuildContext context, BoxConstraints space) {
       // This is the space left after the actual wrapped product name and

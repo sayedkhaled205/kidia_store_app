@@ -127,7 +127,15 @@ class CmsPreviewCatalogRepository
       );
       if (requestedRevision == _currentRevision) {
         for (final CatalogProduct product in items) {
-          _loadedProducts[product.id] = product;
+          // A list card may omit photos for hidden, sold-out options.
+          // Let the first detail read enrich it, then keep that result.
+          final needsPhotos = product.attributes.any(
+            (attribute) =>
+                attribute.hasVariations &&
+                isColorAttribute(attribute.taxonomy, attribute.name) &&
+                attribute.terms.any((term) => term.image == null),
+          );
+          if (!needsPhotos) _loadedProducts[product.id] = product;
         }
       }
       final int total = _integer(response['total_items'], items.length);

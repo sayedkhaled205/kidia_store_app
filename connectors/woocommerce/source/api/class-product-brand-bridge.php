@@ -13,6 +13,11 @@ final class MobiShop_Product_Brand_Bridge {
 
 	/** Register the Store API schema extension after WooCommerce Blocks loads. */
 	public function register(): void {
+		if ( ! class_exists( 'MobiShop_Product_Option_Images', false ) ) {
+			require_once __DIR__ . '/class-product-option-images.php';
+		}
+		add_filter( 'rest_request_after_callbacks', array( MobiShop_Product_Option_Images::class, 'enrich' ), 35, 3 );
+
 		add_action(
 			'rest_api_init',
 			array( $this, 'register_routes' )

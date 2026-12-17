@@ -276,9 +276,11 @@ void main() {
           surface: const Size(320, 650),
         );
         final color = find.byKey(const Key('product-option-pa_color-red'));
+        final sizeHeading = find.text(ar ? 'المقاس' : 'Size');
+        expect(find.text(ar ? 'اللون' : 'Color'), findsOneWidget);
         expect(
           tester.getBottomLeft(color).dy,
-          lessThan(tester.getTopLeft(find.text('المقاس')).dy),
+          lessThan(tester.getTopLeft(sizeHeading).dy),
         );
         final caption = find.byKey(
           const Key('product-color-name-pa_color-red'),
@@ -303,7 +305,7 @@ void main() {
         );
         expect(
           tester.getRect(caption).bottom,
-          lessThan(tester.getRect(find.text('المقاس')).top),
+          lessThan(tester.getRect(sizeHeading).top),
         );
         await tester.tap(color);
         await tester.pumpAndSettle();

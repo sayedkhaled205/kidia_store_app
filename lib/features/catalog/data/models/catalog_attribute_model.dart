@@ -1,10 +1,14 @@
+import 'package:mobishop_store_app/features/catalog/domain/entities/catalog_image.dart';
 import 'package:mobishop_store_app/features/catalog/data/models/catalog_json.dart';
 import 'package:mobishop_store_app/features/catalog/domain/entities/catalog_attribute.dart';
 
 abstract final class CatalogAttributeModel {
   const CatalogAttributeModel._();
 
-  static CatalogProductAttribute? tryParseProduct(dynamic value) {
+  static CatalogProductAttribute? tryParseProduct(
+    dynamic value, {
+    Map<int, CatalogImage> gallery = const {},
+  }) {
     final Map<String, dynamic>? json = CatalogJson.object(value);
     if (json == null) {
       return null;
@@ -32,6 +36,7 @@ abstract final class CatalogAttributeModel {
           id: CatalogJson.integer(term['id']),
           name: termName.isEmpty ? termSlug : termName,
           slug: termSlug.isEmpty ? termName : termSlug,
+          image: gallery[term['mobishop_image_id']],
         ),
       );
     }

@@ -10,6 +10,7 @@ import 'product_gallery_ratio.dart';
 import 'product_image_gallery.dart';
 import 'product_image_download.dart';
 import 'product_cart_action.dart';
+import 'product_presentation.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'dart:async';
 import 'dart:convert';
@@ -563,17 +564,18 @@ class _ProductContentState extends State<_ProductContent> {
         (optionGroups.isNotEmpty || quantityBelowOptions || chart != null);
     // A tab must point to a section that is actually present, including when
     // the merchant has given that tab a custom label.
-    final List<_ProductTabConfig> tabs = _productTabConfigs(tabsSettings)
-        .where(
-          (tab) => switch (tab.target) {
-            'reviews' => pageLayout.element('reviews').enabled,
-            'recommend' => pageLayout.element('related_products').enabled,
-            'description' => pageLayout.element('description').enabled,
-            'variations' => showVariations,
-            _ => pageLayout.element('product_summary').enabled,
-          },
-        )
-        .toList(growable: false);
+    final List<_ProductTabConfig> tabs =
+        _productTabConfigs(tabsSettings, copy.arabic)
+            .where(
+              (tab) => switch (tab.target) {
+                'reviews' => pageLayout.element('reviews').enabled,
+                'recommend' => pageLayout.element('related_products').enabled,
+                'description' => pageLayout.element('description').enabled,
+                'variations' => showVariations,
+                _ => pageLayout.element('product_summary').enabled,
+              },
+            )
+            .toList(growable: false);
     final bool summaryBeforeTabs = tabsSettings.boolean('after_summary', false);
     Widget summary() => CmsElementFrame(
       key: overviewKey,
@@ -876,7 +878,10 @@ class _ProductTabConfig {
   int get hashCode => Object.hash(label, target);
 }
 
-List<_ProductTabConfig> _productTabConfigs(CmsPageComponent settings) {
+List<_ProductTabConfig> _productTabConfigs(
+  CmsPageComponent settings,
+  bool arabic,
+) {
   final dynamic raw = settings.settings['tabs_json'];
   dynamic decoded = raw;
   if (raw is String && raw.trim().isNotEmpty) {
@@ -902,7 +907,10 @@ List<_ProductTabConfig> _productTabConfigs(CmsPageComponent settings) {
           final String target = '${tab['target'] ?? 'overview'}'.trim();
           return label.isEmpty || !targets.contains(target)
               ? null
-              : _ProductTabConfig(label: label, target: target);
+              : _ProductTabConfig(
+                  label: productHeading(label, arabic),
+                  target: target,
+                );
         })
         .whereType<_ProductTabConfig>()
         .take(10)
@@ -911,15 +919,24 @@ List<_ProductTabConfig> _productTabConfigs(CmsPageComponent settings) {
   }
   return <_ProductTabConfig>[
     _ProductTabConfig(
-      label: settings.string('overview_label', 'Overview'),
+      label: productHeading(
+        settings.string('overview_label', 'Overview'),
+        arabic,
+      ),
       target: 'overview',
     ),
     _ProductTabConfig(
-      label: settings.string('reviews_label', 'Reviews'),
+      label: productHeading(
+        settings.string('reviews_label', 'Reviews'),
+        arabic,
+      ),
       target: 'reviews',
     ),
     _ProductTabConfig(
-      label: settings.string('recommend_label', 'Recommend'),
+      label: productHeading(
+        settings.string('recommend_label', 'Recommend'),
+        arabic,
+      ),
       target: 'recommend',
     ),
   ];
@@ -1047,7 +1064,7 @@ class _PatPatProductSummary extends StatelessWidget {
     final showPrice = settings.boolean('show_price', true);
     final showRegularPrice =
         settings.boolean('show_regular_price', true) && money.isDiscounted;
-    final String price = money.displayAmount(money.priceMinor);
+    final String price = productAmount(money, copy.arabic);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
@@ -1076,6 +1093,7 @@ class _PatPatProductSummary extends StatelessWidget {
                         key: const Key('product-current-price'),
                         maxLines: 1,
                         style: TextStyle(
+                          color: productHeadingColor(context),
                           fontSize: priceSize,
                           fontWeight: FontWeight.w900,
                         ),
@@ -1084,7 +1102,11 @@ class _PatPatProductSummary extends StatelessWidget {
                       const SizedBox(width: 10),
                     if (showRegularPrice)
                       Text(
-                        money.displayAmount(money.regularPriceMinor),
+                        productAmount(
+                          money,
+                          copy.arabic,
+                          minor: money.regularPriceMinor,
+                        ),
                         key: const Key('product-regular-price'),
                         maxLines: 1,
                         style: const TextStyle(
@@ -1181,7 +1203,10 @@ class _ProductReviewsSummary extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final String title = settings.string('title', 'Reviews');
+    final String title = productHeading(
+      settings.string('title', 'Reviews'),
+      _ProductCopy.of(context).arabic,
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
@@ -1896,6 +1921,10 @@ class _ProductOptionPicker extends StatelessWidget {
         controller.product?.sizeChart == null &&
         controller.product?.hasSizeGuideService != true;
     final String? selected = controller.selectedAttributes[group.key];
+    final heading = productHeading(
+      group.label,
+      _ProductCopy.of(context).arabic,
+    );
     final double chipHeight =
         settings?.number('chip_height', 38).clamp(30, 56).toDouble() ?? 38;
     final BorderRadius chipRadius = BorderRadius.circular(
@@ -1915,9 +1944,10 @@ class _ProductOptionPicker extends StatelessWidget {
               Expanded(
                 child: Text(
                   selected == null || group.isSize
-                      ? group.label
-                      : '${group.label}   ${controller.selectedAttributeLabels[group.key] ?? selected}',
+                      ? heading
+                      : '$heading   ${controller.selectedAttributeLabels[group.key] ?? selected}',
                   style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    color: productHeadingColor(context),
                     fontWeight: FontWeight.w800,
                   ),
                 ),
@@ -1937,7 +1967,7 @@ class _ProductOptionPicker extends StatelessWidget {
             DropdownButtonFormField<String>(
               key: Key('product-option-dropdown-${group.key}'),
               initialValue: selected,
-              decoration: InputDecoration(labelText: group.label),
+              decoration: InputDecoration(labelText: heading),
               items: group.values
                   .map((ProductOptionValue option) {
                     final bool available = controller.isOptionAvailable(
@@ -2155,12 +2185,14 @@ class _DetailsSection extends StatelessWidget {
             padding: const EdgeInsets.symmetric(vertical: 5),
             child: Row(
               children: <Widget>[
-                Expanded(child: Text(attribute.name)),
+                Expanded(
+                  child: Text(productHeading(attribute.name, copy.arabic)),
+                ),
                 Flexible(
                   child: Text(
                     attribute.terms
                         .map((CatalogAttributeTerm term) => term.name)
-                        .join('، '),
+                        .join(copy.arabic ? '، ' : ', '),
                     textAlign: TextAlign.end,
                     style: const TextStyle(fontWeight: FontWeight.w700),
                   ),
@@ -2176,7 +2208,10 @@ class _DetailsSection extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           Text(
-            settings.string('details_label', copy.description),
+            productHeading(
+              settings.string('details_label', copy.description),
+              copy.arabic,
+            ),
             style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800),
           ),
           const SizedBox(height: 12),
@@ -2194,7 +2229,10 @@ class _DetailsSection extends StatelessWidget {
       childrenPadding: const EdgeInsets.only(bottom: 12),
       initiallyExpanded: true,
       title: Text(
-        settings.string('details_label', copy.description),
+        productHeading(
+          settings.string('details_label', copy.description),
+          copy.arabic,
+        ),
         style: const TextStyle(fontWeight: FontWeight.w800),
       ),
       children: content,
@@ -2817,11 +2855,15 @@ class _PurchaseBar extends StatelessWidget {
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                 child: Text(
-                  (controller.displayedPrice ?? product.prices).displayAmount(
-                    (controller.displayedPrice ?? product.prices).priceMinor,
+                  productAmount(
+                    controller.displayedPrice ?? product.prices,
+                    copy.arabic,
                   ),
                   key: const Key('product-footer-price'),
-                  style: const TextStyle(fontWeight: FontWeight.w800),
+                  style: TextStyle(
+                    color: productHeadingColor(context),
+                    fontWeight: FontWeight.w800,
+                  ),
                 ),
               ),
             if (!usesHostedOdooCart297 &&

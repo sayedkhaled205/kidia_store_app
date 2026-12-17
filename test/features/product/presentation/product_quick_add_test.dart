@@ -1,3 +1,5 @@
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:mobishop_store_app/features/catalog/domain/entities/catalog_money.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -16,6 +18,39 @@ import 'package:mobishop_store_app/shared/widgets/common/app_network_image.dart'
 import '../support/product_test_data.dart';
 
 void main() {
+  for (final ar in [false, true]) {
+    testWidgets('quick add uses localized headings and price ar=$ar', (
+      tester,
+    ) async {
+      const item = CatalogProduct(
+        id: 42,
+        slug: 'shirt',
+        name: 'Shirt',
+        type: 'variable',
+        isInStock: true,
+        isPurchasable: true,
+        prices: CatalogMoney(
+          currencyCode: 'EGP',
+          currencyMinorUnit: 2,
+          priceMinor: '25050',
+        ),
+        attributes: [sizeAttribute, colorAttribute],
+        variations: testVariations,
+      );
+      await tester.pumpWidget(
+        _configuredApp(item, locale: Locale(ar ? 'ar' : 'en')),
+      );
+      await _openQuickAdd(tester, item.id);
+      final price = find.text(ar ? '250.50 ج.م' : 'EGP 250.50');
+      final size = find.text(ar ? 'المقاس' : 'Size');
+      expect(find.text(ar ? 'اللون' : 'Color'), findsOneWidget);
+      expect(
+        tester.widget<Text>(price).style?.color,
+        tester.widget<Text>(size).style?.color,
+      );
+    });
+  }
+
   testWidgets('quick add uses the compact photo with original fallback', (
     tester,
   ) async {
@@ -409,6 +444,7 @@ Future<void> _openQuickAdd(WidgetTester tester, int productId) async {
 Widget _configuredApp(
   CatalogProduct product, {
   List<CatalogVariation> variations = const [],
+  Locale? locale,
   bool showQuantity = true,
   bool showAvailability = true,
   String availabilityColor = '',
@@ -448,16 +484,20 @@ Widget _configuredApp(
         return result;
       }),
     ],
-    child: _app(productId: product.id),
+    child: _app(productId: product.id, locale: locale),
   );
 }
 
 Widget _app({
+  Locale? locale,
   bool enabled = true,
   double backgroundSize = 40,
   int productId = 42,
 }) {
   return MaterialApp(
+    locale: locale,
+    supportedLocales: const [Locale('en'), Locale('ar')],
+    localizationsDelegates: GlobalMaterialLocalizations.delegates,
     home: Scaffold(
       body: ProductQuickAddButton(
         productId: productId,

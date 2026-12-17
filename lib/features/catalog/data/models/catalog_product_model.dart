@@ -60,6 +60,8 @@ class CatalogProductModel extends CatalogProduct {
         ? 5
         : rawAverageRating;
 
+    final gallery = <int, CatalogImage>{};
+    final images = _parseImages(json['images'], gallery);
     return CatalogProductModel(
       id: id,
       name: CatalogJson.string(json['name'], fallback: 'Product $id'),
@@ -89,11 +91,11 @@ class CatalogProductModel extends CatalogProduct {
       averageRating: averageRating,
       reviewCount: _nonNegativeCount(json['review_count']),
       prices: CatalogMoneyModel.fromJson(json['prices']),
-      images: _parseImages(json['images']),
+      images: images,
       categories: _parseCategories(json['categories']),
       brands: parseBrands(json),
       tags: _parseTags(json['tags']),
-      attributes: _parseAttributes(json['attributes']),
+      attributes: _parseAttributes(json['attributes'], gallery),
       variations: _parseVariations(json['variations']),
       sizeChart: parseSizeChart(json['extensions']),
       hasSizeGuideService: hasMeasurementService(json['extensions']),
@@ -231,12 +233,18 @@ class CatalogProductModel extends CatalogProduct {
     );
   }
 
-  static List<CatalogImage> _parseImages(dynamic value) {
+  static List<CatalogImage> _parseImages(
+    dynamic value,
+    Map<int, CatalogImage> gallery,
+  ) {
     final List<CatalogImage> result = <CatalogImage>[];
     for (final dynamic rawImage in CatalogJson.list(value)) {
       final CatalogImageModel? image = CatalogImageModel.tryParse(rawImage);
       if (image != null) {
         result.add(image);
+        // Only match explicit IDs from this product, never gallery order.
+        final id = rawImage is Map ? rawImage['id'] : null;
+        if (id is int && id > 0) gallery[id] = image;
       }
     }
     return List<CatalogImage>.unmodifiable(result);
@@ -273,11 +281,14 @@ class CatalogProductModel extends CatalogProduct {
     return List<CatalogTagOption>.unmodifiable(tags);
   }
 
-  static List<CatalogProductAttribute> _parseAttributes(dynamic value) {
+  static List<CatalogProductAttribute> _parseAttributes(
+    dynamic value,
+    Map<int, CatalogImage> gallery,
+  ) {
     final List<CatalogProductAttribute> result = <CatalogProductAttribute>[];
     for (final dynamic rawAttribute in CatalogJson.list(value)) {
       final CatalogProductAttribute? attribute =
-          CatalogAttributeModel.tryParseProduct(rawAttribute);
+          CatalogAttributeModel.tryParseProduct(rawAttribute, gallery: gallery);
       if (attribute != null) {
         result.add(attribute);
       }

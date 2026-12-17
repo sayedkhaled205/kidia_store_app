@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'product_size_chart.dart' show sizeChartDescription, sizeChartLabel;
 import '../../page_builder/domain/cms_page_layout.dart';
 import '../application/product_detail_controller.dart';
 
@@ -29,6 +30,7 @@ class SizeOptionPicker extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final arabic = Localizations.localeOf(context).languageCode == 'ar';
     final textColor = color('text_color', '#1F2933');
     final rowColor = color('row_color', '#F6F8F7');
     final accent = color('accent_color', '#2F806E');
@@ -92,7 +94,7 @@ class SizeOptionPicker extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
-            settings.string('title', 'Size chart'),
+            sizeChartLabel(settings.string('title', 'Size chart'), arabic),
             key: const Key('size-chart-title'),
             style: TextStyle(
               fontSize: settings
@@ -106,9 +108,12 @@ class SizeOptionPicker extends StatelessWidget {
           if (settings.boolean('show_description', true)) ...[
             const SizedBox(height: 8),
             Text(
-              settings.string(
-                'description',
-                'Choose the size that fits you best.',
+              sizeChartDescription(
+                settings.string(
+                  'description',
+                  'Choose the size that fits you best.',
+                ),
+                arabic,
               ),
               style: TextStyle(color: textColor),
             ),

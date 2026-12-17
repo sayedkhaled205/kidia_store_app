@@ -10,6 +10,7 @@ import 'package:flutter/material.dart';
 import 'package:mobishop_store_app/core/commerce/commerce_connection.dart';
 import 'package:mobishop_store_app/core/config/app_config.dart';
 import 'package:mobishop_store_app/features/catalog/domain/entities/catalog_image.dart';
+import 'package:mobishop_store_app/features/catalog/domain/entities/catalog_money.dart';
 import 'package:mobishop_store_app/features/product/presentation/product_image_gallery.dart';
 import 'package:mobishop_store_app/shared/widgets/common/app_network_image.dart';
 import 'package:mobishop_store_app/shared/widgets/common/cached_product_image_preview.dart';
@@ -50,6 +51,94 @@ class _PendingRecommendations extends ProductFakeCatalogRepository {
 }
 
 void main() {
+  testWidgets('product headings and price follow the active language', (
+    tester,
+  ) async {
+    _useTallSurface(tester);
+    const product = CatalogProduct(
+      id: 42,
+      name: 'Everyday Dress',
+      slug: 'everyday-dress',
+      type: 'variable',
+      description: 'Soft cotton',
+      prices: CatalogMoney(
+        currencyCode: 'EGP',
+        currencySymbol: 'EGP',
+        currencyPrefix: 'EGP',
+        currencyMinorUnit: 0,
+        priceMinor: '259',
+      ),
+      attributes: [sizeAttribute, colorAttribute],
+      variations: testVariations,
+    );
+    final repository = ProductFakeCatalogRepository(
+      product: product,
+      variations: testVariations,
+    );
+    final screen = ProductDetailScreen(
+      productId: product.id,
+      repository: repository,
+    );
+    for (final ar in [false, true, false]) {
+      await tester.pumpWidget(
+        _testApp(screen, locale: Locale(ar ? 'ar' : 'en')),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text(ar ? 'نظرة عامة' : 'Overview'), findsOneWidget);
+      expect(find.text(ar ? 'نرشح لك' : 'Recommend'), findsOneWidget);
+      expect(
+        find.text(ar ? 'تفاصيل المنتج' : 'Product Details'),
+        findsOneWidget,
+      );
+      expect(find.text(ar ? 'اللون' : 'Color'), findsOneWidget);
+      expect(find.text(product.name), findsOneWidget);
+      final size = find.text(ar ? 'المقاس' : 'Size');
+      final price = tester.widget<Text>(
+        find.byKey(const Key('product-current-price')),
+      );
+      final heading = Theme.of(tester.element(size)).textTheme.titleMedium!;
+      expect(price.data, ar ? '259 ج.م' : 'EGP 259');
+      expect(price.style?.color, heading.color);
+      expect(price.style?.color, tester.widget<Text>(size).style?.color);
+    }
+  });
+
+  testWidgets('custom product headings and other currencies stay intact', (
+    tester,
+  ) async {
+    _useTallSurface(tester);
+    await tester.pumpWidget(
+      _testApp(
+        ProductDetailScreen(
+          productId: simpleProduct.id,
+          repository: ProductFakeCatalogRepository(),
+        ),
+        locale: const Locale('ar'),
+        productLayout: _withPresentation({
+          'product_tabs': {
+            'tabs_json': [
+              {'target': 'overview', 'label': 'In focus'},
+              {'target': 'recommend', 'label': 'Complete the look'},
+            ],
+          },
+          'description': {
+            'details_label': 'Fabric and care',
+            'accordion': false,
+          },
+          'reviews': {'title': 'Customer opinions'},
+        }),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('In focus'), findsOneWidget);
+    expect(find.text('Complete the look'), findsOneWidget);
+    expect(find.text('Fabric and care'), findsOneWidget);
+    expect(find.text('Customer opinions (18)'), findsOneWidget);
+    final price = find.byKey(const Key('product-current-price'));
+    expect(tester.widget<Text>(price).data, r'$79.99');
+  });
+
   for (final language in ['en', 'ar']) {
     testWidgets(
       'quantity rejection is local, small and lasts three seconds ($language)',

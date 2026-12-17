@@ -4,6 +4,11 @@ This is the canonical source of **Mobi2App Connector for WooCommerce** distribut
 to new WooMobile stores. The `mobishop/` directory and `mobishop.zip` are the older
 CMS plugin; do not use those packages as replacements for this connector.
 
+Version 1.46.148 links existing colour terms to public gallery images on single
+Store API product reads, including a lookup by one exact ID. A compatible app
+can show the thumbnail for a sold-out colour while WooCommerce continues to
+decide which variations are available to order.
+
 Version 1.46.147 saves product brand and type visibility, available quantity
 visibility and its text color. Update the connector to use these settings with
 a compatible app build.
@@ -58,13 +63,15 @@ Build and verify:
 ```sh
 python3 tool/build_woocommerce_connector.py
 python3 -m unittest discover -s tool -p test_build_woocommerce_connector.py
-unzip -q build/woocommerce/mobi2app-connector-1.46.147.zip -d build/woocommerce
+unzip -q build/woocommerce/mobi2app-connector-1.46.148.zip -d build/woocommerce
 MOBISHOP_CONNECTOR_TEST_ROOT="$PWD/build/woocommerce/mobi2app-connector" \
   php connectors/woocommerce/tests/website-auth-contract-test.php
 MOBISHOP_CONNECTOR_TEST_ROOT="$PWD/build/woocommerce/mobi2app-connector" \
   php connectors/woocommerce/tests/native-checkout-setup-contract-test.php
 MOBISHOP_CONNECTOR_TEST_ROOT="$PWD/build/woocommerce/mobi2app-connector" \
   php connectors/woocommerce/tests/customer-orders-endpoint-contract-test.php
+MOBISHOP_CONNECTOR_TEST_ROOT="$PWD/build/woocommerce/mobi2app-connector" \
+  php connectors/woocommerce/tests/product-option-images-test.php
 ```
 
 The output is a versioned installable ZIP and `connector-release.json` containing

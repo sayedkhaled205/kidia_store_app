@@ -34,9 +34,7 @@ class ProductOptionGroup {
   final String label;
   final List<ProductOptionValue> values;
 
-  bool get isColor => RegExp(
-    r'(^|\s)(colou?rs?|لون|اللون|ألوان|الوان|الألوان|الالوان)(\s|$)',
-  ).hasMatch('$key $label'.toLowerCase().replaceAll(RegExp('[_-]'), ' '));
+  bool get isColor => isColorAttribute(key, label);
 
   bool get isSize => RegExp(
     r'size|مقاس|taille|talla',
@@ -262,7 +260,22 @@ class ProductDetailController extends ChangeNotifier {
       fallback ??= image;
       if (_variationMatches(variation, selection)) return image;
     }
-    return fallback;
+    if (fallback != null || !group.isColor) return fallback;
+
+    // WooCommerce may omit every variation of a sold-out color. A photo
+    // on a term is for display only and must never create a variation.
+    final selected = _normalize(value);
+    for (final attribute
+        in _product?.attributes ?? const <CatalogProductAttribute>[]) {
+      if (_productAttributeKey(attribute) != group.key) continue;
+      for (final term in attribute.terms) {
+        if (_normalize(term.slug) == selected ||
+            (term.slug.isEmpty && _normalize(term.name) == selected)) {
+          return term.image;
+        }
+      }
+    }
+    return null;
   }
 
   bool get canAddToCart {
@@ -404,7 +417,7 @@ class ProductDetailController extends ChangeNotifier {
 
   bool isOptionAvailable(String key, String value) {
     if (_variations.isEmpty) {
-      return true;
+      return _product?.isInStock ?? false;
     }
     final ProductOptionGroup? group = _findOptionGroup(_normalize(key));
     if (group == null) {
