@@ -9,6 +9,7 @@ import 'size_chart_updates.dart';
 import 'product_gallery_ratio.dart';
 import 'product_image_gallery.dart';
 import 'product_image_download.dart';
+import 'product_share_link.dart';
 import 'product_cart_action.dart';
 import 'product_presentation.dart';
 import 'package:cached_network_image/cached_network_image.dart';
@@ -269,14 +270,20 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
 
   Future<void> _showShareSheet(CatalogProduct product) async {
     widget.onShareRequested?.call(product);
-    final Uri? link = product.permalink;
+    final Uri? link = productShareLink(
+      product,
+      platform: AppConfig.commercePlatform,
+      storeUrl: AppConfig.apiBaseUrl,
+      appLinks: const bool.fromEnvironment('STORE_PRODUCT_APP_LINKS'),
+    );
     if (link == null || !mounted) return;
     await showModalBottomSheet<void>(
       context: context,
       useSafeArea: true,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (BuildContext context) => _ProductShareSheet(product: product),
+      builder: (BuildContext context) =>
+          _ProductShareSheet(product: product, link: link.toString()),
     );
   }
 
@@ -3113,12 +3120,12 @@ class _ProductFailure extends StatelessWidget {
 }
 
 class _ProductShareSheet extends StatelessWidget {
-  const _ProductShareSheet({required this.product});
+  const _ProductShareSheet({required this.product, required this.link});
 
   final CatalogProduct product;
 
-  String get _link => product.permalink.toString();
-  String get _message => '${product.name}\n$_link';
+  final String link;
+  String get _message => '${product.name}\n$link';
 
   @override
   Widget build(BuildContext context) {
@@ -3229,7 +3236,7 @@ class _ProductShareSheet extends StatelessWidget {
                   color: const Color(0xFFF1F2F3),
                   foregroundColor: colors.onSurface,
                   onTap: () async {
-                    await Clipboard.setData(ClipboardData(text: _link));
+                    await Clipboard.setData(ClipboardData(text: link));
                     if (!context.mounted) return;
                     ScaffoldMessenger.of(context).showSnackBar(
                       const SnackBar(content: Text('تم نسخ رابط المنتج')),

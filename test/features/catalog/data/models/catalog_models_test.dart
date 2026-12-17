@@ -7,6 +7,27 @@ import 'package:mobishop_store_app/features/catalog/domain/entities/catalog_prod
 
 void main() {
   test(
+    'brand counts retain only positive terms and distinguish unsupported from empty',
+    () {
+      Set<int>? ids(dynamic counts) => CatalogFilterDataModel.fromJson({
+        'taxonomy_counts': counts,
+      }).toEntity().availableBrandIds;
+      expect(ids(null), isNull);
+      expect(ids([]), isEmpty);
+      expect(
+        ids([
+          {'term': '87', 'count': '1'},
+          {'term': 87, 'count': 3},
+          {'term': 12, 'count': 0},
+          {'term': 1, 'count': -1},
+          {'term': 'bad', 'count': 4},
+          null,
+        ]),
+        {87},
+      );
+    },
+  );
+  test(
     'size facets distinguish legacy, authoritative empty and available terms',
     () {
       expect(

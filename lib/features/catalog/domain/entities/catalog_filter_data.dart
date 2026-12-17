@@ -8,6 +8,7 @@ class CatalogFilterData {
     this.ratingCounts = const <CatalogRatingCount>[],
     this.stockCounts = const <CatalogStockCount>[],
     this.availableSizes,
+    this.availableBrandIds,
   });
 
   final String minimumPriceMinor;
@@ -19,6 +20,9 @@ class CatalogFilterData {
   /// Null means the store does not support stock-aware size facets.
   /// An empty list is authoritative and must not be filled from parent terms.
   final List<CatalogSizeOption>? availableSizes;
+
+  /// Null means no brand counts were supplied. An empty set is authoritative.
+  final Set<int>? availableBrandIds;
 }
 
 class CatalogAttributeCount {

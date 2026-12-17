@@ -1019,8 +1019,41 @@ class CatalogProductListController extends ChangeNotifier {
 
   Future<void> applySize(CatalogSizeOption? size) => applySizes([?size]);
   Future<void> applyColor(CatalogSizeOption? color) => applyColors([?color]);
-  Future<void> applySizes(List<CatalogSizeOption> sizes) =>
-      applyFilters(_state.filters.withOptions(sizes: sizes));
+  Future<void> applySizes(
+    List<CatalogSizeOption> sizes, {
+    bool clearColors = false,
+  }) => applyFilters(
+    _state.filters.withOptions(
+      sizes: sizes,
+      colors: clearColors ? const [] : null,
+    ),
+  );
+
+  /// Normal size choices deliberately exclude the selected size. When the
+  /// result spans pages, get brand counts for the actual selection on demand.
+  Future<Set<int>?> brandsForSelectedSizes() async {
+    final scope = _filterOperation;
+    final data = await _loadFilterData(_query(page: 1, includeFilters: true));
+    if (_disposed || scope != _filterOperation) return null;
+    return data?.availableBrandIds;
+  }
+
+  /// Preview the union across colors without changing the current grid.
+  /// Keep category, tag, brand, price, search and sale constraints intact.
+  Future<List<CatalogSizeOption>?> sizesAcrossColors() async {
+    final scope = _filterOperation;
+    final data = await _loadFilterData(
+      _query(
+        page: 1,
+        includeFilters: true,
+        excludeSizes: true,
+        excludeColors: true,
+      ),
+    );
+    if (_disposed || scope != _filterOperation) return null;
+    return data?.availableSizes;
+  }
+
   Future<void> applyColors(List<CatalogSizeOption> colors) =>
       applyFilters(_state.filters.withOptions(colors: colors));
 
@@ -1054,6 +1087,7 @@ class CatalogProductListController extends ChangeNotifier {
     required int page,
     required bool includeFilters,
     bool excludeSizes = false,
+    bool excludeColors = false,
     int? perPage,
   }) {
     final String collection = request.collection.trim().toLowerCase();
@@ -1095,7 +1129,7 @@ class CatalogProductListController extends ChangeNotifier {
       // only the products query is narrowed by the selected sizes.
       attributes: _attributeFilters([
         if (!excludeSizes) ...filters.sizes,
-        ...filters.colors,
+        if (!excludeColors) ...filters.colors,
       ]),
       onSale: filters.onSaleOnly || collectionIsSale ? true : null,
       featured: collectionIsFeatured ? true : null,

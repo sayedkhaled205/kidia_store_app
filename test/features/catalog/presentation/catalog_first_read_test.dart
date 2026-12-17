@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import 'package:mobishop_store_app/core/analytics/mobile_analytics.dart';
 import 'package:mobishop_store_app/features/brands/domain/entities/store_brand.dart';
 import 'package:mobishop_store_app/features/brands/presentation/providers/brands_providers.dart';
+import 'package:mobishop_store_app/features/catalog/domain/entities/catalog_category.dart';
 import 'package:mobishop_store_app/features/catalog/domain/entities/catalog_page.dart';
 import 'package:mobishop_store_app/features/catalog/domain/entities/catalog_product.dart';
 import 'package:mobishop_store_app/features/catalog/domain/queries/catalog_product_query.dart';
@@ -208,10 +209,25 @@ void main() {
         ]);
         await tester.pump();
         await tester.pump();
+        // A scoped search must not show every brand before results arrive.
+        expect(find.byKey(const Key('catalog-brand-filter')), findsNothing);
+        expect(find.text('15'), findsOneWidget);
+        reads.products.complete(
+          catalogPage([
+            const CatalogProduct(
+              id: 1,
+              name: 'Cloud jacket',
+              slug: 'cloud-jacket',
+              type: 'simple',
+              prices: wishlistMoney,
+              isInStock: true,
+              brands: [CatalogCategory(id: 10, name: 'Cloud', slug: 'cloud')],
+            ),
+          ]),
+        );
+        await tester.pumpAndSettle();
         expect(find.byKey(const Key('catalog-brand-filter')), findsOneWidget);
         expect(find.text('15'), findsOneWidget);
-        reads.products.complete(catalogPage([wishlistProductOne]));
-        await tester.pumpAndSettle();
         expect(reads.calls, ['products', 'search', 'brands']);
       },
     );

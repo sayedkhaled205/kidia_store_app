@@ -610,7 +610,12 @@ class _CatalogToolbar extends ConsumerWidget {
         belowToolbar: settings.string('button_style', 'outlined') == 'flat',
         sizeOptionsSource: controller,
       );
-      if (selection != null) await controller.applySizes(selection.options);
+      if (selection != null) {
+        await controller.applySizes(
+          selection.options,
+          clearColors: selection.clearColors,
+        );
+      }
     }
 
     Future<void> openColor() async {
@@ -646,6 +651,7 @@ class _CatalogToolbar extends ConsumerWidget {
             minimumAvailableMinor: state.filterData?.minimumPriceMinor ?? '',
             maximumAvailableMinor: state.filterData?.maximumPriceMinor ?? '',
             brands: brands?.value ?? const <StoreBrand>[],
+            brandSource: showBrand ? controller : null,
             pendingBrands: brands?.isLoading == true
                 ? ref
                       .read(catalogFilterBrandsProvider.future)
