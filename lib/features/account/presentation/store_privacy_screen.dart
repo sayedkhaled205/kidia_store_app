@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mobishop_store_app/core/analytics/telemetry_preferences_screen.dart';
 import 'package:mobishop_store_app/core/config/app_config.dart';
 
+import '../data/localized_store_article.dart';
 import '../domain/privacy_page_block.dart';
 import 'branch_cards.dart';
 import 'store_privacy_body_loader.dart';
@@ -92,10 +93,16 @@ class _StorePrivacyScreenState extends ConsumerState<StorePrivacyScreen> {
           if (snapshot.connectionState != ConnectionState.done) {
             return const Center(child: CircularProgressIndicator());
           }
-          final blocks = snapshot.data;
-          if (snapshot.hasError || blocks == null || blocks.isEmpty) {
+          final original = snapshot.data;
+          if (snapshot.hasError || original == null || original.isEmpty) {
             return _buildError(ar);
           }
+          final blocks = localizedStoreArticle(
+            widget.uri,
+            Localizations.localeOf(context).languageCode,
+            original,
+            isDirectory: widget.branchLinks,
+          );
           _clearRecognizers();
           if (widget.branchLinks) {
             final cards = buildBranchCards(context, blocks, _openContact);

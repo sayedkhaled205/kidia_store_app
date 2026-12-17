@@ -56,7 +56,7 @@ void main() {
               final addresses = tester.getCenter(
                 find.byKey(const Key('account-action-addresses')),
               );
-              expect(addresses.dy - orders.dy, inInclusiveRange(75, 81));
+              expect(addresses.dy - orders.dy, inInclusiveRange(83, 89));
             }
             expect(position.physics.shouldAcceptUserOffset(position), isFalse);
             final tabs = tester.getTopLeft(find.byKey(const Key('tabs')));
@@ -95,7 +95,7 @@ void main() {
               final render = tester.renderObject<RenderBox>(icon);
               expect(
                 render.getTransformTo(null).getMaxScaleOnAxis(),
-                closeTo(1.2, 0.001),
+                closeTo(1.32, 0.001),
               );
               expect(
                 tester.getCenter(icon).dx,

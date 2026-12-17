@@ -31,7 +31,14 @@ class AccountSettingsScreen extends ConsumerWidget {
     final info = ref.watch(storeInformationProvider(language));
     final content = info.value ?? const StoreInformation();
     final links = content.links;
-    final policy = ref.watch(storePrivacyProvider) ?? links[StoreTopic.privacy];
+    final configuredPolicy = ref.watch(storePrivacyProvider);
+    final localizedPolicy = links[StoreTopic.privacy];
+    final policy =
+        localizedPolicy != null &&
+            (configuredPolicy == null ||
+                localizedPolicy.origin == configuredPolicy.origin)
+        ? localizedPolicy
+        : configuredPolicy;
     final terms = links[StoreTopic.terms];
     final shipping = links[StoreTopic.shipping];
     final branches = links[StoreTopic.branches];
