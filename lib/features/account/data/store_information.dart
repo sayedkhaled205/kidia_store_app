@@ -1,14 +1,17 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:html/parser.dart' as html;
 
 import '../../../core/app_design/store_privacy_provider.dart';
+import '../../../core/commerce/commerce_connection.dart';
 import '../../../core/config/app_config.dart';
 import '../domain/privacy_page_block.dart';
 import 'privacy_page_fetcher.dart';
 import 'privacy_page_parser.dart';
+import 'store_introductions.dart';
 
 enum StoreTopic { about, branches, shipping, terms, privacy }
 
@@ -107,7 +110,39 @@ StoreInformation parseStoreInformation(
       }
     }
   }
-  return StoreInformation(links: links, introduction: intro);
+  return StoreInformation(
+    links: links,
+    introduction: localizedIntroduction(source, language, intro),
+  );
+}
+
+StoreInformation parsePreviewPages(
+  List<dynamic> pages,
+  Uri source,
+  String language,
+) {
+  final markup = StringBuffer('<nav>');
+  for (final page in pages.whereType<Map>()) {
+    final title = page['title'];
+    final href = page['link'];
+    if (title is! Map || title['rendered'] is! String || href is! String) {
+      continue;
+    }
+    final text = html.parseFragment(title['rendered'] as String).text ?? '';
+    markup.write(
+      '<a href="${htmlEscape.convert(href)}">${htmlEscape.convert(text)}</a>',
+    );
+  }
+  markup.write('</nav>');
+  final result = parseStoreInformation(markup.toString(), source, language);
+  if (result.links.containsKey(StoreTopic.about) ||
+      !result.links.containsKey(StoreTopic.branches)) {
+    return result;
+  }
+  return StoreInformation(
+    links: result.links,
+    introduction: directoryIntroduction(source, language),
+  );
 }
 
 List<PrivacyBlock> shippingParagraphs(List<PrivacyBlock> terms) {
@@ -137,15 +172,31 @@ final storeInformationProvider = FutureProvider.autoDispose
       final source = policy != null && policy.origin == store.origin
           ? policy
           : store;
-      final markup = await PrivacyPageFetcher().fetchHtml(
-        source,
-        navigationLanguage: language,
-      );
-      final result = await compute(_parseNavigation, (
-        markup,
-        source,
-        language,
-      ));
+      final fetcher = PrivacyPageFetcher();
+      StoreInformation? directory;
+      if (kIsWeb &&
+          AppConfig.isCmsPreview &&
+          AppConfig.commercePlatform == CommercePlatform.wooCommerce) {
+        try {
+          final pages = await fetcher.previewPages(source);
+          final parsed = parsePreviewPages(pages, source, language);
+          if (parsed.links.keys.any((key) => key != StoreTopic.privacy)) {
+            directory = parsed;
+          }
+        } on Exception {
+          // The editor may also run on a storefront without a public index.
+        }
+      }
+      final result =
+          directory ??
+          await compute<(String, Uri, String), StoreInformation>(
+            _parseNavigation,
+            (
+              await fetcher.fetchHtml(source, navigationLanguage: language),
+              source,
+              language,
+            ),
+          );
       // Reopening the menu should not pull the same public page on every tap.
       // Provider invalidation (e.g. a different policy) discards the cache.
       if (ref.mounted &&

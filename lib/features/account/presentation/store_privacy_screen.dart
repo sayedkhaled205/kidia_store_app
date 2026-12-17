@@ -6,6 +6,7 @@ import 'package:mobishop_store_app/core/analytics/telemetry_preferences_screen.d
 import 'package:mobishop_store_app/core/config/app_config.dart';
 
 import '../domain/privacy_page_block.dart';
+import 'branch_cards.dart';
 import 'store_privacy_body_loader.dart';
 
 class PrivacyChoicesButton extends StatelessWidget {
@@ -96,6 +97,10 @@ class _StorePrivacyScreenState extends ConsumerState<StorePrivacyScreen> {
             return _buildError(ar);
           }
           _clearRecognizers();
+          if (widget.branchLinks) {
+            final cards = buildBranchCards(context, blocks, _openContact);
+            if (cards != null) return cards;
+          }
           return SingleChildScrollView(
             padding: const EdgeInsets.all(16),
             child: Column(
@@ -185,31 +190,35 @@ class _StorePrivacyScreenState extends ConsumerState<StorePrivacyScreen> {
     );
   }
 
+  Future<void> _openContact(Uri link) async {
+    if (!widget.branchLinks || !isBranchContactLink(link)) return;
+
+    try {
+      if (await launchUrl(link, mode: LaunchMode.externalApplication)) {
+        return;
+      }
+    } on Exception {
+      // Calls and maps may be unavailable on tablets and emulators.
+    }
+    if (!mounted) return;
+    final arabic = Localizations.localeOf(context).languageCode == 'ar';
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          arabic
+              ? 'تعذر فتح الرابط على هذا الجهاز.'
+              : 'This device could not open the link.',
+        ),
+      ),
+    );
+  }
+
   InlineSpan _span(PrivacyTextSpan span, TextStyle? style) {
     // Only a branch directory can hand a map or phone link to the OS.
     final target = span.linkUri;
     final link = target == null ? null : widget.uri.resolveUri(target);
     if (widget.branchLinks && link != null && isBranchContactLink(link)) {
-      return _actionSpan(span, style, () async {
-        try {
-          if (await launchUrl(link, mode: LaunchMode.externalApplication)) {
-            return;
-          }
-        } on Exception {
-          // Calls and maps may be unavailable on tablets and emulators.
-        }
-        if (!mounted) return;
-        final arabic = Localizations.localeOf(context).languageCode == 'ar';
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              arabic
-                  ? 'تعذر فتح الرابط على هذا الجهاز.'
-                  : 'This device could not open the link.',
-            ),
-          ),
-        );
-      });
+      return _actionSpan(span, style, () => _openContact(link));
     }
     // The primary privacy page can open other store policies natively.
     if (widget.documentTitle != null ||

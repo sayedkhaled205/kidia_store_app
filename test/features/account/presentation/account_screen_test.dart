@@ -56,7 +56,7 @@ void main() {
               final addresses = tester.getCenter(
                 find.byKey(const Key('account-action-addresses')),
               );
-              expect(addresses.dy - orders.dy, inInclusiveRange(68, 74));
+              expect(addresses.dy - orders.dy, inInclusiveRange(75, 81));
             }
             expect(position.physics.shouldAcceptUserOffset(position), isFalse);
             final tabs = tester.getTopLeft(find.byKey(const Key('tabs')));
@@ -87,6 +87,21 @@ void main() {
               tester.getCenter(gear).dx,
               lessThan(tester.getCenter(globe).dx),
             );
+            for (final shortcut in [gear, globe]) {
+              final icon = find.descendant(
+                of: shortcut,
+                matching: find.byType(Icon),
+              );
+              final render = tester.renderObject<RenderBox>(icon);
+              expect(
+                render.getTransformTo(null).getMaxScaleOnAxis(),
+                closeTo(1.2, 0.001),
+              );
+              expect(
+                tester.getCenter(icon).dx,
+                closeTo(tester.getCenter(shortcut).dx, 0.1),
+              );
+            }
             expect(tester.getCenter(globe).dx, lessThan(180));
             expect(tester.getCenter(cart).dx, greaterThan(260));
             expect(

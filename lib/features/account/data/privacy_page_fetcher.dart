@@ -7,6 +7,33 @@ import '../../../core/commerce/commerce_connection.dart';
 import '../../../core/config/app_config.dart';
 
 class PrivacyPageFetcher {
+  // Public page HTML often disallows cross-origin reads by a web editor.
+  // WordPress also publishes titles and links through its pages endpoint.
+  Future<List<dynamic>> previewPages(Uri policy) async {
+    if (!AppConfig.isCmsPreview ||
+        safeStorePrivacyUri(policy.toString()) == null) {
+      throw const FormatException('Invalid preview policy');
+    }
+    final dio = Dio(
+      BaseOptions(
+        connectTimeout: const Duration(seconds: 8),
+        receiveTimeout: const Duration(seconds: 12),
+      ),
+    );
+    try {
+      final index = policy
+          .resolve('/wp-json/wp/v2/pages')
+          .replace(
+            queryParameters: {'per_page': '100', '_fields': 'link,title'},
+          );
+      final data = jsonDecode(await _read(dio, index, 'application/json'));
+      if (data is! List) throw const FormatException('Invalid page index');
+      return data;
+    } finally {
+      dio.close(force: true);
+    }
+  }
+
   Future<String> fetchHtml(Uri policy, {String? navigationLanguage}) async {
     if (safeStorePrivacyUri(policy.toString()) == null) {
       throw const FormatException('Invalid policy URL');
@@ -48,7 +75,9 @@ class PrivacyPageFetcher {
           if (rows is List) {
             for (final row in rows.whereType<Map>()) {
               final content = row['content'];
-              if (row['link'] == policy.toString() &&
+              // WordPress may use lower-case URL escapes for Arabic slugs.
+              if (row['link'] is String &&
+                  safeStorePrivacyUri(row['link'] as String) == policy &&
                   content is Map &&
                   content['protected'] == false &&
                   content['rendered'] is String) {
