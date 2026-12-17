@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:mobishop_store_app/shared/widgets/common/image_page_scroll_physics.dart';
 import '../../catalog/domain/entities/catalog_image.dart';
 import '../../../shared/widgets/common/app_network_image.dart';
+import 'product_image_download.dart';
 
 /// The original image is loaded on demand so zoom retains product detail.
 class ProductImageGallery extends StatefulWidget {
@@ -25,6 +26,18 @@ class _ProductImageGalleryState extends State<ProductImageGallery> {
   late final PageController _pages;
   final _transform = TransformationController();
   bool _zoomed = false;
+  bool _saving = false;
+
+  Future<void> _save() async {
+    final source = widget.images[_index].source;
+    setState(() => _saving = true);
+    try {
+      await downloadProductImage(context, source);
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
   bool _pinching = false;
   bool _canPageFromImage = false;
   Offset _imageDrag = Offset.zero;
@@ -110,6 +123,22 @@ class _ProductImageGalleryState extends State<ProductImageGallery> {
       surfaceTintColor: Colors.transparent,
       centerTitle: true,
       leading: const BackButton(key: Key('product-gallery-back')),
+      actions: [
+        if (widget.images.isNotEmpty && supportsProductDownload)
+          IconButton(
+            key: const Key('product-gallery-download'),
+            tooltip: Localizations.localeOf(context).languageCode == 'ar'
+                ? 'حفظ الصورة'
+                : 'Save image',
+            onPressed: _saving ? null : _save,
+            icon: _saving
+                ? const SizedBox.square(
+                    dimension: 20,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.file_download_outlined),
+          ),
+      ],
       title: Text(
         widget.images.isEmpty
             ? '0 / 0'

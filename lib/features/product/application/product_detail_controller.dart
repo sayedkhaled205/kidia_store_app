@@ -64,6 +64,11 @@ class ProductPurchaseSelection {
 typedef ProductAddToCartCallback =
     Future<void> Function(ProductPurchaseSelection selection);
 
+/// A definitive rejection of the quantity in this add attempt.
+class ProductStockUnavailable implements Exception {
+  const ProductStockUnavailable();
+}
+
 class ProductDetailController extends ChangeNotifier {
   ProductDetailController({required this.repository, required this.productId}) {
     if (repository is CatalogChangeSource) {
@@ -108,6 +113,9 @@ class ProductDetailController extends ChangeNotifier {
   int _quantity = 1;
   String? _loadError;
   String? _addError;
+  bool _stockRejected = false;
+  bool _recentlyAdded = false;
+  Timer? _feedbackTimer;
   bool _isAdding = false;
   bool _reloadAfterAdd = false;
   bool _isDisposed = false;
@@ -174,6 +182,8 @@ class ProductDetailController extends ChangeNotifier {
 
   String? get loadError => _loadError;
   String? get addError => _addError;
+  bool get stockRejected => _stockRejected;
+  bool get recentlyAdded => _recentlyAdded;
   bool get isAdding => _isAdding;
 
   List<ProductOptionGroup> get optionGroups =>
@@ -285,7 +295,7 @@ class ProductDetailController extends ChangeNotifier {
     final bool background = preserveSelection && _product != null;
     if (!background) _status = ProductDetailStatus.loading;
     _loadError = null;
-    if (!preserveAddError) _addError = null;
+    if (!preserveAddError) _clearAddFeedback();
     _notify();
 
     try {
@@ -388,7 +398,7 @@ class ProductDetailController extends ChangeNotifier {
     _selectedAttributes = Map<String, String>.unmodifiable(next);
     _matchResolved = false;
     _quantity = _quantity.clamp(1, _quantityLimit);
-    _addError = null;
+    _clearAddFeedback();
     _notify();
   }
 
@@ -429,19 +439,22 @@ class ProductDetailController extends ChangeNotifier {
       return;
     }
     _quantity = next;
-    final clearedError = _addError != null;
-    _addError = null;
-    _notify(quantityOnly: !clearedError);
+    final clearedFeedback = _addError != null || _recentlyAdded;
+    _clearAddFeedback();
+    _notify(quantityOnly: !clearedFeedback);
   }
 
-  Future<bool> addToCart(ProductAddToCartCallback? callback) async {
+  Future<bool> addToCart(
+    ProductAddToCartCallback? callback, {
+    bool showConfirmation = false,
+  }) async {
     if (callback == null || !canAddToCart || _product == null) {
       return false;
     }
 
     final CatalogVariation? variation = selectedVariation;
     _isAdding = true;
-    _addError = null;
+    _clearAddFeedback();
     _notify();
     try {
       await callback(
@@ -452,7 +465,18 @@ class ProductDetailController extends ChangeNotifier {
           selectedAttributes: _selectedAttributes,
         ),
       );
+      if (!_isDisposed && showConfirmation) {
+        _recentlyAdded = true;
+        _expireFeedback(const Duration(seconds: 2));
+      }
       return true;
+    } on ProductStockUnavailable {
+      if (!_isDisposed) {
+        _stockRejected = true;
+        _addError = 'This quantity is unavailable.';
+        _expireFeedback(const Duration(seconds: 3));
+      }
+      return false;
     } catch (error) {
       final String message = _cleanActionError(error);
       _addError = message.isEmpty
@@ -479,11 +503,27 @@ class ProductDetailController extends ChangeNotifier {
         .trim();
   }
 
+  void _expireFeedback(Duration duration) {
+    _feedbackTimer?.cancel();
+    _feedbackTimer = Timer(duration, () {
+      _clearAddFeedback();
+      _notify();
+    });
+  }
+
+  void _clearAddFeedback() {
+    _feedbackTimer?.cancel();
+    _feedbackTimer = null;
+    _addError = null;
+    _stockRejected = false;
+    _recentlyAdded = false;
+  }
+
   void clearAddError() {
     if (_addError == null) {
       return;
     }
-    _addError = null;
+    _clearAddFeedback();
     _notify();
   }
 
@@ -495,7 +535,7 @@ class ProductDetailController extends ChangeNotifier {
     _selectedAttributes = const <String, String>{};
     _quantity = 1;
     _loadError = null;
-    _addError = null;
+    _clearAddFeedback();
     _notify();
   }
 
@@ -803,6 +843,7 @@ class ProductDetailController extends ChangeNotifier {
   void dispose() {
     _isDisposed = true;
     _requestSerial++;
+    _feedbackTimer?.cancel();
     _catalogSubscription?.cancel();
     _detailRevision.dispose();
     super.dispose();

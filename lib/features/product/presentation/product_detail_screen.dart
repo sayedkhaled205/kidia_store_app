@@ -7,6 +7,8 @@ import 'product_size_chart.dart';
 import 'size_chart_updates.dart';
 import 'product_gallery_ratio.dart';
 import 'product_image_gallery.dart';
+import 'product_image_download.dart';
+import 'product_cart_action.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'dart:async';
 import 'dart:convert';
@@ -1547,6 +1549,7 @@ class _ProductGalleryState extends State<_ProductGallery> {
                 : imageWidget;
             return GestureDetector(
               key: Key('open-product-image-$imageIndex'),
+              onLongPress: () => downloadProductImage(context, image.source),
               onTap: () =>
                   Navigator.of(context, rootNavigator: true).push<void>(
                     MaterialPageRoute<void>(
@@ -1723,14 +1726,12 @@ class _SizeChartRoute extends MaterialPageRoute<String> {
   _SizeChartRoute({required super.builder});
 
   @override
-  Duration get transitionDuration => _quickProductNavigation
-      ? Duration.zero
-      : super.transitionDuration;
+  Duration get transitionDuration =>
+      _quickProductNavigation ? Duration.zero : super.transitionDuration;
 
   @override
-  Duration get reverseTransitionDuration => _quickProductNavigation
-      ? Duration.zero
-      : super.reverseTransitionDuration;
+  Duration get reverseTransitionDuration =>
+      _quickProductNavigation ? Duration.zero : super.reverseTransitionDuration;
 }
 
 class _SizeChartButton extends ConsumerWidget {
@@ -2751,16 +2752,10 @@ class _PurchaseBar extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
             if (controller.addError != null &&
-                !awaitingProductOptions) ...<Widget>[
-              Text(
-                controller.addError!,
-                key: const Key('add-to-cart-error'),
-                style: TextStyle(
-                  color: Theme.of(context).colorScheme.error,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              const SizedBox(height: 8),
+                (controller.stockRejected ||
+                    !awaitingProductOptions)) ...<Widget>[
+              ProductAddError(controller: controller),
+              const SizedBox(height: 4),
             ] else if (reason != null) ...<Widget>[
               Text(
                 reason,

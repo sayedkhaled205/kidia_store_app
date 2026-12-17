@@ -1,3 +1,6 @@
+import 'package:mobishop_store_app/features/product/presentation/product_cart_action.dart';
+import 'package:mobishop_store_app/features/cart/presentation/adapters/product_purchase_selection.dart'
+    show CartActionResult;
 import 'dart:async';
 import 'package:mobishop_store_app/features/catalog/domain/entities/catalog_page.dart';
 import 'package:mobishop_store_app/features/catalog/domain/queries/catalog_product_query.dart';
@@ -47,6 +50,82 @@ class _PendingRecommendations extends ProductFakeCatalogRepository {
 }
 
 void main() {
+  for (final language in ['en', 'ar']) {
+    testWidgets(
+      'quantity rejection is local, small and lasts three seconds ($language)',
+      (tester) async {
+        _useTallSurface(tester);
+        await tester.pumpWidget(
+          _testApp(
+            ProductDetailScreen(
+              productId: simpleProduct.id,
+              repository: ProductFakeCatalogRepository(),
+              onAddToCart: productCartAction(
+                (_) async => const CartActionResult.failure(
+                  'لا يمكنك إضافة هذه الكمية من &quot;دفاية قطيفة&quot; لأن المخزون منخفض.',
+                  isStockError: true,
+                ),
+              ),
+            ),
+            locale: Locale(language),
+            productLayout: _productLayoutWithQuantity(),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('add-to-cart-button')));
+        await tester.pump();
+        final warning = find.byKey(const Key('add-to-cart-error'));
+        final label = tester.widget<Text>(warning);
+        expect(
+          label.data,
+          language == 'ar'
+              ? 'الكمية المطلوبة غير متاحة.'
+              : 'This quantity is unavailable.',
+        );
+        expect(label.style?.fontSize, 12);
+        await tester.pump(const Duration(milliseconds: 2999));
+        expect(warning, findsOneWidget);
+        await tester.pump(const Duration(milliseconds: 1));
+        expect(warning, findsNothing);
+        expect(find.byKey(const Key('add-to-cart-button')), findsOneWidget);
+      },
+    );
+  }
+
+  testWidgets('a previous stock warning cannot clear an uncertain write', (
+    tester,
+  ) async {
+    _useTallSurface(tester);
+    var writes = 0;
+    await tester.pumpWidget(
+      _testApp(
+        ProductDetailScreen(
+          productId: simpleProduct.id,
+          repository: ProductFakeCatalogRepository(),
+          onAddToCart: productCartAction(
+            (_) async => ++writes == 1
+                ? const CartActionResult.failure('stock', isStockError: true)
+                : const CartActionResult.failure(
+                    'Check the cart before trying again.',
+                  ),
+          ),
+        ),
+        productLayout: _productLayoutWithQuantity(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final submit = find.byKey(const Key('add-to-cart-button'));
+    await tester.tap(submit);
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('quantity-increment')));
+    await tester.pump();
+    expect(find.byKey(const Key('add-to-cart-error')), findsNothing);
+    await tester.tap(submit);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 4));
+    expect(find.text('Check the cart before trying again.'), findsOneWidget);
+  });
+
   testWidgets('early Recommend tap keeps the first two rows in view', (
     tester,
   ) async {

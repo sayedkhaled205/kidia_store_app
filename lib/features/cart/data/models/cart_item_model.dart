@@ -99,6 +99,7 @@ class CartItemModel {
     required this.showBackorderBadge,
     required this.soldIndividually,
     this.lowStockRemaining,
+    this.quantityUnavailable = false,
   }) : images = List<CartItemImageModel>.unmodifiable(images),
        variation = List<CartItemVariationModel>.unmodifiable(variation);
 
@@ -137,16 +138,26 @@ class CartItemModel {
       }
     }
 
+    final quantity = CartJson.integer(json['quantity']);
+    final limits = CartJson.optionalObject(
+      json['quantity_limits'],
+      'item.quantity_limits',
+    );
+    final backorders = CartJson.boolean(json['backorders_allowed']);
+    final remaining = CartJson.nullableInteger(json['low_stock_remaining']);
+    // Only compare reported limits. The stepper substitutes its minimum
+    // when maximum is missing, and rounds an actual zero up to one.
+    final maximum = CartJson.nullableInteger(limits['maximum']);
+    final unavailable =
+        !backorders &&
+        ((maximum != null && maximum >= 0 && quantity > maximum) ||
+            (remaining != null && remaining >= 0 && quantity > remaining));
     return CartItemModel(
       key: key,
       productId: productId,
-      quantity: CartJson.integer(json['quantity']),
-      quantityLimits: CartItemQuantityLimitsModel.fromJson(
-        CartJson.optionalObject(
-          json['quantity_limits'],
-          'item.quantity_limits',
-        ),
-      ),
+      quantity: quantity,
+      quantityLimits: CartItemQuantityLimitsModel.fromJson(limits),
+      quantityUnavailable: unavailable,
       name: CartJson.text(json['name']),
       shortDescription: CartJson.text(json['short_description']),
       sku: CartJson.text(json['sku']),
@@ -158,8 +169,8 @@ class CartItemModel {
       totals: CartItemTotalsModel.fromJson(
         CartJson.object(json['totals'], 'item.totals'),
       ),
-      lowStockRemaining: CartJson.nullableInteger(json['low_stock_remaining']),
-      backordersAllowed: CartJson.boolean(json['backorders_allowed']),
+      lowStockRemaining: remaining,
+      backordersAllowed: backorders,
       showBackorderBadge: CartJson.boolean(json['show_backorder_badge']),
       soldIndividually: CartJson.boolean(json['sold_individually']),
     );
@@ -177,6 +188,7 @@ class CartItemModel {
   final CartItemPricesModel prices;
   final CartItemTotalsModel totals;
   final int? lowStockRemaining;
+  final bool quantityUnavailable;
   final bool backordersAllowed;
   final bool showBackorderBadge;
   final bool soldIndividually;
@@ -196,6 +208,7 @@ class CartItemModel {
     prices: prices.toEntity(),
     totals: totals.toEntity(),
     lowStockRemaining: lowStockRemaining,
+    quantityUnavailable: quantityUnavailable,
     backordersAllowed: backordersAllowed,
     showBackorderBadge: showBackorderBadge,
     soldIndividually: soldIndividually,

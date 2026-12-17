@@ -18,6 +18,8 @@
 	<false/>
 	<key>firebase_performance_instrumentation_enabled</key>
 	<false/>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>Save the product image you choose to Photos. حفظ صورة المنتج التي تختارها في الصور.</string>
 	<key>NSUserTrackingUsageDescription</key>
 	<string>With your permission, shopping activity helps measure our Facebook and Instagram advertising. You can shop without allowing tracking.</string>
 	<key>FacebookAutoLogAppEventsEnabled</key>

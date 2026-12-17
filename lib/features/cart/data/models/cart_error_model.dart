@@ -1,3 +1,4 @@
+import 'package:html/parser.dart' as html;
 import 'package:mobishop_store_app/features/cart/data/models/cart_json.dart';
 import 'package:mobishop_store_app/features/cart/domain/entities/cart_error.dart';
 
@@ -13,9 +14,12 @@ class CartErrorModel {
       json['data'],
       'error.data',
     );
+    final message = CartJson.text(json['message']);
     return CartErrorModel(
       code: CartJson.text(json['code']),
-      message: CartJson.text(json['message']),
+      message: message.contains('&') || message.contains('<')
+          ? html.parseFragment(message).text ?? message
+          : message,
       statusCode: CartJson.nullableInteger(data['status'] ?? json['status']),
     );
   }

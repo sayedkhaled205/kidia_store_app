@@ -25,13 +25,18 @@ typedef AddProductPurchaseSelection =
 
 /// Result returned to product and cart UIs without exposing repository errors.
 class CartActionResult {
-  const CartActionResult._({required this.succeeded, this.message});
+  const CartActionResult._({
+    required this.succeeded,
+    this.message,
+    this.isStockError = false,
+  });
 
   const CartActionResult.success() : this._(succeeded: true);
 
-  const CartActionResult.failure(String message)
-    : this._(succeeded: false, message: message);
+  const CartActionResult.failure(String message, {bool isStockError = false})
+    : this._(succeeded: false, message: message, isStockError: isStockError);
 
   final bool succeeded;
+  final bool isStockError;
   final String? message;
 }

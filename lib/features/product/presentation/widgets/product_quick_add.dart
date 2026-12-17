@@ -10,9 +10,9 @@ import 'package:mobishop_store_app/shared/widgets/product/product_wishlist_butto
 import 'package:mobishop_store_app/shared/widgets/product/product_wishlist_appearance.dart';
 import 'package:mobishop_store_app/app/hosted_commerce_screen297.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:mobishop_store_app/features/cart/domain/entities/cart_item.dart';
-import 'package:mobishop_store_app/features/cart/presentation/adapters/product_purchase_selection.dart'
-    as cart_selection;
+import '../product_cart_action.dart';
+import '../product_image_download.dart';
+import '../product_image_gallery.dart';
 import 'package:mobishop_store_app/features/cart/presentation/providers/cart_state_providers.dart';
 import 'package:mobishop_store_app/features/catalog/domain/entities/catalog_product.dart';
 import 'package:mobishop_store_app/features/catalog/domain/repositories/catalog_repository.dart';
@@ -226,6 +226,7 @@ class _ProductQuickAddSheetState extends ConsumerState<_ProductQuickAddSheet> {
 
   Widget _content(BuildContext context, CatalogProduct product) {
     final ColorScheme colors = Theme.of(context).colorScheme;
+    final arabic = Localizations.localeOf(context).languageCode == 'ar';
     final layout = ref.watch(cmsPageLayoutProvider('product')).value;
     final footer = layout?.footer;
     final variations = layout?.element('variations');
@@ -267,15 +268,35 @@ class _ProductQuickAddSheetState extends ConsumerState<_ProductQuickAddSheet> {
                               width: 150,
                               child: ClipRRect(
                                 borderRadius: BorderRadius.circular(16),
-                                child: ProductImageSwiper(
-                                  imageUrls: [
-                                    product.images[index].source.toString(),
-                                  ],
-                                  compactCoverUrl: product
-                                      .images[index]
-                                      .compactVariant
-                                      ?.toString(),
-                                  semanticLabel: product.name,
+                                child: GestureDetector(
+                                  key: Key('quick-add-image-$index'),
+                                  onLongPress: () => downloadProductImage(
+                                    context,
+                                    product.images[index].source,
+                                  ),
+                                  onTap: () =>
+                                      Navigator.of(
+                                        context,
+                                        rootNavigator: true,
+                                      ).push<void>(
+                                        MaterialPageRoute<void>(
+                                          builder: (_) => ProductImageGallery(
+                                            images: product.images,
+                                            productName: product.name,
+                                            initialIndex: index,
+                                          ),
+                                        ),
+                                      ),
+                                  child: ProductImageSwiper(
+                                    imageUrls: [
+                                      product.images[index].source.toString(),
+                                    ],
+                                    compactCoverUrl: product
+                                        .images[index]
+                                        .compactVariant
+                                        ?.toString(),
+                                    semanticLabel: product.name,
+                                  ),
                                 ),
                               ),
                             ),
@@ -381,18 +402,15 @@ class _ProductQuickAddSheetState extends ConsumerState<_ProductQuickAddSheet> {
                       padding: const EdgeInsets.only(bottom: 12),
                       child: ProductQuantitySelector(controller: _controller),
                     ),
-                  if (_controller.addError != null)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 10),
-                      child: Text(
-                        _controller.addError!,
-                        style: TextStyle(color: colors.error),
-                      ),
-                    ),
                 ],
               ),
             ),
           ),
+          if (_controller.addError != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 6),
+              child: ProductAddError(controller: _controller),
+            ),
           if (wishlistFooter)
             PreviewEditRegion(
               page: 'product',
@@ -401,6 +419,7 @@ class _ProductQuickAddSheetState extends ConsumerState<_ProductQuickAddSheet> {
                 productId: product.id,
                 settings: footer!,
                 adding: _controller.isAdding,
+                added: _controller.recentlyAdded,
                 onAdd: usesHostedOdooCart297
                     ? (product.isPurchasable ? _addToCart : null)
                     : (_controller.canAddToCart ? _addToCart : null),
@@ -425,13 +444,15 @@ class _ProductQuickAddSheetState extends ConsumerState<_ProductQuickAddSheet> {
                           dimension: 20,
                           child: CircularProgressIndicator(strokeWidth: 2),
                         )
-                      : const Icon(Icons.shopping_bag_outlined),
-                  label: Text(
-                    usesHostedOdooCart297
-                        ? (Localizations.localeOf(context).languageCode == 'ar'
-                              ? 'متابعة في المتجر'
-                              : 'Continue on store')
-                        : 'أضف إلى السلة',
+                      : Icon(
+                          _controller.recentlyAdded
+                              ? Icons.check_rounded
+                              : Icons.shopping_bag_outlined,
+                        ),
+                  label: _AddLabel(
+                    arabic: arabic,
+                    added: _controller.recentlyAdded,
+                    hosted: usesHostedOdooCart297,
                   ),
                 ),
               ),
@@ -447,30 +468,41 @@ class _ProductQuickAddSheetState extends ConsumerState<_ProductQuickAddSheet> {
       return;
     }
     final addSelection = ref.read(addProductPurchaseSelectionProvider);
-    final bool added = await _controller.addToCart((
-      ProductPurchaseSelection selection,
-    ) async {
-      final result = await addSelection(
-        cart_selection.ProductPurchaseSelection(
-          productId: selection.variationId ?? selection.productId,
-          catalogProductId: selection.productId,
-          variantId: selection.variationId,
-          quantity: selection.quantity,
-          variation: selection.selectedAttributes.entries
-              .map(
-                (MapEntry<String, String> entry) =>
-                    CartItemVariation(attribute: entry.key, value: entry.value),
-              )
-              .toList(growable: false),
+    await _controller.addToCart(
+      productCartAction(addSelection),
+      showConfirmation: true,
+    );
+  }
+}
+
+class _AddLabel extends StatelessWidget {
+  const _AddLabel({
+    required this.arabic,
+    required this.added,
+    required this.hosted,
+  });
+  final bool arabic;
+  final bool added;
+  final bool hosted;
+
+  @override
+  Widget build(BuildContext context) {
+    if (added) {
+      return Semantics(
+        liveRegion: true,
+        child: Text(
+          arabic ? 'تمت الإضافة للسلة' : 'Added to cart',
+          key: const Key('quick-add-confirmation'),
+          textAlign: TextAlign.center,
         ),
       );
-      if (!result.succeeded) {
-        throw StateError(result.message ?? 'تعذر إضافة المنتج إلى السلة.');
-      }
-    });
-    if (added && mounted) {
-      Navigator.of(context).pop();
     }
+    return Text(
+      hosted
+          ? (arabic ? 'متابعة في المتجر' : 'Continue on store')
+          : (arabic ? 'أضف إلى السلة' : 'Add to cart'),
+      textAlign: TextAlign.center,
+    );
   }
 }
 
@@ -481,6 +513,7 @@ class ProductQuickAddFooter extends StatelessWidget {
     required this.settings,
     required this.onAdd,
     this.adding = false,
+    this.added = false,
     this.hosted = false,
     super.key,
   });
@@ -488,6 +521,7 @@ class ProductQuickAddFooter extends StatelessWidget {
   final CmsPageComponent settings;
   final VoidCallback? onAdd;
   final bool adding;
+  final bool added;
   final bool hosted;
 
   @override
@@ -569,14 +603,7 @@ class ProductQuickAddFooter extends StatelessWidget {
                           dimension: 20,
                           child: CircularProgressIndicator(strokeWidth: 2),
                         )
-                      : Text(
-                          hosted
-                              ? (arabic
-                                    ? 'متابعة في المتجر'
-                                    : 'Continue on store')
-                              : (arabic ? 'أضف إلى السلة' : 'Add to cart'),
-                          textAlign: TextAlign.center,
-                        ),
+                      : _AddLabel(arabic: arabic, added: added, hosted: hosted),
                 ),
               ),
             ),

@@ -25,9 +25,6 @@ import '../features/auth/presentation/providers/auth_providers.dart';
 import '../features/auth/presentation/social_auth_callback_screen.dart';
 import '../features/brands/presentation/brands_screen.dart';
 import '../features/bundles/presentation/bundle_builder_screen.dart';
-import '../features/cart/domain/entities/cart_item.dart';
-import '../features/cart/presentation/adapters/product_purchase_selection.dart'
-    as cart_selection;
 import '../features/cart/presentation/cart_screen.dart';
 import '../features/cart/presentation/providers/cart_state_providers.dart';
 import '../features/catalog/presentation/controllers/catalog_product_list_controller.dart';
@@ -44,8 +41,7 @@ import '../features/orders/presentation/customer_orders_screen.dart';
 import '../features/page_builder/domain/cms_page_layout.dart';
 import '../features/page_builder/presentation/providers/cms_page_layout_providers.dart';
 import '../features/product/presentation/product_detail_screen.dart';
-import '../features/product/application/product_detail_controller.dart'
-    as product_selection;
+import '../features/product/presentation/product_cart_action.dart';
 import '../features/search/presentation/search_screen.dart';
 import '../features/splash/presentation/splash_screen.dart';
 import '../features/splash/presentation/splash_providers.dart';
@@ -220,38 +216,7 @@ GoRouter createAppRouter({
                                   catalogRepositoryProvider,
                                 ),
                                 wishlistIdentity: wishlist,
-                                onAddToCart:
-                                    (
-                                      product_selection.ProductPurchaseSelection
-                                      selection,
-                                    ) async {
-                                      final result = await addToCart(
-                                        cart_selection.ProductPurchaseSelection(
-                                          productId:
-                                              selection.variationId ??
-                                              selection.productId,
-                                          quantity: selection.quantity,
-                                          catalogProductId: selection.productId,
-                                          variantId: selection.variationId,
-                                          variation: selection
-                                              .selectedAttributes
-                                              .entries
-                                              .map(
-                                                (entry) => CartItemVariation(
-                                                  attribute: entry.key,
-                                                  value: entry.value,
-                                                ),
-                                              )
-                                              .toList(growable: false),
-                                        ),
-                                      );
-                                      if (!result.succeeded) {
-                                        throw StateError(
-                                          result.message ??
-                                              'تعذر إضافة المنتج إلى السلة.',
-                                        );
-                                      }
-                                    },
+                                onAddToCart: productCartAction(addToCart),
                                 isWishlisted: (int productId) async {
                                   final ids = await wishlist.loadProductIds();
                                   return ids.contains(productId);

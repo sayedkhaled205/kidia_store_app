@@ -99,8 +99,20 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    private val productPhotos by lazy { ProductPhotos(this) }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode == ProductPhotos.CREATE_IMAGE && productPhotos.complete(resultCode, data)) return
+        super.onActivityResult(requestCode, resultCode, data)
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "app.woomobile/product_photos")
+            .setMethodCallHandler { call, result ->
+                if (call.method == "save") productPhotos.save(call.arguments as? ByteArray, result)
+                else result.notImplemented()
+            }
         if (isKidia) {
             MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "app.woomobile.kidia/home_cards")
                 .setMethodCallHandler { call, result ->
