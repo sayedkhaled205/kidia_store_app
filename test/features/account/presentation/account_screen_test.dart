@@ -47,6 +47,15 @@ void main() {
                 .state<ScrollableState>(find.byType(Scrollable).first)
                 .position;
             expect(position.maxScrollExtent, 0);
+            if (!flat) {
+              final orders = tester.getCenter(
+                find.byKey(const Key('account-action-orders')),
+              );
+              final addresses = tester.getCenter(
+                find.byKey(const Key('account-action-addresses')),
+              );
+              expect(addresses.dy - orders.dy, inInclusiveRange(68, 74));
+            }
             expect(position.physics.shouldAcceptUserOffset(position), isFalse);
             final tabs = tester.getTopLeft(find.byKey(const Key('tabs')));
             for (final key in [
