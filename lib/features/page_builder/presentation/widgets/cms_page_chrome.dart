@@ -1605,7 +1605,14 @@ class CmsPageAppBar extends StatelessWidget implements PreferredSizeWidget {
         ),
       ),
       color: color,
-      icon: Icon(icon, size: size),
+      // Enlarge only the glyph. Keep button centers and tap targets fixed.
+      icon: layout.page == 'account' &&
+              (action.type == 'settings' || action.type == 'language')
+          ? Transform.scale(
+              scale: 1.2,
+              child: Icon(icon, size: size),
+            )
+          : Icon(icon, size: size),
     );
     if (action.type != 'cart') {
       return button;

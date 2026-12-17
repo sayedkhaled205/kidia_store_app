@@ -24,6 +24,70 @@ void main() {
       expect(isBranchContactLink(Uri.parse(link)), isFalse);
     }
   });
+  test('localized store copy never replaces another store or new content', () {
+    const tagline = 'كيديا ستور : ستور مخصص لكل احتياجات طفلك في مكان واحد';
+    String footer(String text) =>
+        '<footer><div><h3>من نحن</h3><p>$text</p></div></footer>';
+    final origin = Uri.https('kidiastore.com', '/privacy-policy/');
+    for (final lang in ['ar', 'en']) {
+      final result = parseStoreInformation(footer(tagline), origin, lang);
+      expect(result.introduction, hasLength(4));
+      expect(
+        result.introduction.first.spans.single.text,
+        contains(lang == 'ar' ? 'كيديا' : 'Kidia'),
+      );
+      final other = parseStoreInformation(
+        footer(tagline),
+        Uri.https('merchant.example', '/'),
+        lang,
+      );
+      expect(other.introduction.single.spans.single.text, tagline);
+      final updated = parseStoreInformation(footer('Updated'), origin, lang);
+      expect(updated.introduction.single.spans.single.text, 'Updated');
+      final page = parseStoreInformation(
+        '${footer(tagline)}<nav><a href="/us/">About Us</a></nav>',
+        origin,
+        lang,
+      );
+      expect(page.introduction, isEmpty);
+      expect(page.links[StoreTopic.about]?.path, '/us/');
+    }
+  });
+  test('web preview reads only the same store’s public directory', () {
+    final origin = Uri.https('kidiastore.com', '/privacy-policy/');
+    Map page(String text, String url) => {
+      'title': {'rendered': text},
+      'link': url,
+    };
+    final pages = [
+      page('عناوين الفروع', '/locations/'),
+      page('About Us', 'https://merchant.example/us/'),
+      page('شروط الشراء واستخدام متجر كيديا', '/store-terms/'),
+      page('Terms &amp; Conditions', '/affiliate-terms/'),
+      page('Shipping Info', 'javascript:void(0)'),
+      null,
+    ];
+    final result = parsePreviewPages(pages, origin, 'en');
+    expect(
+      result.links.keys,
+      unorderedEquals([StoreTopic.branches, StoreTopic.terms]),
+    );
+    expect(result.introduction, hasLength(4));
+    final other = parsePreviewPages(
+      pages.take(1).toList(),
+      Uri.https('other.example'),
+      'en',
+    );
+    expect(other.introduction, isEmpty);
+    final actual = parsePreviewPages(
+      [...pages, page('About Us', '/story/')],
+      origin,
+      'en',
+    );
+    expect(actual.introduction, isEmpty);
+    expect(actual.links[StoreTopic.about]?.path, '/story/');
+  });
+
   final source = Uri.parse('https://merchant.example/site/privacy/');
   test('uses published store content and only customer terms for shipping', () {
     final info = parseStoreInformation(
