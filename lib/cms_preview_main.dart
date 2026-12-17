@@ -9,6 +9,7 @@ import 'package:go_router/go_router.dart';
 import 'app/app.dart';
 import 'features/auth/data/cms_preview_auth_actions.dart';
 import 'features/auth/presentation/auth_screen.dart';
+import 'features/auth/presentation/providers/auth_providers.dart';
 import 'features/auth/presentation/providers/native_auth_providers.dart';
 import 'core/localization/app_locale_provider.dart';
 import 'features/cart/data/repositories/cms_preview_cart_repository.dart';
@@ -123,6 +124,9 @@ void main() {
   runApp(
     ProviderScope(
       overrides: [
+        // The editor is a guest simulation. Do not attempt to restore a
+        // shopper session from the dashboard's origin or secure storage.
+        authControllerProvider.overrideWithBuild((_, _) => null),
         catalogFilterBrandsProvider.overrideWith(
           (ref) => previewCatalog.getFilterBrands(),
         ),
