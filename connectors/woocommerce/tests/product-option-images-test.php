@@ -97,6 +97,25 @@ foreach ( array( '7', array( 7 ) ) as $include ) {
 	check( array( $expected ) === result( array( $item ), $collection, $include ), 'Exact builder lookup' );
 }
 check( $expected === result( $expected, $route ), 'Idempotent' );
+// WooCommerce's Store API can provide objects for both attribute and term
+// records, unlike the associative arrays in JSON-decoded fixture data.
+foreach ( array( array( true, true ), array( true, false ), array( false, true ) ) as list( $as_attribute, $as_term ) ) {
+	$mixed = $item;
+	$mixed['images'] = array_map( static fn( $image ) => (object) $image, $mixed['images'] );
+	foreach ( $mixed['attributes'] as $i => $attribute ) {
+		if ( $as_term ) {
+			$attribute['terms'] = array_map( static fn( $term ) => (object) $term, $attribute['terms'] );
+		}
+		$mixed['attributes'][ $i ] = $as_attribute ? (object) $attribute : $attribute;
+	}
+	$updated = result( $mixed, $route );
+	$colour  = $updated['attributes'][1];
+	check( is_object( $colour ) === $as_attribute, 'Preserve attribute shape' );
+	check( is_object( ( (array) $colour )['terms'][0] ) === $as_term, 'Preserve term shape' );
+	check( json_encode( $expected ) === json_encode( $updated ), 'Only expected gallery IDs for Woo objects' );
+	check( json_encode( $item ) === json_encode( $mixed ), 'Do not mutate the source objects' );
+	check( json_encode( array( $expected ) ) === json_encode( result( array( $mixed ), $collection, array( 7 ) ) ), 'Builder with Woo objects' );
+}
 $visible = false;
 check( $item === result( $item, $route ), 'Channel exclusions' );
 $visible = true;

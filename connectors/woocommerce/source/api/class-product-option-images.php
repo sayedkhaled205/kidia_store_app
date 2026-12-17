@@ -59,6 +59,8 @@ final class MobiShop_Product_Option_Images {
 	private static function with_images( array $item ): array {
 		$pending = array();
 		foreach ( $item['attributes'] as $i => $attribute ) {
+			// Woo can supply stdClass records before the REST JSON serializer.
+			$attribute = (array) $attribute;
 			if ( empty( $attribute['has_variations'] ) || empty( $attribute['terms'] ) ) {
 				continue;
 			}
@@ -70,6 +72,7 @@ final class MobiShop_Product_Option_Images {
 				continue;
 			}
 			foreach ( $attribute['terms'] as $j => $term ) {
+				$term = (array) $term;
 				$slug = self::key( $term['slug'] ?? '' );
 				if ( '' !== $slug && ! isset( $term['mobishop_image_id'] ) ) {
 					$pending[ $key ][ $slug ] = array( $i, $j );
@@ -115,7 +118,12 @@ final class MobiShop_Product_Option_Images {
 					continue;
 				}
 				list( $i, $j ) = $pending[ $key ][ $slug ];
-				$item['attributes'][ $i ]['terms'][ $j ]['mobishop_image_id'] = $image;
+				// Rebuild only the changed records, preserving Woo's object/array shapes.
+				$attribute = (array) $item['attributes'][ $i ];
+				$term      = (array) $attribute['terms'][ $j ];
+				$term['mobishop_image_id'] = $image;
+				$attribute['terms'][ $j ] = is_object( $attribute['terms'][ $j ] ) ? (object) $term : $term;
+				$item['attributes'][ $i ] = is_object( $item['attributes'][ $i ] ) ? (object) $attribute : $attribute;
 				unset( $pending[ $key ][ $slug ] );
 				if ( ! $pending[ $key ] ) {
 					unset( $pending[ $key ] );

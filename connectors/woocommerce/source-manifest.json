@@ -3150,8 +3150,8 @@
     "api/class-product-option-images.php": {
       "source": "connectors/woocommerce/source/api/class-product-option-images.php",
       "newline": "lf",
-      "source_sha256": "7c9682ad7c94c09aa10e54d8cf1dd7705f97fbffe131e3beb50f97dc7b30b651",
-      "sha256": "7c9682ad7c94c09aa10e54d8cf1dd7705f97fbffe131e3beb50f97dc7b30b651"
+      "source_sha256": "18bf6493ad938bb5039f48518ec87d9910203dd68b79735093e391cb67d682e6",
+      "sha256": "18bf6493ad938bb5039f48518ec87d9910203dd68b79735093e391cb67d682e6"
     }
   },
   "baseline_release": {
