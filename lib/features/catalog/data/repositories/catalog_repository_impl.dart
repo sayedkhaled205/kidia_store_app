@@ -3,6 +3,7 @@ import 'dart:async';
 
 import 'package:mobishop_store_app/core/network/store_api_exception.dart';
 import 'package:mobishop_store_app/features/catalog/data/datasources/catalog_remote_data_source.dart';
+import 'package:mobishop_store_app/features/catalog/domain/entities/catalog_attribute.dart';
 import 'package:mobishop_store_app/features/catalog/domain/entities/catalog_category.dart';
 import 'package:mobishop_store_app/features/catalog/domain/entities/catalog_filter_data.dart';
 import 'package:mobishop_store_app/features/catalog/domain/entities/catalog_image.dart';
@@ -137,7 +138,16 @@ class CatalogRepositoryImpl
       // may predate a size guide edit, deletion or a change in stock.
       if (revision == _revision) {
         for (final product in page.items) {
-          if (query.homeCardsOnly || page.fromSnapshot) {
+          // Woo can omit photos of sold-out colours from a list. Keep the
+          // gallery for immediate display, but do not replace a richer detail
+          // read or let the grid suppress it on the first tap / quick add.
+          final needsPhotos = product.attributes.any(
+            (attribute) =>
+                attribute.hasVariations &&
+                isColorAttribute(attribute.taxonomy, attribute.name) &&
+                attribute.terms.any((term) => term.image == null),
+          );
+          if (query.homeCardsOnly || page.fromSnapshot || needsPhotos) {
             _remember(_homeCardImages, product.id, product.images);
           } else {
             _remember(_products, product.id, product);

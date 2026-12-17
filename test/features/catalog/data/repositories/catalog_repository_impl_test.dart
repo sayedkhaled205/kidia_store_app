@@ -17,35 +17,66 @@ import 'package:mobishop_store_app/features/catalog/domain/queries/catalog_produ
 import 'package:mobishop_store_app/features/catalog/domain/repositories/catalog_repository.dart';
 
 void main() {
-  test('Home cards warm the image preview but never replace full details',
+  for (final partial in [false, true]) {
+    test(
+      'search cannot seed or overwrite missing color photos (partial: $partial)',
       () async {
-    final changes = StreamController<int>.broadcast(sync: true);
-    final source = _ImageSource();
-    final repository = CatalogRepositoryImpl(source, changes: changes.stream);
-    addTearDown(changes.close);
-    addTearDown(repository.dispose);
+        final source = _ColorSource(partial: partial);
+        final repository = CatalogRepositoryImpl(source);
+        addTearDown(repository.dispose);
+        final query = CatalogProductQuery(search: 'dress');
+        final card = (await repository.getProducts(query)).items.single;
+        final colors = card.attributes.single.terms;
+        expect(colors.first.image != null, partial);
+        expect(colors.last.image, isNull);
+        expect(source.productCalls, 0);
 
-    final page = await repository.getProducts(
-      CatalogProductQuery(homeCardsOnly: true),
+        repository.beginProductOpen(card.id);
+        final detail = await repository.getProduct(card.id);
+        expect(source.productCalls, 1);
+        expect(
+          detail.attributes.single.terms.last.image?.source.path,
+          '/blue.png',
+        );
+
+        await repository.getProducts(query);
+        expect(await repository.getProduct(card.id), same(detail));
+        expect(source.productCalls, 1);
+      },
     );
-    final card = page.items.single;
-    expect(card.id, 10);
-    expect(source.productCalls, 0);
-    expect(
-      repository.cachedProductImages(10).single.source,
-      card.images.single.source,
-    );
+  }
 
-    final details = await repository.getProduct(10);
-    expect(source.productCalls, 1);
-    expect(details, isNot(same(card)));
-    expect(await repository.getProduct(10), same(details));
-    await repository.getProducts(CatalogProductQuery(homeCardsOnly: true));
-    expect(await repository.getProduct(10), same(details));
+  test(
+    'Home cards warm the image preview but never replace full details',
+    () async {
+      final changes = StreamController<int>.broadcast(sync: true);
+      final source = _ImageSource();
+      final repository = CatalogRepositoryImpl(source, changes: changes.stream);
+      addTearDown(changes.close);
+      addTearDown(repository.dispose);
 
-    changes.add(1);
-    expect(repository.cachedProductImages(10), isEmpty);
-  });
+      final page = await repository.getProducts(
+        CatalogProductQuery(homeCardsOnly: true),
+      );
+      final card = page.items.single;
+      expect(card.id, 10);
+      expect(source.productCalls, 0);
+      expect(
+        repository.cachedProductImages(10).single.source,
+        card.images.single.source,
+      );
+
+      final details = await repository.getProduct(10);
+      expect(source.productCalls, 1);
+      expect(details, isNot(same(card)));
+      expect(await repository.getProduct(10), same(details));
+      await repository.getProducts(CatalogProductQuery(homeCardsOnly: true));
+      expect(await repository.getProduct(10), same(details));
+
+      changes.add(1);
+      expect(repository.cachedProductImages(10), isEmpty);
+    },
+  );
 
   test(
     'image snapshot survives price expiry but not store invalidation',
@@ -160,22 +191,25 @@ void main() {
     },
   );
 
-  test('opening a card joins the route read and respects publication', () async {
-    final changes = StreamController<int>.broadcast(sync: true);
-    final source = _CountingSource();
-    final repository = CatalogRepositoryImpl(source, changes: changes.stream);
-    addTearDown(changes.close);
-    addTearDown(repository.dispose);
-    repository.beginProductOpen(0);
-    expect(source.productCalls, 0);
-    repository.beginProductOpen(10);
-    repository.beginProductOpen(10);
-    await repository.getProduct(10);
-    expect(source.productCalls, 1);
-    changes.add(1);
-    await repository.getProduct(10);
-    expect(source.productCalls, 2);
-  });
+  test(
+    'opening a card joins the route read and respects publication',
+    () async {
+      final changes = StreamController<int>.broadcast(sync: true);
+      final source = _CountingSource();
+      final repository = CatalogRepositoryImpl(source, changes: changes.stream);
+      addTearDown(changes.close);
+      addTearDown(repository.dispose);
+      repository.beginProductOpen(0);
+      expect(source.productCalls, 0);
+      repository.beginProductOpen(10);
+      repository.beginProductOpen(10);
+      await repository.getProduct(10);
+      expect(source.productCalls, 1);
+      changes.add(1);
+      await repository.getProduct(10);
+      expect(source.productCalls, 2);
+    },
+  );
 
   test('store changes invalidate cached product and variation data', () async {
     final changes = StreamController<int>.broadcast(sync: true);
@@ -254,6 +288,52 @@ void main() {
       ),
     );
   });
+}
+
+class _ColorSource extends _FakeCatalogRemoteDataSource {
+  _ColorSource({required this.partial});
+
+  final bool partial;
+  int productCalls = 0;
+
+  CatalogProductModel _dress({required bool detail}) =>
+      CatalogProductModel.fromJson({
+        'id': 10,
+        'name': 'Dress',
+        'type': 'variable',
+        'images': [
+          {'id': 1, 'src': 'https://example.com/red.png'},
+          {'id': 2, 'src': 'https://example.com/blue.png'},
+        ],
+        'attributes': [
+          {
+            'name': 'اللون',
+            'taxonomy': 'pa_color',
+            'has_variations': true,
+            'terms': [
+              {'name': 'Red', if (detail || partial) 'mobishop_image_id': 1},
+              {'name': 'Blue', if (detail) 'mobishop_image_id': 2},
+            ],
+          },
+        ],
+      });
+
+  @override
+  Future<CatalogProductModel> fetchProduct(int productId) async {
+    productCalls++;
+    return _dress(detail: true);
+  }
+
+  @override
+  Future<CatalogPage<CatalogProductModel>> fetchProducts(
+    CatalogProductQuery query,
+  ) async => CatalogPage(
+    items: [_dress(detail: false)],
+    page: query.page,
+    perPage: query.perPage,
+    totalItems: 1,
+    totalPages: 1,
+  );
 }
 
 class _CountingSource extends _FakeCatalogRemoteDataSource {
