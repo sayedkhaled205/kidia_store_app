@@ -39,6 +39,13 @@ dom.Element? _findContentRoot(dom.Document document) {
     'main',
     '#wrap',
   ]) {
+    if (selector == 'article') {
+      // A directory may use a sibling article for each branch.
+      final main = document.querySelector('main');
+      if (main != null && main.querySelector('article + article') != null) {
+        return main;
+      }
+    }
     final match = document.querySelector(selector);
     if (match != null) return match;
   }
@@ -139,7 +146,12 @@ List<PrivacyTextSpan> _extractSpans(dom.Element element) {
   }
 
   for (final child in element.nodes) {
-    visit(child, null);
+    visit(
+      child,
+      element.localName == 'a'
+          ? _safeContentLink(element.attributes['href'])
+          : null,
+    );
   }
   return spans;
 }
@@ -148,6 +160,10 @@ Uri? _safeContentLink(String? href) {
   if (href == null) return null;
   final uri = Uri.tryParse(href.trim());
   if (uri == null) return null;
+  if (uri.scheme == 'tel' &&
+      RegExp(r'^tel:\+?[0-9]{5,15}$').hasMatch(href.trim())) {
+    return uri;
+  }
   if (uri.hasAuthority && uri.scheme != 'https') return null;
   return uri.scheme.isEmpty || uri.scheme == 'https' ? uri : null;
 }

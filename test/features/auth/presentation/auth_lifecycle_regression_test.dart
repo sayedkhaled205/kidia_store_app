@@ -141,6 +141,8 @@ void main() {
       await tester.pumpAndSettle();
       final context = tester.element(find.byType(AccountScreen));
       final container = ProviderScope.containerOf(context);
+      await tester.tap(find.byKey(const Key('account-settings')));
+      await tester.pumpAndSettle();
       final button = find.byKey(const Key('account-sign-out'));
       expect(button, findsOneWidget);
       await tester.ensureVisible(button);

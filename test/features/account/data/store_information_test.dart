@@ -1,0 +1,91 @@
+import 'package:mobishop_store_app/features/account/presentation/store_privacy_screen.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mobishop_store_app/features/account/data/privacy_page_parser.dart';
+import 'package:mobishop_store_app/features/account/data/store_information.dart';
+
+void main() {
+  test('only map directions and plain phone numbers are actionable', () {
+    for (final link in [
+      'https://www.google.com/maps?cid=123',
+      'https://www.google.com/maps/search/?api=1&query=Store',
+      'https://maps.app.goo.gl/Xw2',
+      'tel:+201234567890',
+    ]) {
+      expect(isBranchContactLink(Uri.parse(link)), isTrue);
+    }
+    for (final link in [
+      'tel:*123%23',
+      'http://www.google.com/maps?cid=1',
+      'https://www.google.com/url?cid=234',
+      'https://www.google.com/maps?cid=2&url=bad',
+      'https://maps.app.goo.gl.bad.test/Xw2',
+      'https://foo@maps.app.goo.gl/Xw2',
+    ]) {
+      expect(isBranchContactLink(Uri.parse(link)), isFalse);
+    }
+  });
+  final source = Uri.parse('https://merchant.example/site/privacy/');
+  test('uses published store content and only customer terms for shipping', () {
+    final info = parseStoreInformation(
+      '''
+      <footer>
+        <div><span class="widget-title">من نحن</span><div class="textwidget"><p>متجر الأطفال</p><script>hidden()</script></div></div>
+        <a href="/terms-and-conditions/">Affiliate terms and conditions</a>
+        <a href="/store-terms/">شروط الشراء واستخدام متجر الأطفال</a>
+        <a href="/عناوين-الفروع/">عناوين الفروع</a>
+        <a href="https://other.test/about/">About Us</a>
+      </footer>
+    ''',
+      source,
+      'en',
+    );
+    expect(info.introduction.single.spans.single.text, 'متجر الأطفال');
+    expect(info.links[StoreTopic.about], isNull);
+    expect(info.links[StoreTopic.terms]!.path, '/store-terms/');
+    expect(
+      info.links[StoreTopic.branches]!.pathSegments.first,
+      'عناوين-الفروع',
+    );
+    final content = parsePrivacyPage(
+      '<main><p>account</p><p>تكلفة الشحن</p><p>Check delivery details</p></main>',
+    );
+    expect(shippingParagraphs(content).map((b) => b.spans.single.text), [
+      'تكلفة الشحن',
+      'Check delivery details',
+    ]);
+  });
+
+  test('honors language, paths and merchant boundaries', () {
+    const markup = '''<footer>
+      <a href="../en/about/">About Us</a><a href="../ar/about/">من نحن</a>
+      <a href="/shipping-info/">Shipping Info</a>
+      <a href="https://other.test/terms">Terms &amp; Conditions</a>
+      <a href="https://user@merchant.example/terms">Terms of use</a>
+      <a href="/affiliate-terms/">Terms &amp; Conditions</a>
+      <a href="javascript:void(0)">فروعنا</a>
+      <a href="//malicious.example/stores">Our Branches</a>
+      <a href="/?logout=1">Our Stores</a>
+    </footer>''';
+    for (final language in ['ar', 'en']) {
+      final info = parseStoreInformation(markup, source, language);
+      expect(info.links, {
+        StoreTopic.about: source.resolve('../$language/about/'),
+        StoreTopic.shipping: source.resolve('/shipping-info/'),
+      });
+    }
+  });
+
+  test('every branch survives parsing including map and telephone links', () {
+    final blocks = parsePrivacyPage('''<main><section>
+      <article><h2>North</h2><div><a href="https://www.google.com/maps?cid=123">Directions</a>
+        <a href="tel:+201234567890">Call</a></div></article>
+      <article><h2>South</h2><p><a href="tel:*123%23">bad number</a></p></article>
+    </section></main>''');
+    final spans = blocks.expand((b) => b.spans);
+    expect(spans.map((s) => s.text), containsAll(['North', 'South']));
+    expect(spans.map((s) => s.linkUri?.toString()).whereType<String>(), [
+      'https://www.google.com/maps?cid=123',
+      'tel:+201234567890',
+    ]);
+  });
+}

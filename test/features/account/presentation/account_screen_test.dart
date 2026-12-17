@@ -1,3 +1,5 @@
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:mobishop_store_app/features/account/data/store_information.dart';
 import 'package:mobishop_store_app/features/account/data/storage/account_deletion_receipt_store.dart';
 import 'package:mobishop_store_app/features/auth/application/auth_controller.dart';
 import 'package:mobishop_store_app/features/account/presentation/account_deletion_screen.dart';
@@ -63,22 +65,75 @@ void main() {
               'account-action-addresses',
               'account-action-profile',
               'account-action-support',
-              'account-language',
-              'store-privacy-policy',
-              if (signedIn) 'account-delete',
-              if (signedIn) 'account-sign-out',
+              'account-settings',
               if (!signedIn) 'account-sign-in',
             ]) {
               final item = find.byKey(Key(key));
               expect(item.hitTestable(), findsOneWidget, reason: key);
               expect(tester.getBottomLeft(item).dy, lessThanOrEqualTo(tabs.dy));
             }
+            for (final hidden in [
+              'account-language',
+              'store-privacy-policy',
+              'account-delete',
+              'account-sign-out',
+            ]) {
+              expect(find.byKey(Key(hidden)), findsNothing);
+            }
+            final gear = find.byKey(const Key('account-settings'));
+            final globe = find.byKey(const Key('account-language-shortcut'));
+            final cart = find.byKey(const Key('account-cart'));
+            expect(
+              tester.getCenter(gear).dx,
+              lessThan(tester.getCenter(globe).dx),
+            );
+            expect(tester.getCenter(globe).dx, lessThan(180));
+            expect(tester.getCenter(cart).dx, greaterThan(260));
+            expect(
+              find.text(language == 'ar' ? 'حسابي' : 'Account'),
+              findsNothing,
+            );
+            await tester.tap(globe);
+            await tester.pumpAndSettle();
+            expect(find.byKey(const Key('app-language-en')), findsOneWidget);
+            await tester.tap(find.byKey(const Key('app-language-ar')));
+            await tester.pumpAndSettle();
+            await tester.tap(cart);
+            await tester.pumpAndSettle();
+            expect(find.text('TEST CART'), findsOneWidget);
+            await tester.tap(find.byType(BackButton));
+            await tester.pumpAndSettle();
+            await _openSettings(tester);
+            expect(
+              find.text(language == 'ar' ? 'الإعدادات' : 'Settings'),
+              findsOneWidget,
+            );
+            for (final key in [
+              'account-language',
+              'settings-about',
+              'settings-branches',
+              'settings-shipping',
+              'settings-terms',
+              'store-privacy-policy',
+            ]) {
+              expect(
+                find.byKey(Key(key)).hitTestable(),
+                findsOneWidget,
+                reason: key,
+              );
+            }
+            for (final key in ['account-delete', 'account-sign-out']) {
+              expect(
+                find.byKey(Key(key)),
+                signedIn ? findsOneWidget : findsNothing,
+              );
+            }
+            await tester.tap(find.byKey(const Key('account-language')));
+            await tester.pumpAndSettle();
+            expect(find.byKey(const Key('app-language-ar')), findsOneWidget);
+            await tester.tap(find.byKey(const Key('app-language-en')));
+            await tester.pumpAndSettle();
             final policy = find.byKey(const Key('store-privacy-policy'));
-            final languageTile = find.byKey(const Key('account-language'));
-            final gap =
-                tester.getTopLeft(policy).dy -
-                tester.getBottomLeft(languageTile).dy;
-            expect(gap, inInclusiveRange(0, 8));
             expect(
               find.byKey(const Key('account-privacy-choices')),
               findsNothing,
@@ -127,11 +182,7 @@ void main() {
           height: scale == 1 ? 480 : 780,
           scale: scale,
         );
-        final position = tester
-            .state<ScrollableState>(find.byType(Scrollable).first)
-            .position;
-        expect(position.maxScrollExtent, greaterThan(0));
-        expect(position.physics.shouldAcceptUserOffset(position), isTrue);
+        await _openSettings(tester);
         await tester.scrollUntilVisible(
           find.byKey(const Key('account-sign-out')),
           100,
@@ -153,11 +204,15 @@ void main() {
         tester.view.devicePixelRatio = 1;
         tester.view.physicalSize = const Size(390, 1200);
         addTearDown(tester.view.reset);
+        FlutterSecureStorage.setMockInitialValues({});
         var checks = 0;
         await tester.pumpWidget(
           ProviderScope(
             overrides: [
               authRepositoryProvider.overrideWithValue(_SignedInRepository()),
+              nativeAuthActionsProvider.overrideWithValue(
+                IdleNativeAuthActions(),
+              ),
               accountDeletionAvailabilityProvider.overrideWith((ref) async {
                 checks++;
                 if (unavailable) {
@@ -173,12 +228,26 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
+        await _openSettings(tester);
         expect(find.byKey(const Key('account-delete')), findsOneWidget);
         expect(
           checks,
           0,
           reason: 'Check on the deletion screen, where errors can be retried',
         );
+        await tester.tap(find.byKey(const Key('account-delete')));
+        await tester.pumpAndSettle();
+        expect(
+          tester
+              .widget<AccountDeletionScreen>(find.byType(AccountDeletionScreen))
+              .userId,
+          7,
+        );
+        expect(checks, greaterThanOrEqualTo(1));
+        expect(find.byKey(const Key('request-account-deletion')), findsNothing);
+        await tester.tap(find.byType(BackButton));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('account-delete')), findsOneWidget);
         expect(tester.takeException(), isNull);
       },
     );
@@ -311,25 +380,16 @@ void main() {
               find.byKey(const Key('account-deletion-status')),
               findsNothing,
             );
-            final privacy = tester.getRect(
-              find.byKey(const Key('store-privacy-policy')),
+            expect(
+              find.byKey(const Key('account-settings')).hitTestable(),
+              findsOneWidget,
             );
-            final deletion = tester.getRect(
-              find.byKey(const Key('account-delete')),
-            );
-            final languageTile = tester.getRect(
-              find.byKey(const Key('account-language')),
-            );
-            expect(privacy.center.dy, closeTo(deletion.center.dy, 1));
-            expect(privacy.top - languageTile.bottom, inInclusiveRange(0, 8));
+            expect(find.byKey(const Key('store-privacy-policy')), findsNothing);
             for (final key in [
               'account-action-orders',
               'account-action-addresses',
               'account-action-profile',
               'account-action-support',
-              'account-language',
-              'account-delete',
-              'account-sign-out',
             ]) {
               expect(
                 find.byKey(Key(key)).hitTestable(),
@@ -439,6 +499,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('تسجيل الدخول / إنشاء حساب'), findsOneWidget);
     expect(find.text('Sign in / Create account'), findsNothing);
+    await _openSettings(tester);
     expect(find.byKey(const Key('store-privacy-policy')), findsOneWidget);
     await tester.tap(find.byKey(const Key('store-privacy-policy')));
     expect(tester.takeException(), isNull);
@@ -552,10 +613,6 @@ void main() {
         find.text('customer@example.com'),
         visible ? findsOneWidget : findsNothing,
       );
-      expect(
-        find.byKey(const Key('account-sign-out')),
-        visible ? findsOneWidget : findsNothing,
-      );
       expect(find.byKey(const Key('account-action-orders')), findsNothing);
       final avatarBox = find
           .ancestor(
@@ -568,6 +625,11 @@ void main() {
       expect(
         (card.shape! as RoundedRectangleBorder).side.style,
         BorderStyle.solid,
+      );
+      await _openSettings(tester);
+      expect(
+        find.byKey(const Key('account-sign-out')),
+        visible ? findsOneWidget : findsNothing,
       );
       expect(tester.takeException(), isNull);
     });
@@ -732,6 +794,11 @@ void main() {
   });
 }
 
+Future<void> _openSettings(WidgetTester tester) async {
+  await tester.tap(find.byKey(const Key('account-settings')));
+  await tester.pumpAndSettle();
+}
+
 Future<void> _openAccount(
   WidgetTester tester, {
   required bool signedIn,
@@ -761,6 +828,11 @@ Future<void> _openAccount(
         ),
       ),
       GoRoute(
+        path: '/cart',
+        builder: (_, _) =>
+            Scaffold(appBar: AppBar(), body: const Text('TEST CART')),
+      ),
+      GoRoute(
         path: '/support',
         builder: (_, _) => const CustomerSupportScreen(),
       ),
@@ -776,6 +848,15 @@ Future<void> _openAccount(
         ),
         storePrivacyProvider.overrideWithValue(
           policy ? Uri.parse('https://merchant.example/privacy') : null,
+        ),
+        storeInformationProvider(language).overrideWith(
+          (ref) async => StoreInformation(
+            links: {
+              for (final topic in StoreTopic.values)
+                if (topic != StoreTopic.privacy)
+                  topic: Uri.parse('https://merchant.example/${topic.name}'),
+            },
+          ),
         ),
         storePrivacyBodyLoaderProvider.overrideWithValue((_) async => []),
         telemetryRuntimeProvider.overrideWith(
