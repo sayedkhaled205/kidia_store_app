@@ -50,6 +50,18 @@ void main() {
     final fallback = displayed.errorWidget as AppNetworkImage;
     expect(fallback.imageUrl, image.source.toString());
     expect(fallback.decodeAtDisplaySize, isTrue);
+    await tester.tap(find.byKey(const Key('quick-add-image-0')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 450));
+    final full = find.byKey(const Key('fullscreen-product-image-0'));
+    expect(
+      tester.widget<AppNetworkImage>(full).imageUrl,
+      image.source.toString(),
+    );
+    await tester.pageBack();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 450));
+    expect(find.byKey(const Key('product-quick-add-sheet')), findsOneWidget);
   });
 
   testWidgets('quick add is visible by default on a product card', (
@@ -104,8 +116,50 @@ void main() {
 
     expect(submitted?.productId, simpleProduct.id);
     expect(submitted?.quantity, 2);
+    expect(find.byKey(const Key('product-quick-add-sheet')), findsOneWidget);
+    expect(find.text('Added to cart'), findsOneWidget);
+    expect(find.text('2'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 2));
+    expect(find.text('Added to cart'), findsNothing);
+    expect(find.text('Add to cart'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('product-quick-add-close')));
+    await tester.pumpAndSettle();
     expect(find.byKey(const Key('product-quick-add-sheet')), findsNothing);
   });
+
+  testWidgets(
+    'quick add keeps the sheet open and resets the stock timer on retry',
+    (tester) async {
+      int writes = 0;
+      await tester.pumpWidget(
+        _configuredApp(
+          simpleProduct,
+          onAdd: (_) => writes++,
+          result: const CartActionResult.failure(
+            'Not enough stock for &quot;Strawberry 8Y&quot;',
+            isStockError: true,
+          ),
+        ),
+      );
+      await _openQuickAdd(tester, simpleProduct.id);
+      final submit = find.byKey(const Key('product-quick-add-submit'));
+      final warning = find.byKey(const Key('add-to-cart-error'));
+      await tester.tap(submit);
+      await tester.pump();
+      expect(warning, findsOneWidget);
+      expect(find.textContaining('&quot;'), findsNothing);
+      await tester.pump(const Duration(seconds: 2));
+      await tester.tap(submit);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 2999));
+      expect(warning, findsOneWidget);
+      expect(writes, 2);
+      await tester.pump(const Duration(milliseconds: 1));
+      expect(warning, findsNothing);
+      expect(submit, findsOneWidget);
+      expect(find.byKey(const Key('quick-add-confirmation')), findsNothing);
+    },
+  );
 
   testWidgets(
     'photo variants use matching squares in quick add without a chart',
@@ -360,6 +414,7 @@ Widget _configuredApp(
   String availabilityColor = '',
   bool variationsEnabled = true,
   ValueChanged<ProductPurchaseSelection>? onAdd,
+  CartActionResult result = const CartActionResult.success(),
 }) {
   final layout = CmsPageLayout.fallback('product');
   return ProviderScope(
@@ -390,7 +445,7 @@ Widget _configuredApp(
       ),
       addProductPurchaseSelectionProvider.overrideWithValue((selection) async {
         onAdd?.call(selection);
-        return const CartActionResult.success();
+        return result;
       }),
     ],
     child: _app(productId: product.id),

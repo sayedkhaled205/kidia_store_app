@@ -19,12 +19,46 @@ import 'package:mobishop_store_app/features/cart/presentation/providers/cart_pro
 import '../data/cart_test_fixture.dart';
 
 void main() {
-  viewportRotationTests('Cart', (tester, size) => _pumpCart(tester, _WidgetCartRepository()));
+  viewportRotationTests(
+    'Cart',
+    (tester, size) => _pumpCart(tester, _WidgetCartRepository()),
+  );
+  testWidgets(
+    'reopening a retained basket checks its lines and clears resolved warnings',
+    (tester) async {
+      final repository = _WidgetCartRepository(current: _cart(quantity: 2));
+      await _pumpCart(tester, repository);
+      await tester.pumpAndSettle();
+      expect(repository.getCalls, 1);
+      expect(find.text('Low stock'), findsOneWidget);
+      final navigator = tester.state<NavigatorState>(find.byType(Navigator));
+      final json = cartJsonFixture(itemsCount: 2);
+      json['items'][0]['quantity'] = 2;
+      json['items'][0]['quantity_limits']['maximum'] = 1;
+      json['items'][0]['images'] = <dynamic>[];
+      repository.current = CartModel.fromJson(json).toEntity();
+      unawaited(
+        navigator.push<void>(
+          MaterialPageRoute<void>(builder: (_) => const CartScreen()),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(repository.getCalls, 2);
+      const warning = 'Requested quantity no longer available';
+      expect(find.text(warning), findsOneWidget);
+      repository.current = _cart(quantity: 2);
+      await tester.tap(find.byKey(const Key('cart-refresh-button')));
+      await tester.pumpAndSettle();
+      expect(find.text(warning), findsNothing);
+      expect(repository.getCalls, 3);
+    },
+  );
   testWidgets('WooCommerce quantity limit disables the cart increase button', (
     tester,
   ) async {
     final json = cartJsonFixture();
-    final item = (json['items'] as List<dynamic>).single as Map<String, dynamic>;
+    final item =
+        (json['items'] as List<dynamic>).single as Map<String, dynamic>;
     (item['quantity_limits'] as Map<String, dynamic>)['maximum'] = 1;
     item['images'] = <dynamic>[];
     final repository = _WidgetCartRepository(
@@ -425,4 +459,3 @@ Cart _cart({
   }
   return CartModel.fromJson(json).toEntity();
 }
-

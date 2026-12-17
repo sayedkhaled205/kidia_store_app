@@ -151,9 +151,14 @@ class CmsPreviewCartRepository implements CartRepository {
 
   void _requireAvailableQuantity(int count, int maximum) {
     if (count > maximum) {
+      const error = CartError(
+        code: 'preview_quantity_limit',
+        message: 'This quantity is not available for the selected product.',
+      );
       throw CartRepositoryException(
         kind: CartFailureKind.invalidInput,
-        message: 'This quantity is not available for the selected product.',
+        message: error.message,
+        apiError: error,
         serverCart: _snapshot(),
       );
     }

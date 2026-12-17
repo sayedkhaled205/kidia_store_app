@@ -75,6 +75,10 @@ void main() {
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
       expect(api.addCalls, 1);
+      expect(find.byKey(const Key('product-quick-add-sheet')), findsOneWidget);
+      expect(find.byKey(const Key('quick-add-confirmation')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('product-quick-add-close')));
+      await tester.pumpAndSettle();
       expect(find.byKey(const Key('product-quick-add-sheet')), findsNothing);
       await tester.tap(find.byKey(const Key('quick-add-product-41')));
       await tester.pumpAndSettle();

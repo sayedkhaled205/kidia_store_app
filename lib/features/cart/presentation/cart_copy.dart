@@ -52,6 +52,9 @@ class CartCopy {
       isArabic ? 'زيادة الكمية' : 'Increase quantity';
   String quantity(int value) => isArabic ? 'الكمية $value' : 'Quantity $value';
   String get lowStock => isArabic ? 'الكمية محدودة' : 'Low stock';
+  String get quantityUnavailable => isArabic
+      ? 'الكمية المطلوبة لم تعد متاحة'
+      : 'Requested quantity no longer available';
   String get each => isArabic ? 'للقطعة' : 'each';
   String get couponTitle => isArabic ? 'كود الخصم' : 'Coupon';
   String get couponHint => isArabic ? 'اكتب كود الخصم' : 'Enter coupon code';

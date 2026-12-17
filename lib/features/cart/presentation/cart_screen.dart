@@ -50,11 +50,22 @@ class _CartScreenState extends ConsumerState<CartScreen> {
   @override
   void initState() {
     super.initState();
+    // A badge or product page may have loaded the basket long before
+    // navigation. Show it immediately and check its lines in the background.
+    final cached = ref.exists(cartControllerProvider)
+        ? ref.read(cartControllerProvider).asData?.value
+        : null;
     // The retained account CMS graph can be stale when this route first opens.
     // Subscribe outside build so flushing it cannot schedule the ancestor
     // ProviderScope during CartScreen.build. Riverpod closes this on disposal.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
+      if (cached != null &&
+          !cached.cart.isEmpty &&
+          cached.lastErrorMessage == null &&
+          identical(cached, ref.read(cartControllerProvider).asData?.value)) {
+        unawaited(ref.read(cartControllerProvider.notifier).refreshCart());
+      }
       ref.listenManual(compactFamilyProvider, (previous, next) {
         if (!mounted || _compactFamily == next) return;
         setState(() => _compactFamily = next);
@@ -356,6 +367,13 @@ class _CartLoadedBody extends StatelessWidget {
         child: CustomScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
           slivers: <Widget>[
+            for (final error in cart.errors)
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: EdgeInsets.fromLTRB(sidePadding, 8, sidePadding, 0),
+                  child: _CartInlineError(message: error.message),
+                ),
+              ),
             SliverFillRemaining(
               hasScrollBody: false,
               child: _CartEmpty(copy: copy, flat: flat, appearance: appearance),
@@ -638,12 +656,15 @@ class _CartItemCard extends StatelessWidget {
                             color: colors.onSurfaceVariant,
                           ),
                         ),
-                      if (item.lowStockRemaining != null ||
+                      if (item.quantityUnavailable ||
+                          item.lowStockRemaining != null ||
                           item.showBackorderBadge)
                         Padding(
                           padding: const EdgeInsets.only(top: 6),
                           child: Text(
-                            copy.lowStock,
+                            item.quantityUnavailable
+                                ? copy.quantityUnavailable
+                                : copy.lowStock,
                             style: theme.textTheme.labelSmall?.copyWith(
                               color: colors.error,
                               fontWeight: FontWeight.w700,

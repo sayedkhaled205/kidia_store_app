@@ -28,6 +28,24 @@ void main() {
       expect(() => CartModel.fromJson(json), throwsFormatException);
     });
 
+    test('stock warnings require a real shortage and respect backorders', () {
+      final json = cartJsonFixture(itemsCount: 2);
+      final item = json['items'][0] as Map<String, dynamic>;
+      item['quantity'] = 2;
+      bool unavailable() =>
+          CartModel.fromJson(json).toEntity().items.single.quantityUnavailable;
+      item['quantity_limits'] = null;
+      expect(unavailable(), isFalse);
+      item['low_stock_remaining'] = 1;
+      expect(unavailable(), isTrue);
+      item['backorders_allowed'] = true;
+      expect(unavailable(), isFalse);
+      item['backorders_allowed'] = false;
+      item['quantity'] = 1;
+      item['quantity_limits'] = {'maximum': 0};
+      expect(unavailable(), isTrue);
+    });
+
     test('does not expose non-http image URLs', () {
       final Map<String, dynamic> json = cartJsonFixture();
       final Map<String, dynamic> item =

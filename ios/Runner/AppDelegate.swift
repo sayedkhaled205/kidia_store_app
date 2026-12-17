@@ -1,5 +1,7 @@
 import Flutter
 import UIKit
+import Photos
+import ImageIO
 import FirebaseAnalytics
 import FirebasePerformance
 
@@ -19,5 +21,48 @@ import FirebasePerformance
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
+    let photos = FlutterMethodChannel(
+      name: "app.woomobile/product_photos",
+      binaryMessenger: engineBridge.applicationRegistrar.messenger()
+    )
+    photos.setMethodCallHandler { call, result in
+      guard call.method == "save" else {
+        result(FlutterMethodNotImplemented)
+        return
+      }
+      guard let data = (call.arguments as? FlutterStandardTypedData)?.data,
+            let image = CGImageSourceCreateWithData(data as CFData, nil),
+            CGImageSourceGetCount(image) > 0 else {
+        result(FlutterError(code: "invalid", message: nil, details: nil))
+        return
+      }
+      PHPhotoLibrary.requestAuthorization(for: .addOnly) { status in
+        guard status == .authorized || status == .limited else {
+          DispatchQueue.main.async {
+            result(FlutterError(code: "denied", message: nil, details: nil))
+          }
+          return
+        }
+        // Photos doesn't accept WebP as an asset on all supported iOS releases.
+        // Keep the original pixel dimensions when converting that format.
+        var resource = data
+        if let type = CGImageSourceGetType(image), type as String == "org.webmproject.webp",
+           let png = UIImage(data: data)?.pngData() {
+          resource = png
+        }
+        let photo = resource
+        PHPhotoLibrary.shared().performChanges({
+          PHAssetCreationRequest.forAsset().addResource(with: .photo, data: photo, options: nil)
+        }) { success, _ in
+          DispatchQueue.main.async {
+            if success {
+              result(true)
+            } else {
+              result(FlutterError(code: "save_failed", message: nil, details: nil))
+            }
+          }
+        }
+      }
+    }
   }
 }

@@ -27,31 +27,60 @@ void main() {
     await controller.updateQuantity(initial.cart.items.single, 3);
     repository.loadCompleter!.complete(_fixtureCart(quantity: 1));
     await refresh;
-    expect(container.read(cartControllerProvider).requireValue.cart.items.single.quantity, 3);
-    expect(container.read(cartControllerProvider).requireValue.isRefreshing, false);
-  });
-  test('stock rejection refreshes basket and invalidates catalog without replaying add', () async {
-    final repository = _FakeCartRepository();
-    final container = _container(repository);
-    addTearDown(container.dispose);
-    await container.read(cartControllerProvider.future);
-    var invalidations = 0;
-    final subscription = container.read(storeCatalogChangeBusProvider).catalogChanges.listen((_) => invalidations++);
-    addTearDown(subscription.cancel);
-    repository.current = _fixtureCart(quantity: 2);
-    repository.addError = const CartRepositoryException(
-      kind: CartFailureKind.invalidInput, message: 'Stock is reserved.', statusCode: 400,
-      apiError: CartError(code: 'woocommerce_rest_product_partially_out_of_stock', message: 'Stock is reserved.'),
+    expect(
+      container
+          .read(cartControllerProvider)
+          .requireValue
+          .cart
+          .items
+          .single
+          .quantity,
+      3,
     );
-    final result = await container.read(cartControllerProvider.notifier).addSelection(ProductPurchaseSelection(productId: 88));
-    await Future<void>.delayed(Duration.zero);
-    await Future<void>.delayed(Duration.zero);
-    expect(result.succeeded, false);
-    expect(repository.addCalls, 1);
-    expect(container.read(cartBadgeCountProvider), 2);
-    expect(invalidations, 1);
-    expect(container.read(cartControllerProvider).requireValue.lastErrorMessage, 'Stock is reserved.');
+    expect(
+      container.read(cartControllerProvider).requireValue.isRefreshing,
+      false,
+    );
   });
+  test(
+    'stock rejection refreshes basket and invalidates catalog without replaying add',
+    () async {
+      final repository = _FakeCartRepository();
+      final container = _container(repository);
+      addTearDown(container.dispose);
+      await container.read(cartControllerProvider.future);
+      var invalidations = 0;
+      final subscription = container
+          .read(storeCatalogChangeBusProvider)
+          .catalogChanges
+          .listen((_) => invalidations++);
+      addTearDown(subscription.cancel);
+      repository.current = _fixtureCart(quantity: 2);
+      repository.addError = const CartRepositoryException(
+        kind: CartFailureKind.invalidInput,
+        message: 'Stock is reserved.',
+        statusCode: 400,
+        apiError: CartError(
+          code: 'woocommerce_rest_product_partially_out_of_stock',
+          message: 'Stock is reserved.',
+        ),
+      );
+      final result = await container
+          .read(cartControllerProvider.notifier)
+          .addSelection(ProductPurchaseSelection(productId: 88));
+      await Future<void>.delayed(Duration.zero);
+      await Future<void>.delayed(Duration.zero);
+      expect(result.succeeded, false);
+      expect(repository.addCalls, 1);
+      expect(container.read(cartBadgeCountProvider), 2);
+      expect(invalidations, 1);
+      expect(result.message, 'Stock is reserved.');
+      expect(result.isStockError, isTrue);
+      final refreshed = container.read(cartControllerProvider).requireValue;
+      expect(refreshed.lastErrorMessage, isNull);
+      expect(refreshed.cart.items.single.quantityUnavailable, isFalse);
+    },
+  );
   test(
     'loads cart, exposes badge count, and keeps pending item state',
     () async {
@@ -93,6 +122,74 @@ void main() {
             .quantity,
         2,
       );
+    },
+  );
+
+  test('a rejected extra unit never replaces a real basket issue', () async {
+    final repository = _FakeCartRepository()
+      ..current = _fixtureCart(quantity: 2);
+    final container = _container(repository);
+    addTearDown(container.dispose);
+    await container.read(cartControllerProvider.future);
+    final json = cartJsonFixture(itemsCount: 2);
+    json['items'][0]['quantity'] = 2;
+    json['items'][0]['quantity_limits']['maximum'] = 1;
+    json['errors'] = [
+      {'code': 'stock', 'message': 'Only one &quot;Shirt&quot; is available.'},
+    ];
+    repository.current = CartModel.fromJson(json).toEntity();
+    repository.addError = const CartRepositoryException(
+      kind: CartFailureKind.invalidInput,
+      message: 'Could not add another shirt.',
+      apiError: CartError(code: 'out_of_stock', message: 'No more units.'),
+    );
+    final result = await container
+        .read(cartControllerProvider.notifier)
+        .addSelection(ProductPurchaseSelection(productId: 38));
+    expect(result.isStockError, isTrue);
+    final updated = container.read(cartControllerProvider).requireValue;
+    expect(updated.lastErrorMessage, isNull);
+    expect(updated.cart.items.single.quantityUnavailable, isTrue);
+    expect(
+      updated.cart.errors.single.message,
+      'Only one "Shirt" is available.',
+    );
+    await Future<void>.delayed(Duration.zero);
+  });
+
+  test(
+    'add limits are recognized by code independent of the message language',
+    () async {
+      final repository = _FakeCartRepository();
+      final container = _container(repository);
+      addTearDown(container.dispose);
+      await container.read(cartControllerProvider.future);
+      for (final code in [
+        'quantity_exceeds_stock',
+        'preview_quantity_limit',
+        'quantity_limit_exceeded',
+        'woocommerce_rest_product_too_many_in_cart',
+        'woocommerce_rest_product_invalid_quantity',
+        'readonly_quantity',
+        'invalid_quantity',
+        'invalid_variation',
+      ]) {
+        repository.addError = CartRepositoryException(
+          kind: CartFailureKind.invalidInput,
+          message: 'غير متاح',
+          apiError: CartError(code: code, message: 'غير متاح'),
+        );
+        final result = await container
+            .read(cartControllerProvider.notifier)
+            .addSelection(ProductPurchaseSelection(productId: 38));
+        expect(result.message, 'غير متاح');
+        expect(result.isStockError, code != 'invalid_variation', reason: code);
+        expect(
+          container.read(cartControllerProvider).requireValue.lastErrorMessage,
+          isNull,
+        );
+      }
+      await Future<void>.delayed(Duration.zero);
     },
   );
 

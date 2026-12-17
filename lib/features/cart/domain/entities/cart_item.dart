@@ -95,6 +95,7 @@ class CartItem {
     required this.showBackorderBadge,
     required this.soldIndividually,
     this.lowStockRemaining,
+    this.quantityUnavailable = false,
   }) : images = List<CartItemImage>.unmodifiable(images),
        variation = List<CartItemVariation>.unmodifiable(variation);
 
@@ -110,6 +111,7 @@ class CartItem {
   final CartItemPrices prices;
   final CartItemTotals totals;
   final int? lowStockRemaining;
+  final bool quantityUnavailable;
   final bool backordersAllowed;
   final bool showBackorderBadge;
   final bool soldIndividually;

@@ -281,7 +281,9 @@ class CartController extends AsyncNotifier<CartViewState> {
       }
       state = AsyncData<CartViewState>(CartViewState(cart: cart));
       if (eventName == 'add_to_cart') {
-        ref.read(telemetryServiceProvider).track(telemetryAdded(current.cart, cart));
+        ref
+            .read(telemetryServiceProvider)
+            .track(telemetryAdded(current.cart, cart));
       }
       final String token = _authToken;
       if (AppConfig.commercePlatform == CommercePlatform.wooCommerce) {
@@ -302,9 +304,14 @@ class CartController extends AsyncNotifier<CartViewState> {
       }
       final CartRepositoryException failure = _failure(error);
       Cart reconciledCart = failure.serverCart ?? current.cart;
-      final bool stockRejected = (failure.apiError?.code ?? '').contains(
-        'stock',
-      );
+      final code = failure.apiError?.code.toLowerCase() ?? '';
+      final stockRejected = code.contains('stock');
+      final quantityRejected =
+          stockRejected ||
+          code.contains('quantity_limit') ||
+          code.endsWith('too_many_in_cart') ||
+          code.endsWith('invalid_quantity') ||
+          code.endsWith('readonly_quantity');
       final bool uncertain = switch (failure.kind) {
         CartFailureKind.timeout ||
         CartFailureKind.connection ||
@@ -359,9 +366,18 @@ class CartController extends AsyncNotifier<CartViewState> {
           : failure.message;
       if (uncertain) _captureCart(reconciledCart);
       state = AsyncData<CartViewState>(
-        CartViewState(cart: reconciledCart, lastErrorMessage: message),
+        CartViewState(
+          cart: reconciledCart,
+          // A rejected add belongs to the product UI. Only the reconciled
+          // cart can say whether an item already in the bag is unavailable.
+          // Preserve warnings for writes whose outcome remains uncertain.
+          lastErrorMessage: addingItem && !uncertain ? null : message,
+        ),
       );
-      return CartActionResult.failure(message);
+      return CartActionResult.failure(
+        message,
+        isStockError: quantityRejected && !uncertain,
+      );
     }
   }
 
