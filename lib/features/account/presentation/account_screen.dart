@@ -90,6 +90,11 @@ class AccountScreen extends ConsumerWidget {
             // Use the space left by the actual header, tabs and system bars.
             // Keep natural text heights and allow scrolling only on overflow.
             final compact = isIos || constraints.maxHeight < 680;
+            // Reserve the compact header, actions, language and footer first.
+            // Share spare height between the four rows and the surrounding gaps.
+            final rowInset = compact && !flat
+                ? ((constraints.maxHeight - 520) / 12).clamp(0.0, 6.0)
+                : 0.0;
             return ListView(
               primary: false,
               padding: EdgeInsetsDirectional.fromSTEB(
@@ -136,7 +141,9 @@ class AccountScreen extends ConsumerWidget {
                   ),
                 ],
                 if (menuSettings.enabled)
-                  SizedBox(height: compact ? 4 : MobiShopSpacing.lg),
+                  SizedBox(
+                    height: compact ? 4 + 2 * rowInset : MobiShopSpacing.lg,
+                  ),
                 if (menuSettings.enabled)
                   CmsElementFrame(
                     component: menuSettings,
@@ -156,6 +163,7 @@ class AccountScreen extends ConsumerWidget {
                           ) ...<Widget>[
                             _AccountActionTile(
                               action: visibleActions[index],
+                              rowInset: rowInset,
                               compact: compact,
                               flat: flat,
                               isArabic: isArabic,
@@ -213,7 +221,7 @@ class AccountScreen extends ConsumerWidget {
                 ),
                 if (session != null &&
                     pageLayout.element('logout_button').enabled) ...<Widget>[
-                  if (!compact) const SizedBox(height: MobiShopSpacing.xs),
+                  SizedBox(height: compact ? rowInset : MobiShopSpacing.xs),
                   CmsElementFrame(
                     component: pageLayout.element('logout_button'),
                     child: Center(
@@ -460,6 +468,7 @@ class _AccountHeader extends StatelessWidget {
 class _AccountActionTile extends StatelessWidget {
   const _AccountActionTile({
     required this.action,
+    required this.rowInset,
     required this.compact,
     this.flat = false,
     required this.isArabic,
@@ -467,6 +476,7 @@ class _AccountActionTile extends StatelessWidget {
   });
 
   final _AccountAction action;
+  final double rowInset;
   final bool compact;
   final bool flat;
   final bool isArabic;
@@ -480,7 +490,7 @@ class _AccountActionTile extends StatelessWidget {
       visualDensity: compactCards ? const VisualDensity(vertical: -1) : null,
       contentPadding: EdgeInsets.symmetric(
         horizontal: MobiShopSpacing.md,
-        vertical: compactCards ? 0 : MobiShopSpacing.xs,
+        vertical: compactCards ? rowInset : MobiShopSpacing.xs,
       ),
       minTileHeight: flat ? (compact ? 48 : 64) : null,
       leading: flat
