@@ -13,7 +13,7 @@ must be present and zero: request bytes, upload bytes, response status, redirect
 pre-transfer time and first-response time. Only DNS/connect/timeout errors qualify.
 Missing statistics, TLS errors, HTTP errors and a timeout after sending a request
 never qualify. The recovery uses IPv4 without changing TLS verification, redirects,
-credentials, payload or the existing total deadline. The normal first attempt
+credentials, payload or the existing total deadline. The default public connection
 retains dual-stack behavior. No domain or customer is hard-coded in the fix.
 
 The transport is shared by connector-backed application saves and WooCommerce/Odoo
@@ -21,7 +21,50 @@ catalog reads in the portal. Foreign-platform local design commits and Shopify's
 existing connector path are unchanged. No merchant setting, theme snapshot or
 mobile source is changed. An installed app does not need rebuilding for this fix.
 
-## Validation and deployment
+## Optional HTTPS connection for stores on the same server
+
+The portal can contact a co-located WooCommerce site directly for application
+settings, media, brands, products and categories. The public hostname stays in
+the request and TLS still checks the hostname. The administrator must verify
+that the local virtual host belongs to the store. Leave the store unenrolled
+when the public gateway provides required access controls or request handling.
+
+The server reads a private JSON object at
+`bootstrap/builder-local-origins.json`, keyed by the store public ID. Each
+entry contains an exact `origin` such as `https://shop.example` and a lowercase
+`certificate_sha256` fingerprint of the DER leaf certificate. The mapping
+belongs to the host administrator. Keep it outside merchant uploads and Git.
+This connection requires a single current certificate in
+`/var/cpanel/ssl/apache_tls/<hostname>/certificates`. The client checks
+its fingerprint and pins the matching public key during the handshake.
+The route uses loopback, with redirects and proxies disabled.
+
+On certificate renewal, verify the new fingerprint against the hosting panel
+and update the mapping. Missing or expired enrollment and changed certificates
+select normal public HTTPS before sending. Removing an entry disables its
+local route. A transport recovery after a proven pre-delivery connection
+failure uses public IPv4 within the existing budget. Never replay an HTTP
+error, TLS failure or uncertain write. The media request keeps its existing
+single-attempt deadline.
+
+### Verification and staging
+
+- Run `php test_transport.php /path/to/vendor/autoload.php` and
+  `php test_origin.php /path/to/current-public-certificate.pem` with the
+  portal PHP runtime, cURL and OpenSSL.
+- Use `python3 stage_local_origin.py PORTAL_ROOT PRIVATE_NEW_DIRECTORY PHP_BINARY`
+  to check the recorded baselines and prepare four reviewed files. Compare
+  the generated before and after trees and checksums. Keep backups private.
+  Reconcile concurrent updates before deploying. The older deploy.py only
+  targets the original connection recovery migration.
+- Enable the compatible transport first, then activate the callers with
+  atomic file replacements. Check a validation-only save, media lookup and
+  catalog read. Verify successful responses, loopback destination, zero
+  TLS verification errors and zero redirects for an enrolled store.
+- To revert, disable the mapping and restore callers before the transport
+  from the saved originals, after verifying each installed checksum.
+
+## Original transport checks and deployment
 
 Run `php test_transport.php /path/to/vendor/autoload.php`. The script never boots
 Laravel or accesses its database. It covers pre-delivery recovery, missing metrics,
