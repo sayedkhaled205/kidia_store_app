@@ -196,6 +196,8 @@ void main() {
         tester.element(find.byType(AccountScreen)),
       );
       final original = container.read(authControllerProvider).value;
+      await tester.tap(find.byKey(const Key('account-settings')));
+      await tester.pumpAndSettle();
       final button = find.byKey(const Key('account-sign-out'));
       await tester.tap(button);
       await tester.pumpAndSettle();

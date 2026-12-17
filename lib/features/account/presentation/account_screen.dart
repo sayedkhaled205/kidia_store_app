@@ -1,11 +1,8 @@
 import 'package:mobishop_store_app/core/identity/customer_display_email.dart';
 import 'package:flutter/material.dart';
-import 'package:mobishop_store_app/core/app_design/app_ui_controls.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:mobishop_store_app/core/config/app_config.dart';
-import 'package:mobishop_store_app/core/commerce/commerce_connection.dart';
 import 'package:mobishop_store_app/core/theme/mobishop_colors.dart';
 import 'package:mobishop_store_app/core/theme/mobishop_radius.dart';
 import 'package:mobishop_store_app/core/theme/mobishop_spacing.dart';
@@ -15,9 +12,9 @@ import 'package:mobishop_store_app/features/page_builder/domain/cms_page_layout.
 import 'package:mobishop_store_app/features/page_builder/domain/cms_footer_label.dart';
 import 'package:mobishop_store_app/features/page_builder/presentation/providers/cms_page_layout_providers.dart';
 import 'package:mobishop_store_app/features/page_builder/presentation/widgets/cms_page_chrome.dart';
+import 'account_settings_screen.dart';
+import '../../cart/presentation/providers/cart_state_providers.dart';
 import 'app_language_tile.dart';
-import 'store_privacy_link.dart';
-import 'account_deletion_screen.dart';
 
 class AccountScreen extends ConsumerWidget {
   const AccountScreen({super.key});
@@ -51,7 +48,6 @@ class AccountScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final ui = AppUiControlsScope.of(context);
     final bool isArabic =
         Localizations.localeOf(context).languageCode.toLowerCase() == 'ar';
     final AsyncValue<AuthSession?> authState = ref.watch(
@@ -72,25 +68,49 @@ class AccountScreen extends ConsumerWidget {
     final bool flat = menuSettings.boolean('compact_family', false);
     final bool isIos = Theme.of(context).platform == TargetPlatform.iOS;
 
+    // Keep the badge subscribed while the auth route covers this screen.
+    // Resuming a paused cart during the route transition would rebuild its
+    // session-dependent providers halfway through the overlay layout.
+    if (pageLayout.header.enabled) {
+      ref.listen(cartBadgeCountProvider, (_, _) {});
+    }
+
+    final settings = CmsPageHeaderAction(
+      type: 'settings',
+      key: const Key('account-settings'),
+      icon: Icons.settings_outlined,
+      tooltip: isArabic ? 'الإعدادات' : 'Settings',
+      onPressed: () => Navigator.of(context, rootNavigator: true).push<void>(
+        MaterialPageRoute(builder: (_) => const AccountSettingsScreen()),
+      ),
+    );
     return CmsPageScaffold(
-      layout: pageLayout,
-      defaultTitle: isArabic ? 'حسابي' : 'Account',
+      layout: _accountToolbar(pageLayout),
+      defaultTitle: '',
       actions: <CmsPageHeaderAction>[
+        settings,
+        CmsPageHeaderAction(
+          type: 'language',
+          key: const Key('account-language-shortcut'),
+          icon: Icons.language_rounded,
+          tooltip: isArabic ? 'اللغة' : 'Language',
+          onPressed: () => AppLanguageTile.showPicker(context, ref),
+        ),
         CmsPageHeaderAction(
           type: 'cart',
+          key: const Key('account-cart'),
           icon: Icons.shopping_bag_outlined,
           tooltip: isArabic ? 'السلة' : 'Cart',
           onPressed: () => context.push('/cart'),
         ),
       ],
       body: SafeArea(
-        top: false,
+        top: !pageLayout.header.enabled,
         child: LayoutBuilder(
           builder: (context, constraints) {
             // Use the space left by the actual header, tabs and system bars.
             // Keep natural text heights and allow scrolling only on overflow.
             final compact = isIos || constraints.maxHeight < 680;
-            // Reserve the compact header, actions, language and footer first.
             // Share spare height between the four rows and the surrounding gaps.
             final rowInset = compact && !flat
                 ? ((constraints.maxHeight - 520) / 12).clamp(0.0, 6.0)
@@ -104,6 +124,16 @@ class AccountScreen extends ConsumerWidget {
                 compact ? 4 : MobiShopSpacing.xs,
               ),
               children: <Widget>[
+                if (!pageLayout.header.enabled)
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: IconButton(
+                      key: settings.key,
+                      icon: Icon(settings.icon),
+                      tooltip: settings.tooltip,
+                      onPressed: settings.onPressed,
+                    ),
+                  ),
                 if (summarySettings.enabled)
                   CmsElementFrame(
                     component: summarySettings,
@@ -140,11 +170,11 @@ class AccountScreen extends ConsumerWidget {
                         : 'Could not restore the account session. You can sign in again.',
                   ),
                 ],
-                if (menuSettings.enabled)
+                if (menuSettings.enabled && visibleActions.isNotEmpty)
                   SizedBox(
                     height: compact ? 4 + 2 * rowInset : MobiShopSpacing.lg,
                   ),
-                if (menuSettings.enabled)
+                if (menuSettings.enabled && visibleActions.isNotEmpty)
                   CmsElementFrame(
                     component: menuSettings,
                     child: Card(
@@ -177,84 +207,55 @@ class AccountScreen extends ConsumerWidget {
                             if (!flat && index < visibleActions.length - 1)
                               Divider(height: compact ? 8 : null),
                           ],
-                          if (!flat && visibleActions.isNotEmpty)
-                            Divider(height: compact ? 8 : null),
-                          if (compact)
-                            Theme(
-                              data: Theme.of(context).copyWith(
-                                visualDensity: const VisualDensity(
-                                  vertical: -2,
-                                ),
-                              ),
-                              child: const AppLanguageTile(),
-                            )
-                          else
-                            const AppLanguageTile(),
                         ],
                       ),
                     ),
                   ),
-                Row(
-                  children: [
-                    const Expanded(child: StorePrivacyLink()),
-                    if (session != null &&
-                        !AppConfig.isCmsPreview &&
-                        AppConfig.commercePlatform ==
-                            CommercePlatform.wooCommerce)
-                      Expanded(
-                        child: TextButton.icon(
-                          key: const Key('account-delete'),
-                          onPressed: () => Navigator.of(context).push(
-                            MaterialPageRoute(
-                              builder: (_) => AccountDeletionScreen(
-                                userId: session.user.id,
-                              ),
-                            ),
-                          ),
-                          icon: const Icon(Icons.person_remove_outlined),
-                          label: Text(
-                            isArabic ? 'حذف الحساب' : 'Delete account',
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-                if (session != null &&
-                    pageLayout.element('logout_button').enabled) ...<Widget>[
-                  SizedBox(height: compact ? rowInset : MobiShopSpacing.xs),
-                  CmsElementFrame(
-                    component: pageLayout.element('logout_button'),
-                    child: Center(
-                      child: OutlinedButton.icon(
-                        style: OutlinedButton.styleFrom(
-                          minimumSize: Size(0, ui.number('logout_height')),
-                          padding: EdgeInsets.symmetric(
-                            horizontal: ui.number('logout_padding'),
-                            vertical: 8,
-                          ),
-                          textStyle: TextStyle(
-                            fontSize: ui.number('logout_font_size'),
-                          ),
-                          iconSize: ui.number('logout_icon_size'),
-                        ),
-                        key: const Key('account-sign-out'),
-                        onPressed: () => _signOut(context, ref, isArabic),
-                        icon: const Icon(Icons.logout_rounded),
-                        label: Text(
-                          ui.text(
-                            'logout_label',
-                            isArabic,
-                            isArabic ? 'تسجيل الخروج' : 'Sign out',
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
               ],
             );
           },
         ),
+      ),
+    );
+  }
+
+  // Account actions have fixed physical positions in both directions. Keep
+  // the store's existing header colors, measurements, cart badge and offsets.
+  CmsPageLayout _accountToolbar(CmsPageLayout layout) {
+    const toolbar = {
+      'rows': [
+        {
+          'columns': [
+            {
+              'width': 60,
+              'align': 'left',
+              'items': ['settings', 'language'],
+            },
+            {
+              'width': 40,
+              'align': 'right',
+              'items': ['cart'],
+            },
+          ],
+        },
+      ],
+    };
+    final header = layout.header;
+    return CmsPageLayout(
+      page: layout.page,
+      enabled: layout.enabled,
+      footer: layout.footer,
+      elements: layout.elements,
+      settings: layout.settings,
+      header: CmsPageComponent(
+        id: header.id,
+        type: header.type,
+        enabled: header.enabled,
+        settings: {
+          ...header.settings,
+          'layout_json': toolbar,
+          'compact_layout_json': toolbar,
+        },
       ),
     );
   }
@@ -292,35 +293,6 @@ class AccountScreen extends ConsumerWidget {
     if (route != null) {
       await context.push<void>(route);
     }
-  }
-
-  Future<void> _signOut(
-    BuildContext context,
-    WidgetRef ref,
-    bool isArabic,
-  ) async {
-    bool remoteFailed = false;
-    try {
-      await ref.read(authControllerProvider.notifier).signOut();
-    } catch (_) {
-      remoteFailed = true;
-    }
-    if (!context.mounted) {
-      return;
-    }
-    final stillSignedIn = ref.read(authControllerProvider).value != null;
-    final message = stillSignedIn
-        ? (isArabic
-              ? 'تعذر إكمال تسجيل الخروج. حاول مرة أخرى.'
-              : 'Could not finish signing out. Please try again.')
-        : remoteFailed
-        ? (isArabic
-              ? 'تم تسجيل الخروج من الجهاز. تعذر الاتصال بالخادم.'
-              : 'Signed out on this device. The server could not be reached.')
-        : (isArabic ? 'تم تسجيل الخروج.' : 'You have been signed out.');
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(message)));
   }
 }
 

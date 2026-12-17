@@ -1,4 +1,5 @@
 import 'package:flutter/gestures.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mobishop_store_app/core/analytics/telemetry_preferences_screen.dart';
@@ -27,9 +28,17 @@ class PrivacyChoicesButton extends StatelessWidget {
 /// Full scrollable screen showing the merchant's real published privacy
 /// page content (not a browser/webview and not site navigation chrome).
 class StorePrivacyScreen extends ConsumerStatefulWidget {
-  const StorePrivacyScreen({required this.uri, this.documentTitle, super.key});
+  const StorePrivacyScreen({
+    required this.uri,
+    this.documentTitle,
+    this.loadContent,
+    this.branchLinks = false,
+    super.key,
+  });
   final Uri uri;
   final String? documentTitle;
+  final Future<List<PrivacyBlock>> Function()? loadContent;
+  final bool branchLinks;
 
   @override
   ConsumerState<StorePrivacyScreen> createState() => _StorePrivacyScreenState();
@@ -42,12 +51,16 @@ class _StorePrivacyScreenState extends ConsumerState<StorePrivacyScreen> {
   @override
   void initState() {
     super.initState();
-    _future = ref.read(storePrivacyBodyLoaderProvider)(widget.uri);
+    _future =
+        widget.loadContent?.call() ??
+        ref.read(storePrivacyBodyLoaderProvider)(widget.uri);
   }
 
   void _retry() {
     setState(() {
-      _future = ref.read(storePrivacyBodyLoaderProvider)(widget.uri);
+      _future =
+          widget.loadContent?.call() ??
+          ref.read(storePrivacyBodyLoaderProvider)(widget.uri);
     });
   }
 
@@ -173,10 +186,32 @@ class _StorePrivacyScreenState extends ConsumerState<StorePrivacyScreen> {
   }
 
   InlineSpan _span(PrivacyTextSpan span, TextStyle? style) {
-    // Only the primary policy may link to another published store policy.
-    // Its article is read natively. Other anchors and all child links are text.
+    // Only a branch directory can hand a map or phone link to the OS.
     final target = span.linkUri;
     final link = target == null ? null : widget.uri.resolveUri(target);
+    if (widget.branchLinks && link != null && isBranchContactLink(link)) {
+      return _actionSpan(span, style, () async {
+        try {
+          if (await launchUrl(link, mode: LaunchMode.externalApplication)) {
+            return;
+          }
+        } on Exception {
+          // Calls and maps may be unavailable on tablets and emulators.
+        }
+        if (!mounted) return;
+        final arabic = Localizations.localeOf(context).languageCode == 'ar';
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              arabic
+                  ? 'تعذر فتح الرابط على هذا الجهاز.'
+                  : 'This device could not open the link.',
+            ),
+          ),
+        );
+      });
+    }
+    // The primary privacy page can open other store policies natively.
     if (widget.documentTitle != null ||
         link == null ||
         link.scheme != 'https' ||
@@ -197,13 +232,24 @@ class _StorePrivacyScreenState extends ConsumerState<StorePrivacyScreen> {
         )) {
       return TextSpan(text: span.text, style: style);
     }
-    final recognizer = TapGestureRecognizer()
-      ..onTap = () => Navigator.of(context).push<void>(
+    return _actionSpan(
+      span,
+      style,
+      () => Navigator.of(context).push<void>(
         MaterialPageRoute(
           builder: (_) =>
               StorePrivacyScreen(uri: link, documentTitle: span.text.trim()),
         ),
-      );
+      ),
+    );
+  }
+
+  InlineSpan _actionSpan(
+    PrivacyTextSpan span,
+    TextStyle? style,
+    VoidCallback onTap,
+  ) {
+    final recognizer = TapGestureRecognizer()..onTap = onTap;
     _recognizers.add(recognizer);
     return TextSpan(
       text: span.text,
@@ -214,4 +260,31 @@ class _StorePrivacyScreenState extends ConsumerState<StorePrivacyScreen> {
       recognizer: recognizer,
     );
   }
+}
+
+bool isBranchContactLink(Uri link) {
+  if (link.scheme == 'tel') {
+    return RegExp(r'^tel:\+?[0-9]{5,15}$').hasMatch(link.toString());
+  }
+  if (link.scheme != 'https' ||
+      link.userInfo.isNotEmpty ||
+      link.hasPort ||
+      link.hasFragment ||
+      link.toString().length > 2048) {
+    return false;
+  }
+  if (link.host == 'maps.app.goo.gl') {
+    return !link.hasQuery && RegExp(r'^/[a-zA-Z0-9]+$').hasMatch(link.path);
+  }
+  if (link.host != 'www.google.com') return false;
+  final query = link.queryParameters;
+  return switch (link.path) {
+    '/maps' =>
+      query.length == 1 && RegExp(r'^[0-9]+$').hasMatch(query['cid'] ?? ''),
+    '/maps/search/' =>
+      query.length == 2 &&
+          query['api'] == '1' &&
+          (query['query'] ?? '').trim().isNotEmpty,
+    _ => false,
+  };
 }

@@ -13,61 +13,71 @@ class AppLanguageTile extends ConsumerWidget {
     final current = preference.value ?? AppLanguage.system;
     return ListTile(
       key: const Key('account-language'),
-      leading: const Icon(Icons.language),
-      title: Text(arabic ? 'اللغة' : 'Language'),
-      subtitle: Text(_label(current, arabic)),
+      title: Row(
+        children: [
+          Text(arabic ? 'اللغة' : 'Language'),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              _label(current, arabic),
+              textAlign: TextAlign.end,
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ),
+        ],
+      ),
       trailing: const Icon(Icons.chevron_right),
-      onTap: preference.isLoading
-          ? null
-          : () async {
-              final selected = await showModalBottomSheet<AppLanguage>(
-                context: context,
-                useSafeArea: true,
-                showDragHandle: true,
-                builder: (sheet) => SingleChildScrollView(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      for (final language in AppLanguage.values)
-                        ListTile(
-                          key: Key('app-language-${language.name}'),
-                          title: Text(_label(language, arabic)),
-                          selected: current == language,
-                          trailing: current == language
-                              ? const Icon(Icons.check)
-                              : null,
-                          onTap: () => Navigator.of(sheet).pop(language),
-                        ),
-                      const SizedBox(height: 12),
-                    ],
-                  ),
-                ),
-              );
-              if (selected == null || !context.mounted) return;
-              try {
-                await ref
-                    .read(appLanguagePreferenceProvider.notifier)
-                    .select(selected);
-              } catch (_) {
-                if (!context.mounted) return;
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text(
-                      arabic
-                          ? 'تعذر حفظ اللغة. حاول مرة أخرى.'
-                          : 'Could not save the language. Please try again.',
-                    ),
-                  ),
-                );
-              }
-            },
+      onTap: preference.isLoading ? null : () => showPicker(context, ref),
     );
   }
 
-  String _label(AppLanguage language, bool arabic) => switch (language) {
+  static Future<void> showPicker(BuildContext context, WidgetRef ref) async {
+    final arabic = Localizations.localeOf(context).languageCode == 'ar';
+    final current =
+        ref.read(appLanguagePreferenceProvider).value ?? AppLanguage.system;
+    final selected = await showModalBottomSheet<AppLanguage>(
+      context: context,
+      useSafeArea: true,
+      showDragHandle: true,
+      builder: (sheet) => SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final language in AppLanguage.values)
+              ListTile(
+                key: Key('app-language-${language.name}'),
+                title: Text(_label(language, arabic)),
+                selected: current == language,
+                trailing: current == language ? const Icon(Icons.check) : null,
+                onTap: () => Navigator.of(sheet).pop(language),
+              ),
+            const SizedBox(height: 12),
+          ],
+        ),
+      ),
+    );
+    if (selected == null || !context.mounted) return;
+    try {
+      await ref.read(appLanguagePreferenceProvider.notifier).select(selected);
+    } catch (_) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            arabic
+                ? 'تعذر حفظ اللغة. حاول مرة أخرى.'
+                : 'Could not save the language. Please try again.',
+          ),
+        ),
+      );
+    }
+  }
+
+  static String _label(AppLanguage language, bool arabic) => switch (language) {
     AppLanguage.system => arabic ? 'لغة التليفون' : 'Phone language',
     AppLanguage.ar => 'العربية',
     AppLanguage.en => 'English',
   };
 }
-

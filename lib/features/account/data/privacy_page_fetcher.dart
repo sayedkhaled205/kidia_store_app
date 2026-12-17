@@ -7,13 +7,17 @@ import '../../../core/commerce/commerce_connection.dart';
 import '../../../core/config/app_config.dart';
 
 class PrivacyPageFetcher {
-  Future<String> fetchHtml(Uri policy) async {
+  Future<String> fetchHtml(Uri policy, {String? navigationLanguage}) async {
     if (safeStorePrivacyUri(policy.toString()) == null) {
       throw const FormatException('Invalid policy URL');
     }
     final dio = Dio(
       BaseOptions(
         followRedirects: false,
+        headers: {
+          if (navigationLanguage != null)
+            'Accept-Language': navigationLanguage == 'ar' ? 'ar' : 'en',
+        },
         validateStatus: (status) => status != null && status < 400,
         connectTimeout: const Duration(seconds: 8),
         receiveTimeout: const Duration(seconds: 12),
@@ -25,7 +29,8 @@ class PrivacyPageFetcher {
       final store = AppConfig.isCmsPreview
           ? policy.resolve('/')
           : safeStorePrivacyUri(AppConfig.apiBaseUrl);
-      if (AppConfig.commercePlatform == CommercePlatform.wooCommerce &&
+      if (navigationLanguage == null &&
+          AppConfig.commercePlatform == CommercePlatform.wooCommerce &&
           store != null &&
           store.origin == policy.origin &&
           !policy.hasQuery &&
