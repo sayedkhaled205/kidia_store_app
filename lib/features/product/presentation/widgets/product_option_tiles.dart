@@ -113,7 +113,7 @@ class ProductOptionTiles extends StatelessWidget {
                   final content = image == null
                       ? label
                       : Opacity(
-                          opacity: available ? 1 : .4,
+                          opacity: available ? 1 : .55,
                           child: Padding(
                             padding: const EdgeInsets.all(2),
                             child: AppNetworkImage(
@@ -206,7 +206,9 @@ class ProductOptionTiles extends StatelessWidget {
                                               fontWeight: FontWeight.w500,
                                               color: available
                                                   ? colors.onSurface
-                                                  : colors.onSurfaceVariant,
+                                                  : colors.onSurface.withValues(
+                                                      alpha: .5,
+                                                    ),
                                             ),
                                           ),
                                         ),

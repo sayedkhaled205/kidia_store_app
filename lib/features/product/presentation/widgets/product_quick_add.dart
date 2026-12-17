@@ -11,6 +11,7 @@ import 'package:mobishop_store_app/shared/widgets/product/product_wishlist_appea
 import 'package:mobishop_store_app/app/hosted_commerce_screen297.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../product_cart_action.dart';
+import '../product_presentation.dart';
 import '../product_image_download.dart';
 import '../product_image_gallery.dart';
 import 'package:mobishop_store_app/features/cart/presentation/providers/cart_state_providers.dart';
@@ -225,7 +226,7 @@ class _ProductQuickAddSheetState extends ConsumerState<_ProductQuickAddSheet> {
   }
 
   Widget _content(BuildContext context, CatalogProduct product) {
-    final ColorScheme colors = Theme.of(context).colorScheme;
+    final headingColor = productHeadingColor(context);
     final arabic = Localizations.localeOf(context).languageCode == 'ar';
     final layout = ref.watch(cmsPageLayoutProvider('product')).value;
     final footer = layout?.footer;
@@ -233,8 +234,9 @@ class _ProductQuickAddSheetState extends ConsumerState<_ProductQuickAddSheet> {
     final wishlistFooter =
         footer?.string('quick_add_layout', 'button') == 'wishlist_button';
     final displayedPrice = _controller.displayedPrice;
-    final String price =
-        displayedPrice?.displayAmount(displayedPrice.priceMinor) ?? '';
+    final String price = displayedPrice == null
+        ? ''
+        : productAmount(displayedPrice, arabic);
     return ConstrainedBox(
       constraints: BoxConstraints(
         maxHeight: MediaQuery.sizeOf(context).height * 0.88,
@@ -315,7 +317,7 @@ class _ProductQuickAddSheetState extends ConsumerState<_ProductQuickAddSheet> {
                       Text(
                         price,
                         style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                          color: colors.primary,
+                          color: headingColor,
                           fontWeight: FontWeight.w900,
                         ),
                       ),
@@ -333,8 +335,9 @@ class _ProductQuickAddSheetState extends ConsumerState<_ProductQuickAddSheet> {
                           ? const <ProductOptionGroup>[]
                           : _controller.optionGroups) ...<Widget>[
                     Text(
-                      group.label,
+                      productHeading(group.label, arabic),
                       style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                        color: headingColor,
                         fontWeight: FontWeight.w800,
                       ),
                     ),

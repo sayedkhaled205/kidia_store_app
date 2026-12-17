@@ -1,3 +1,4 @@
+import 'package:mobishop_store_app/features/catalog/data/models/catalog_product_model.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mobishop_store_app/features/catalog/domain/entities/catalog_attribute.dart';
@@ -12,6 +13,102 @@ import 'package:mobishop_store_app/shared/widgets/common/app_network_image.dart'
 import '../support/product_test_data.dart';
 
 void main() {
+  testWidgets('sold-out color uses its own public photo without a variant', (
+    tester,
+  ) async {
+    final product = CatalogProductModel.fromJson({
+      'id': 42,
+      'name': 'Chair',
+      'type': 'variable',
+      'is_in_stock': true,
+      'is_purchasable': true,
+      'images': [
+        {
+          'id': 72,
+          'src': 'https://example.org/green.jpg',
+          'thumbnail': 'https://example.org/green-small.jpg',
+        },
+        {'id': 71, 'src': 'https://example.org/blue.jpg'},
+      ],
+      'attributes': [
+        {
+          'name': 'اللون',
+          'taxonomy': 'pa_color',
+          'has_variations': true,
+          'terms': [
+            {'name': 'Blue', 'slug': 'blue', 'mobishop_image_id': 71},
+            {
+              'name': 'Dark green',
+              'slug': 'dark-green',
+              'mobishop_image_id': 72,
+            },
+            {'name': 'Red', 'slug': 'red', 'mobishop_image_id': 95},
+          ],
+        },
+      ],
+      'variations': [
+        {
+          'id': 123,
+          'attributes': [
+            {'name': 'اللون', 'taxonomy': 'pa_color', 'value': 'blue'},
+          ],
+        },
+      ],
+    }).toEntity();
+    final controller = ProductDetailController(
+      productId: product.id,
+      repository: ProductFakeCatalogRepository(product: product),
+    );
+    addTearDown(controller.dispose);
+    await controller.load();
+    await tester.pump();
+    final group = controller.optionGroups.single;
+    expect(controller.isOptionAvailable(group.key, 'dark-green'), isFalse);
+    expect(controller.imageForOption(group.key, 'red'), isNull);
+    expect(controller.isOptionAvailable(group.key, 'blue'), isTrue);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ProductOptionTiles(controller: controller, group: group),
+        ),
+      ),
+    );
+    final unavailable = find.byKey(
+      const Key('product-option-pa_color-dark-green'),
+    );
+    final label = find.byKey(
+      const Key('product-color-name-pa_color-dark-green'),
+    );
+    expect(tester.widget<Text>(label).data, 'Dark green');
+    expect(
+      tester.getRect(label).top,
+      greaterThan(tester.getRect(unavailable).bottom),
+    );
+    final disabled = find.descendant(
+      of: unavailable,
+      matching: find.byType(UnavailableProductOption),
+    );
+    expect(
+      tester.widget<UnavailableProductOption>(disabled).desaturate,
+      isTrue,
+    );
+    final photo = find.descendant(
+      of: disabled,
+      matching: find.byType(AppNetworkImage),
+    );
+    expect(
+      tester.widget<AppNetworkImage>(photo).imageUrl,
+      'https://example.org/green-small.jpg',
+    );
+    await tester.tap(unavailable);
+    await tester.tap(label);
+    expect(controller.selectedAttributes, isEmpty);
+    expect(controller.canAddToCart, isFalse);
+    await tester.tap(find.byKey(const Key('product-option-pa_color-blue')));
+    expect(controller.selectedVariation?.id, 123);
+    expect(tester.takeException(), isNull);
+  });
+
   for (final direction in TextDirection.values) {
     testWidgets(
       'photo captions stay on one line and clear on press $direction',
