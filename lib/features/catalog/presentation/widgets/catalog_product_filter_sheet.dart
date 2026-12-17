@@ -20,6 +20,7 @@ class CatalogProductFilterSheet extends StatefulWidget {
     this.availableSizes = const [],
     this.availableColors = const [],
     this.loadOptions,
+    this.brandSource,
     super.key,
   });
 
@@ -28,6 +29,7 @@ class CatalogProductFilterSheet extends StatefulWidget {
   final String minimumAvailableMinor;
   final String maximumAvailableMinor;
   final List<StoreBrand> brands;
+  final CatalogProductListController? brandSource;
   final bool showPrice;
   final bool showSale;
   final bool showBrand;
@@ -44,6 +46,7 @@ class CatalogProductFilterSheet extends StatefulWidget {
     required String maximumAvailableMinor,
     required List<StoreBrand> brands,
     Future<List<StoreBrand>>? pendingBrands,
+    CatalogProductListController? brandSource,
     bool showPrice = true,
     bool showSale = true,
     bool showBrand = true,
@@ -63,6 +66,7 @@ class CatalogProductFilterSheet extends StatefulWidget {
       minimumAvailableMinor: minimumAvailableMinor,
       maximumAvailableMinor: maximumAvailableMinor,
       brands: availableBrands,
+      brandSource: brandSource,
       showPrice: showPrice,
       showSale: showSale,
       showBrand: showBrand,
@@ -73,11 +77,17 @@ class CatalogProductFilterSheet extends StatefulWidget {
       availableColors: availableColors,
       loadOptions: loadOptions,
     );
+    Widget withScope(List<StoreBrand> directory) => brandSource == null
+        ? sheet(directory)
+        : ListenableBuilder(
+            listenable: brandSource,
+            builder: (_, _) => sheet(directory),
+          );
     Widget content() => pendingBrands == null
-        ? sheet(brands)
+        ? withScope(brands)
         : FutureBuilder<List<StoreBrand>>(
             future: pendingBrands,
-            builder: (_, snapshot) => sheet(snapshot.data ?? brands),
+            builder: (_, snapshot) => withScope(snapshot.data ?? brands),
           );
     if (sidePanel) {
       return showGeneralDialog<CatalogProductFilters>(
@@ -167,6 +177,20 @@ class _CatalogProductFilterSheetState extends State<CatalogProductFilterSheet> {
   late final TextEditingController _maximumController;
   late bool _onSaleOnly;
   int? _brandId;
+  late String _brandLabel;
+  Set<int>? _sizeBrandIds;
+
+  Future<void> _loadSizeBrands() async {
+    final source = widget.brandSource;
+    if (source == null || !source.state.filters.hasSize) return;
+    final state = source.state;
+    if (!state.isInitialLoading && state.items.length == state.totalItems) {
+      return;
+    }
+    final ids = await source.brandsForSelectedSizes();
+    if (mounted && ids != null) setState(() => _sizeBrandIds = ids);
+  }
+
   String? _rangeError;
   late List<CatalogSizeOption> _sizes, _colors;
   late List<CatalogTagOption> _tags;
@@ -213,9 +237,11 @@ class _CatalogProductFilterSheetState extends State<CatalogProductFilterSheet> {
     );
     _onSaleOnly = widget.initialFilters.onSaleOnly;
     _brandId = widget.initialFilters.brandId;
+    _brandLabel = widget.initialFilters.brandLabel;
     _sizes = [...widget.initialFilters.sizes];
     _colors = [...widget.initialFilters.colors];
     _tags = [...widget.initialFilters.tags];
+    _loadSizeBrands();
     _loadOptions();
   }
 
@@ -231,10 +257,10 @@ class _CatalogProductFilterSheetState extends State<CatalogProductFilterSheet> {
     final CatalogCopy copy = CatalogCopy.of(context);
     final ThemeData theme = Theme.of(context);
     final ui = AppUiControlsScope.of(context);
-    final brands = {
-      for (final brand in [...widget.brands, ..._options.brands])
-        brand.id: brand,
-    }.values.toList();
+    final brands = _brandChoices();
+    final selected = _brandId;
+    final missingSelection =
+        selected != null && !brands.any((brand) => brand.id == selected);
     final String minimumAvailable = _minorToDecimal(
       widget.minimumAvailableMinor,
       widget.currencyMinorUnit,
@@ -276,14 +302,12 @@ class _CatalogProductFilterSheetState extends State<CatalogProductFilterSheet> {
                     _onSaleOnly = value;
                   }),
                 ),
-              if (widget.showBrand && brands.isNotEmpty) ...<Widget>[
+              if (widget.showBrand &&
+                  (brands.isNotEmpty || missingSelection)) ...<Widget>[
                 const SizedBox(height: 8),
                 DropdownButtonFormField<int?>(
                   key: const Key('catalog-brand-filter'),
-                  initialValue:
-                      brands.any((StoreBrand brand) => brand.id == _brandId)
-                      ? _brandId
-                      : null,
+                  initialValue: selected,
                   isExpanded: true,
                   decoration: InputDecoration(
                     labelText: copy.brand,
@@ -294,6 +318,15 @@ class _CatalogProductFilterSheetState extends State<CatalogProductFilterSheet> {
                       value: null,
                       child: Text(copy.allBrands),
                     ),
+                    // Keep an applied filter removable even after stock changes.
+                    if (missingSelection)
+                      DropdownMenuItem<int?>(
+                        value: selected,
+                        enabled: false,
+                        child: Text(
+                          _brandLabel.isEmpty ? '#$selected' : _brandLabel,
+                        ),
+                      ),
                     ...brands.map(
                       (StoreBrand brand) => DropdownMenuItem<int?>(
                         value: brand.id,
@@ -307,6 +340,9 @@ class _CatalogProductFilterSheetState extends State<CatalogProductFilterSheet> {
                   ],
                   onChanged: (int? value) => setState(() {
                     _brandId = value;
+                    _brandLabel = value == null
+                        ? ''
+                        : brands.firstWhere((brand) => brand.id == value).name;
                   }),
                 ),
               ],
@@ -487,7 +523,7 @@ class _CatalogProductFilterSheetState extends State<CatalogProductFilterSheet> {
         minimumPriceMinor: minimum,
         maximumPriceMinor: maximum,
         brandId: _brandId,
-        brandLabel: _selectedBrandLabel(),
+        brandLabel: _brandLabel,
         sizes: _sizes,
         colors: _colors,
         tags: _tags,
@@ -495,13 +531,53 @@ class _CatalogProductFilterSheetState extends State<CatalogProductFilterSheet> {
     );
   }
 
-  String _selectedBrandLabel() {
-    for (final StoreBrand brand in widget.brands) {
-      if (brand.id == _brandId) {
-        return brand.name;
+  List<StoreBrand> _brandChoices() {
+    // Both the preloaded directory and the preview metadata can be store-wide.
+    final directory = {
+      for (final brand in [...widget.brands, ..._options.brands])
+        brand.id: brand,
+    };
+    final source = widget.brandSource;
+    if (source == null) return directory.values.toList();
+    final state = source.state;
+    final request = source.request;
+    if (source.effectiveCategoryId == null &&
+        request.brandId == null &&
+        request.tagId == null &&
+        request.collection.isEmpty &&
+        state.search.trim().isEmpty &&
+        state.filters.isEmpty) {
+      return directory.values.toList();
+    }
+
+    final loaded = <int, StoreBrand>{};
+    for (final product in state.items) {
+      if (!product.isInStock) continue;
+      for (final brand in product.brands) {
+        final name = catalogFilterLabel(brand.name);
+        if (brand.id > 0 && name.isNotEmpty) {
+          loaded[brand.id] = StoreBrand(
+            id: brand.id,
+            name: name,
+            slug: brand.slug,
+          );
+        }
       }
     }
-    return '';
+    // Keep the brand list scoped even while counts for later pages load.
+    final counts = state.filters.hasSize
+        ? _sizeBrandIds
+        : state.filterData?.availableBrandIds;
+    final choices = <StoreBrand>[];
+    for (final id in counts ?? loaded.keys) {
+      if (request.brandId != null && request.brandId != id) continue;
+      final brand = directory[id] ?? loaded[id];
+      if (brand != null) choices.add(brand);
+    }
+    choices.sort(
+      (a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()),
+    );
+    return choices;
   }
 }
 

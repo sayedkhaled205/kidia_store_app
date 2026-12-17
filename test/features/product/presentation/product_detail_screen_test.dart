@@ -7,6 +7,7 @@ import 'package:mobishop_store_app/features/catalog/domain/queries/catalog_produ
 import '../../../support/viewport_rotation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:mobishop_store_app/core/commerce/commerce_connection.dart';
 import 'package:mobishop_store_app/core/config/app_config.dart';
 import 'package:mobishop_store_app/features/catalog/domain/entities/catalog_image.dart';
@@ -1812,7 +1813,7 @@ void main() {
       name: 'Share Dress',
       slug: 'share-dress',
       type: 'simple',
-      permalink: Uri.parse('https://shop.example.com/product/share-dress'),
+      permalink: Uri.parse('https://shop.example.com/product/فستان-جميل/'),
       prices: testMoney,
       isPurchasable: true,
       isInStock: true,
@@ -1842,6 +1843,30 @@ void main() {
     expect(find.byKey(const Key('share-messenger')), findsOneWidget);
     expect(find.byKey(const Key('share-copy-link')), findsOneWidget);
     expect(find.byKey(const Key('share-more')), findsOneWidget);
+    String? copied;
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') {
+        copied = (call.arguments as Map)['text'] as String;
+      }
+      return null;
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+    );
+    await tester.tap(find.byKey(const Key('share-copy-link')));
+    await tester.pump();
+    final sameStore =
+        AppConfig.apiBaseUrl == 'https://shop.example.com' &&
+        AppConfig.commercePlatform == CommercePlatform.wooCommerce;
+    expect(
+      copied,
+      sameStore
+          ? const bool.fromEnvironment('STORE_PRODUCT_APP_LINKS')
+                ? 'https://shop.example.com/app/product/88'
+                : 'https://shop.example.com/?p=88'
+          : shareProduct.permalink.toString(),
+    );
     for (final Key key in const <Key>[
       Key('share-copy-link'),
       Key('share-more'),

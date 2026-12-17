@@ -33,6 +33,8 @@ const _product = CatalogProduct(
   slug: 'jacket',
   sku: 'JK42',
   type: 'variable',
+  isInStock: true,
+  brands: [CatalogCategory(id: 10, name: 'Cloud', slug: 'cloud')],
   prices: wishlistMoney,
   attributes: [
     CatalogProductAttribute(

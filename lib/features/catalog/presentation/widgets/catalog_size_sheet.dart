@@ -17,6 +17,8 @@ abstract final class CatalogSizeSheet {
         : selectedFilters.sizes;
     Widget optionsPanel(List<CatalogSizeOption> values) => _CatalogOptionPanel(
       options: values,
+      activeColors: colors ? const [] : selectedFilters.colors,
+      loadAllColors: sizeOptionsSource?.sizesAcrossColors,
       initialSelection: initialSelection,
       colors: colors,
       showTitle: !belowToolbar,
@@ -45,7 +47,11 @@ abstract final class CatalogSizeSheet {
 }
 
 class CatalogSizeSelection {
-  const CatalogSizeSelection({this.options = const []});
+  const CatalogSizeSelection({
+    this.options = const [],
+    this.clearColors = false,
+  });
+  final bool clearColors;
   final List<CatalogSizeOption> options;
 }
 
@@ -53,11 +59,15 @@ class _CatalogOptionPanel extends StatefulWidget {
   const _CatalogOptionPanel({
     required this.options,
     required this.initialSelection,
+    required this.activeColors,
+    required this.loadAllColors,
     required this.colors,
     required this.showTitle,
   });
   final List<CatalogSizeOption> options;
   final List<CatalogSizeOption> initialSelection;
+  final List<CatalogSizeOption> activeColors;
+  final Future<List<CatalogSizeOption>?> Function()? loadAllColors;
   final bool colors;
   final bool showTitle;
   @override
@@ -65,6 +75,24 @@ class _CatalogOptionPanel extends StatefulWidget {
 }
 
 class _CatalogOptionPanelState extends State<_CatalogOptionPanel> {
+  List<CatalogSizeOption>? _allColors;
+  bool _loading = false;
+  bool _failed = false;
+
+  Future<void> _showAllColors() async {
+    setState(() {
+      _loading = true;
+      _failed = false;
+    });
+    final sizes = await widget.loadAllColors!();
+    if (!mounted) return;
+    setState(() {
+      _loading = false;
+      _failed = sizes == null;
+      _allColors = sizes;
+    });
+  }
+
   late final Map<String, CatalogSizeOption> _selected = {
     for (final option in widget.initialSelection) option.key: option,
   };
@@ -72,14 +100,15 @@ class _CatalogOptionPanelState extends State<_CatalogOptionPanel> {
   Widget build(BuildContext context) {
     final copy = CatalogCopy.of(context);
     final theme = Theme.of(context);
+    final available = _allColors ?? widget.options;
     final offered = {
       for (final option in widget.initialSelection) option.key,
-      for (final option in widget.options) option.key,
+      for (final option in available) option.key,
     };
     final options = <String, CatalogSizeOption>{
       for (final option in widget.initialSelection) option.key: option,
       for (final option in _selected.values) option.key: option,
-      for (final option in widget.options) option.key: option,
+      for (final option in available) option.key: option,
     }.values;
     final prefix = widget.colors ? 'catalog-color' : 'catalog-size';
     Widget chipGroup({required List<Widget> children}) {
@@ -124,6 +153,30 @@ class _CatalogOptionPanelState extends State<_CatalogOptionPanel> {
                 ),
                 const SizedBox(height: 8),
               ],
+              if (widget.activeColors.isNotEmpty &&
+                  widget.loadAllColors != null)
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        _allColors != null
+                            ? copy.allColors
+                            : widget.activeColors
+                                  .map((color) => color.label)
+                                  .join(', '),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    if (_allColors == null)
+                      TextButton(
+                        key: const Key('catalog-size-all-colors'),
+                        onPressed: _loading ? null : _showAllColors,
+                        child: Text(_failed ? copy.retry : copy.allColors),
+                      ),
+                  ],
+                ),
+              if (_loading) const LinearProgressIndicator(),
               Flexible(
                 child: SingleChildScrollView(
                   child: options.isEmpty
@@ -236,11 +289,14 @@ class _CatalogOptionPanelState extends State<_CatalogOptionPanel> {
                     child: FilledButton(
                       key: Key('$prefix-apply'),
                       style: buttonStyle,
-                      onPressed: () => Navigator.of(context).pop(
-                        CatalogSizeSelection(
-                          options: List.unmodifiable(_selected.values),
-                        ),
-                      ),
+                      onPressed: _loading
+                          ? null
+                          : () => Navigator.of(context).pop(
+                              CatalogSizeSelection(
+                                clearColors: _allColors != null,
+                                options: List.unmodifiable(_selected.values),
+                              ),
+                            ),
                       child: Text(copy.apply),
                     ),
                   ),
@@ -254,13 +310,23 @@ class _CatalogOptionPanelState extends State<_CatalogOptionPanel> {
   }
 
   Color? _color(String label) => switch (label.trim().toLowerCase()) {
-    'red' || 'ط·آ£ط·آ­ط¸â€¦ط·آ±' || 'ط·آ§ط·آ­ط¸â€¦ط·آ±' => const Color(0xFFE47782),
+    'red' ||
+    'ط·آ£ط·آ­ط¸â€¦ط·آ±' ||
+    'ط·آ§ط·آ­ط¸â€¦ط·آ±' => const Color(0xFFE47782),
     'orange' || 'ط·آ¨ط·آ±ط·ع¾ط¸â€ڑط·آ§ط¸â€‍ط¸ظ¹' => const Color(0xFFEBA24E),
-    'pink' || 'ط¸ث†ط·آ±ط·آ¯ط¸ظ¹' || 'ط·آ¨ط¸ظ¹ط¸â€ ط¸ئ’' => const Color(0xFFDA88B8),
+    'pink' ||
+    'ط¸ث†ط·آ±ط·آ¯ط¸ظ¹' ||
+    'ط·آ¨ط¸ظ¹ط¸â€ ط¸ئ’' => const Color(0xFFDA88B8),
     'brown' || 'ط·آ¨ط¸â€ ط¸ظ¹' => const Color(0xFFAA7662),
-    'yellow' || 'ط·آ£ط·آµط¸ظ¾ط·آ±' || 'ط·آ§ط·آµط¸ظ¾ط·آ±' => const Color(0xFFE5CC63),
-    'blue' || 'ط·آ£ط·آ²ط·آ±ط¸â€ڑ' || 'ط·آ§ط·آ²ط·آ±ط¸â€ڑ' => const Color(0xFF83ADD6),
-    'green' || 'ط·آ£ط·آ®ط·آ¶ط·آ±' || 'ط·آ§ط·آ®ط·آ¶ط·آ±' => const Color(0xFF85B995),
+    'yellow' ||
+    'ط·آ£ط·آµط¸ظ¾ط·آ±' ||
+    'ط·آ§ط·آµط¸ظ¾ط·آ±' => const Color(0xFFE5CC63),
+    'blue' ||
+    'ط·آ£ط·آ²ط·آ±ط¸â€ڑ' ||
+    'ط·آ§ط·آ²ط·آ±ط¸â€ڑ' => const Color(0xFF83ADD6),
+    'green' ||
+    'ط·آ£ط·آ®ط·آ¶ط·آ±' ||
+    'ط·آ§ط·آ®ط·آ¶ط·آ±' => const Color(0xFF85B995),
     'white' || 'ط·آ£ط·آ¨ط¸ظ¹ط·آ¶' || 'ط·آ§ط·آ¨ط¸ظ¹ط·آ¶' => Colors.white,
     'black' || 'ط·آ£ط·آ³ط¸ث†ط·آ¯' || 'ط·آ§ط·آ³ط¸ث†ط·آ¯' => Colors.black,
     'grey' || 'gray' || 'ط·آ±ط¸â€¦ط·آ§ط·آ¯ط¸ظ¹' => Colors.grey,

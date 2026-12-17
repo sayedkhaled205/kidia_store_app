@@ -10,6 +10,7 @@ class CatalogFilterDataModel extends CatalogFilterData {
     super.ratingCounts,
     super.stockCounts,
     super.availableSizes,
+    super.availableBrandIds,
   });
 
   factory CatalogFilterDataModel.fromJson(Map<String, dynamic> json) {
@@ -22,6 +23,7 @@ class CatalogFilterDataModel extends CatalogFilterData {
       attributeCounts: _attributeCounts(json['attribute_counts']),
       ratingCounts: _ratingCounts(json['rating_counts']),
       stockCounts: _stockCounts(json['stock_status_counts']),
+      availableBrandIds: _brandIds(json['taxonomy_counts']),
       availableSizes: json['available_sizes'] is List
           ? CatalogFilterOptions.fromJson({
               'sizes': json['available_sizes'],
@@ -38,7 +40,21 @@ class CatalogFilterDataModel extends CatalogFilterData {
       ratingCounts: ratingCounts,
       stockCounts: stockCounts,
       availableSizes: availableSizes,
+      availableBrandIds: availableBrandIds,
     );
+  }
+
+  static Set<int>? _brandIds(dynamic rows) {
+    if (rows is! List) return null;
+    final ids = <int>{};
+    for (final row in rows) {
+      final item = CatalogJson.object(row);
+      final id = CatalogJson.integer(item?['term']);
+      if (id > 0 && CatalogJson.integer(item?['count']) > 0) {
+        ids.add(id);
+      }
+    }
+    return Set.unmodifiable(ids);
   }
 
   static List<CatalogAttributeCount> _attributeCounts(dynamic value) {

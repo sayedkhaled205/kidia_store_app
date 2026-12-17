@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mobishop_store_app/core/network/store_api_client.dart';
+import 'package:mobishop_store_app/core/network/store_api_exception.dart';
 import 'package:mobishop_store_app/features/catalog/data/datasources/catalog_remote_data_source.dart';
 import 'package:mobishop_store_app/features/catalog/domain/queries/catalog_category_query.dart';
 import 'package:mobishop_store_app/features/catalog/domain/queries/catalog_product_query.dart';
@@ -76,71 +77,73 @@ void main() {
       },
     );
 
-    test('Home pages project only card fields without losing prices or images',
-        () async {
-      final client = _FakeStoreApiClient(
-        response: const StoreApiResponse(
-          data: [
-            {
-              'id': 34,
-              'name': 'Sale card',
-              'prices': {
-                'price': '16600',
-                'regular_price': '19500',
-                'currency_code': 'EGP',
-                'currency_minor_unit': 2,
-              },
-              'is_in_stock': true,
-              'images': [
-                {'src': 'https://example.com/item-1.jpg'},
-                {'src': 'https://example.com/item-2.jpg'},
-              ],
-              'extensions': {
-                'mobishop_cms': {
-                  'brands': [
-                    {'id': 37, 'name': 'Kidia', 'slug': 'kidia'},
-                  ],
+    test(
+      'Home pages project only card fields without losing prices or images',
+      () async {
+        final client = _FakeStoreApiClient(
+          response: const StoreApiResponse(
+            data: [
+              {
+                'id': 34,
+                'name': 'Sale card',
+                'prices': {
+                  'price': '16600',
+                  'regular_price': '19500',
+                  'currency_code': 'EGP',
+                  'currency_minor_unit': 2,
+                },
+                'is_in_stock': true,
+                'images': [
+                  {'src': 'https://example.com/item-1.jpg'},
+                  {'src': 'https://example.com/item-2.jpg'},
+                ],
+                'extensions': {
+                  'mobishop_cms': {
+                    'brands': [
+                      {'id': 37, 'name': 'Kidia', 'slug': 'kidia'},
+                    ],
+                  },
                 },
               },
+            ],
+            headers: {
+              'x-wp-total': ['30'],
+              'x-wp-totalpages': ['3'],
             },
-          ],
-          headers: {
-            'x-wp-total': ['30'],
-            'x-wp-totalpages': ['3'],
-          },
-        ),
-      );
-      final source = StoreApiCatalogRemoteDataSource(client);
-      for (final page in [1, 2]) {
-        final result = await source.fetchProducts(
-          CatalogProductQuery(
-            homeCardsOnly: true,
-            page: page,
-            perPage: 12,
-            onSale: true,
-            brandIds: [37],
-            sort: CatalogSort.newest,
           ),
         );
-        expect(client.lastQuery, {
-          'page': page,
-          'per_page': 12,
-          'on_sale': true,
-          'brand': '37',
-          'orderby': 'date',
-          'order': 'desc',
-          '_fields':
-              'id,name,prices,images,is_in_stock,average_rating,review_count,brands,extensions',
-        });
-        final product = result.items.single;
-        expect(result.hasNextPage, isTrue);
-        expect(product.prices.priceMinor, '16600');
-        expect(product.prices.regularPriceMinor, '19500');
-        expect(product.images, hasLength(2));
-        expect(product.brands.single.id, 37);
-        expect(product.isInStock, isTrue);
-      }
-    });
+        final source = StoreApiCatalogRemoteDataSource(client);
+        for (final page in [1, 2]) {
+          final result = await source.fetchProducts(
+            CatalogProductQuery(
+              homeCardsOnly: true,
+              page: page,
+              perPage: 12,
+              onSale: true,
+              brandIds: [37],
+              sort: CatalogSort.newest,
+            ),
+          );
+          expect(client.lastQuery, {
+            'page': page,
+            'per_page': 12,
+            'on_sale': true,
+            'brand': '37',
+            'orderby': 'date',
+            'order': 'desc',
+            '_fields':
+                'id,name,prices,images,is_in_stock,average_rating,review_count,brands,extensions',
+          });
+          final product = result.items.single;
+          expect(result.hasNextPage, isTrue);
+          expect(product.prices.priceMinor, '16600');
+          expect(product.prices.regularPriceMinor, '19500');
+          expect(product.images, hasLength(2));
+          expect(product.brands.single.id, 37);
+          expect(product.isInStock, isTrue);
+        }
+      },
+    );
 
     test('parses categories from the CMS category page builder', () async {
       final _FakeStoreApiClient client = _FakeStoreApiClient(
@@ -210,6 +213,8 @@ void main() {
         expect(client.lastQuery?['category'], '2');
         expect(client.lastQuery?['calculate_price_range'], isTrue);
         expect(client.lastQuery?['mobishop_available_sizes'], isTrue);
+        expect(client.lastQuery?['calculate_taxonomy_counts'], 'product_brand');
+        expect(client.lastQuery?['stock_status[]'], ['instock']);
         expect(client.lastQuery?['calculate_rating_counts'], isFalse);
         expect(client.lastQuery?['calculate_stock_status_counts'], isFalse);
         expect(
@@ -220,6 +225,65 @@ void main() {
           client.lastQuery?['calculate_attribute_counts[1][taxonomy]'],
           'pa_color',
         );
+      },
+    );
+
+    test(
+      'brand counts follow tag scope and skip an unrestricted request',
+      () async {
+        final client = _FakeStoreApiClient(
+          response: const StoreApiResponse(
+            data: {
+              'taxonomy_counts': [
+                {'term': 297, 'count': 6},
+                {'term': 6, 'count': 0},
+              ],
+            },
+          ),
+        );
+        final source = StoreApiCatalogRemoteDataSource(client);
+        final result = await source.fetchFilterData(
+          CatalogProductQuery(tagIds: [1107]),
+        );
+        expect(client.lastQuery?['tag'], '1107');
+        expect(client.lastQuery?['calculate_taxonomy_counts'], 'product_brand');
+        expect(result.toEntity().availableBrandIds, {297});
+        await source.fetchFilterData(CatalogProductQuery());
+        expect(
+          client.lastQuery?.containsKey('calculate_taxonomy_counts'),
+          isFalse,
+        );
+        expect(client.lastQuery?.containsKey('stock_status[]'), isFalse);
+      },
+    );
+
+    test(
+      'unsupported brand facets preserve size metadata without retrying outages',
+      () async {
+        final legacy = _LegacyBrandClient(400);
+        final query = CatalogProductQuery(categoryIds: [44]);
+        final result = await StoreApiCatalogRemoteDataSource(
+          legacy,
+        ).fetchFilterData(query);
+        expect(result.availableSizes, isEmpty);
+        expect(result.availableBrandIds, isNull);
+        expect(legacy.queries, hasLength(2));
+        expect(
+          legacy.queries.first['calculate_taxonomy_counts'],
+          'product_brand',
+        );
+        expect(
+          legacy.queries.last.containsKey('calculate_taxonomy_counts'),
+          isFalse,
+        );
+        expect(legacy.queries.last['category'], '44');
+        expect(legacy.queries.last['mobishop_available_sizes'], isTrue);
+        final failure = _LegacyBrandClient(502);
+        await expectLater(
+          StoreApiCatalogRemoteDataSource(failure).fetchFilterData(query),
+          throwsA(isA<StoreApiException>()),
+        );
+        expect(failure.queries, hasLength(1));
       },
     );
 
@@ -329,5 +393,27 @@ class _FallbackCategoryClient implements StoreApiClient {
         <String, dynamic>{'id': 8, 'name': 'Fallback', 'slug': 'fallback'},
       ],
     );
+  }
+}
+
+class _LegacyBrandClient implements StoreApiClient {
+  _LegacyBrandClient(this.status);
+  final int status;
+  final queries = <Map<String, dynamic>>[];
+
+  @override
+  Future<StoreApiResponse> get(
+    String path, {
+    Map<String, dynamic>? queryParameters,
+  }) async {
+    queries.add(queryParameters!);
+    if (queries.length == 1) {
+      throw StoreApiException(
+        kind: StoreApiFailureKind.server,
+        message: 'Fixture',
+        statusCode: status,
+      );
+    }
+    return const StoreApiResponse(data: {'available_sizes': []});
   }
 }

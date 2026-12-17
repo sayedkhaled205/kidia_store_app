@@ -1,9 +1,79 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:mobishop_store_app/features/brands/domain/entities/store_brand.dart';
+import 'package:mobishop_store_app/features/catalog/domain/entities/catalog_category.dart';
+import 'package:mobishop_store_app/features/catalog/domain/entities/catalog_filter_data.dart';
+import 'package:mobishop_store_app/features/catalog/domain/entities/catalog_page.dart';
+import 'package:mobishop_store_app/features/catalog/domain/entities/catalog_product.dart';
+import 'package:mobishop_store_app/features/catalog/domain/queries/catalog_product_query.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mobishop_store_app/core/app_design/app_ui_controls.dart';
 import 'package:mobishop_store_app/features/catalog/presentation/controllers/catalog_product_list_controller.dart';
 import 'package:mobishop_store_app/features/catalog/presentation/widgets/catalog_product_filter_sheet.dart';
+
+import '../../wishlist/support/wishlist_test_data.dart';
+
+class _ScopedRepository extends FakeWishlistCatalogRepository {
+  _ScopedRepository()
+    : super(
+        onGetProducts: (_) async => catalogPage([
+          const CatalogProduct(
+            id: 1,
+            name: 'Boots',
+            slug: 'boots',
+            type: 'variable',
+            prices: wishlistMoney,
+            isInStock: true,
+            brands: [CatalogCategory(id: 11, name: 'Boot brand', slug: 'boot')],
+          ),
+          const CatalogProduct(
+            id: 2,
+            name: 'Sold out',
+            slug: 'out',
+            type: 'simple',
+            prices: wishlistMoney,
+            brands: [CatalogCategory(id: 12, name: 'Unavailable', slug: 'out')],
+          ),
+        ]),
+      );
+  final metadata = Completer<CatalogFilterData>();
+  @override
+  Future<CatalogFilterData> getFilterData(
+    CatalogProductQuery query, {
+    Iterable<String> attributeTaxonomies = const [],
+  }) => metadata.future;
+}
+
+class _PagedBrands extends _ScopedRepository {
+  @override
+  Future<CatalogPage<CatalogProduct>> getProducts(
+    CatalogProductQuery query,
+  ) async {
+    final first = await super.getProducts(query);
+    return CatalogPage(
+      items: first.items,
+      page: 1,
+      perPage: 2,
+      totalItems: 4,
+      totalPages: 2,
+    );
+  }
+
+  @override
+  Future<CatalogFilterData> getFilterData(
+    CatalogProductQuery query, {
+    Iterable<String> attributeTaxonomies = const [],
+  }) async {
+    if (query.attributes.isEmpty) {
+      return const CatalogFilterData(availableBrandIds: {11, 12, 13});
+    }
+    expect(query.attributes.single.terms, contains('4y'));
+    expect(query.tagIds, [42]);
+    return const CatalogFilterData(availableBrandIds: {11, 13});
+  }
+}
 
 const size = CatalogSizeOption(taxonomy: 'pa_المقاس', term: '4y', label: '4Y');
 const color = CatalogSizeOption(
@@ -24,6 +94,7 @@ Future<void> open(
   double scale = 1,
   bool disableAnimations = false,
   bool showSizes = true,
+  CatalogProductListController? source,
   CatalogProductFilters initial = const CatalogProductFilters(),
   Future<CatalogFilterOptions> Function()? load,
   ValueChanged<CatalogProductFilters?>? result,
@@ -65,6 +136,7 @@ Future<void> open(
                 minimumAvailableMinor: '100',
                 maximumAvailableMinor: '100000',
                 brands: const [],
+                brandSource: source,
                 sidePanel: true,
                 showSizes: showSizes,
                 loadOptions: load ?? () async => options,
@@ -87,6 +159,103 @@ Future<void> tap(WidgetTester tester, Finder finder) async {
 }
 
 void main() {
+  const globalOptions = CatalogFilterOptions(
+    brands: [
+      StoreBrand(id: 12, name: 'Unavailable', slug: 'out'),
+      StoreBrand(id: 13, name: 'Another page', slug: 'next'),
+    ],
+  );
+  testWidgets('selected size scopes brands beyond page one', (tester) async {
+    final source = CatalogProductListController(
+      _PagedBrands(),
+      request: const CatalogProductListRequest(
+        tagId: 42,
+        initialFilters: CatalogProductFilters(sizes: [size]),
+      ),
+    );
+    addTearDown(source.dispose);
+    await source.loadInitial();
+    await open(
+      tester,
+      source: source,
+      initial: source.state.filters,
+      load: () async => globalOptions,
+    );
+    await tester.pumpAndSettle();
+    final items = tester
+        .widget<DropdownButton<int?>>(
+          find.descendant(
+            of: find.byKey(const Key('catalog-brand-filter')),
+            matching: find.byType(DropdownButton<int?>),
+          ),
+        )
+        .items!;
+    expect(items.map((e) => e.value), unorderedEquals([null, 11, 13]));
+  });
+
+  testWidgets('tag shows stocked brands then uses late counts across pages', (
+    tester,
+  ) async {
+    final repo = _ScopedRepository();
+    final source = CatalogProductListController(
+      repo,
+      request: const CatalogProductListRequest(tagId: 1107),
+    );
+    addTearDown(source.dispose);
+    await source.loadInitial();
+    await open(tester, source: source, load: () async => globalOptions);
+    final dropdown = find.byKey(const Key('catalog-brand-filter'));
+    List<int?> choices() => tester
+        .widget<DropdownButton<int?>>(
+          find.descendant(
+            of: dropdown,
+            matching: find.byType(DropdownButton<int?>),
+          ),
+        )
+        .items!
+        .map((e) => e.value)
+        .toList();
+    expect(choices(), [null, 11]);
+    await tester.enterText(find.byKey(const Key('catalog-minimum-price')), '8');
+    repo.metadata.complete(
+      const CatalogFilterData(availableBrandIds: {11, 13}),
+    );
+    await tester.pumpAndSettle();
+    expect(choices(), [null, 13, 11]);
+    expect(find.text('8'), findsOneWidget);
+  });
+
+  testWidgets(
+    'empty counts suppress global and product brands while preserving reset',
+    (tester) async {
+      final repo = _ScopedRepository();
+      repo.metadata.complete(const CatalogFilterData(availableBrandIds: {}));
+      final source = CatalogProductListController(
+        repo,
+        request: const CatalogProductListRequest(categoryId: 42),
+      );
+      addTearDown(source.dispose);
+      await source.loadInitial();
+      await open(tester, source: source, load: () async => globalOptions);
+      expect(find.byKey(const Key('catalog-brand-filter')), findsNothing);
+      await tap(tester, find.byIcon(Icons.close));
+      CatalogProductFilters? result;
+      await open(
+        tester,
+        source: source,
+        load: () async => globalOptions,
+        initial: const CatalogProductFilters(
+          brandId: 11,
+          brandLabel: 'Boot brand',
+        ),
+        result: (filters) => result = filters,
+      );
+      expect(find.text('Boot brand'), findsOneWidget);
+      await tap(tester, find.text('Reset'));
+      expect(result?.hasBrand, isFalse);
+    },
+  );
+
   testWidgets('filter panel opens quickly and respects reduced motion', (
     tester,
   ) async {

@@ -2,6 +2,7 @@ import 'package:mobishop_store_app/features/catalog/domain/entities/catalog_filt
 import 'store_api_filter_options.dart';
 import 'package:mobishop_store_app/core/network/public_catalog_cache.dart';
 import 'package:mobishop_store_app/core/network/store_api_client.dart';
+import 'package:mobishop_store_app/core/network/store_api_exception.dart';
 import 'package:mobishop_store_app/features/catalog/data/models/catalog_category_model.dart';
 import 'package:mobishop_store_app/features/catalog/data/models/catalog_filter_data_model.dart';
 import 'package:mobishop_store_app/features/catalog/data/models/catalog_json.dart';
@@ -250,25 +251,47 @@ class StoreApiCatalogRemoteDataSource
       ..remove('page')
       ..remove('per_page')
       ..remove('orderby')
-      ..remove('order')
-      ..addAll(const <String, dynamic>{
-        'mobishop_available_sizes': true,
-        'calculate_price_range': true,
-        // The app uses price/attribute facets; these unused aggregates add work
-        // to every filter read. Product/variation stock checks are separate.
-        'calculate_rating_counts': false,
-        'calculate_stock_status_counts': false,
-      });
+      ..remove('order');
+    // The same collection read covers every matching page, including brands
+    // not yet represented in the grid. No additional directory query.
+    if (parameters.isNotEmpty) {
+      parameters['calculate_taxonomy_counts'] = 'product_brand';
+      parameters.putIfAbsent('stock_status[]', () => const ['instock']);
+    }
+    parameters.addAll(const <String, dynamic>{
+      'mobishop_available_sizes': true,
+      'calculate_price_range': true,
+      // The app uses price/attribute facets; these unused aggregates add work
+      // to every filter read. Product/variation stock checks are separate.
+      'calculate_rating_counts': false,
+      'calculate_stock_status_counts': false,
+    });
     for (int index = 0; index < requestedTaxonomies.length; index++) {
       parameters['calculate_attribute_counts[$index][taxonomy]'] =
           requestedTaxonomies[index];
       parameters['calculate_attribute_counts[$index][query_type]'] = 'or';
     }
 
-    final StoreApiResponse response = await _client.get(
-      _collectionDataPath,
-      queryParameters: parameters,
-    );
+    StoreApiResponse response;
+    try {
+      response = await _client.get(
+        _collectionDataPath,
+        queryParameters: parameters,
+      );
+    } on StoreApiException catch (error) {
+      // Older WooCommerce versions may reject the optional brand taxonomy.
+      if (error.statusCode != 400 ||
+          !parameters.containsKey('calculate_taxonomy_counts')) {
+        rethrow;
+      }
+      final legacy = Map<String, dynamic>.of(parameters)
+        ..remove('calculate_taxonomy_counts');
+      if (query.stock.isEmpty) legacy.remove('stock_status[]');
+      response = await _client.get(
+        _collectionDataPath,
+        queryParameters: legacy,
+      );
+    }
     final Map<String, dynamic>? json = CatalogJson.object(response.data);
     if (json == null) {
       throw const FormatException(
