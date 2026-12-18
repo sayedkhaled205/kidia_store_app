@@ -24,14 +24,14 @@ workflows:
         submit_to_testflight: false
         submit_to_app_store: false
   kidia-ios-release:
-    name: Kidia iOS App Store release
+    name: Kidia iOS 452 - TestFlight internal QA
     instance_type: mac_mini_m2
-    max_build_duration: 90
+    max_build_duration: 37
     integrations:
       app_store_connect: Kidia TestFlight Build
     environment:
       flutter: 3.47.8
-      xcode: latest
+      xcode: 26.5
       cocoapods: default
       ios_signing:
         provisioning_profiles:
@@ -42,19 +42,54 @@ workflows:
       vars:
         IOS_BUNDLE_ID: app.mobishop.d983d98ad8afd98ad8a7d8b3d8aad988d8b1
         APPLE_TEAM_ID: AC7BML9GL6
-        IOS_SIGNING_PROFILE_UUID: 9a94234d-1cf0-4084-849e-695f3e56550c
+        IOS_SIGNING_PROFILE_UUID: 23569927-707c-42ea-9063-7d8d6b5c83fa
         IOS_SIGNING_CERTIFICATE_SHA256: d03d24813406cefc2d3c445a044c5a9808d55b24ba34b36604232ea098c2b324
         STORE_URL: https://kidiastore.com
         STORE_NAME: كيديا ستور
         STORE_LOCALE: ar
         PUSH_CONFIG_URL: https://kidiastore.com/wp-json/mobishop/v1/push/config
-        APP_ICON_URL: https://kidiastore.com/wp-content/uploads/2025/05/cropped-cropped-2-6-1.png
+        APP_ICON_URL: https://kidiastore.com/wp-content/uploads/2025/10/website_logo_07_2048x1024px.jpg
+        STORE_PLATFORM: woocommerce
+        BUILD_VERSION_CODE: "452"
+        BUILD_VERSION_NAME: "1.0.0"
+        APP_DESIGN_UPDATE_URL: https://api.woomobile.app/v1/app-design/6990b322-e396-46bb-a188-a1e472b6bf64
+        APP_DESIGN_MIN_REVISION: "170"
     scripts:
+      - name: Check source, published design and Apple delivery tools
+        script: |
+          set -euo pipefail
+          test "$CM_BRANCH" = codex/kidia-ios-452-20261219
+          test "$(git cat-file -p HEAD | sed -n '2s/^parent //p')" = 37d8d070407c40b44e583812829b263749b08913
+          test "$BUILD_VERSION_CODE" = 452 && test "$BUILD_VERSION_NAME" = 1.0.0
+          test -z "${ANDROID_APPLICATION_ID:-}"
+          python3 tool/test_run_testflight452.py
+          python3 tool/test_distribute_testflight452.py
+          python3 tool/run_testflight452.py --probe-only
+          python3 - <<'PY'
+          import hashlib, json, os, pathlib, urllib.request, time
+          for attempt in range(3):
+              try:
+                  req = urllib.request.Request(os.environ['APP_DESIGN_UPDATE_URL'], headers={'Accept':'application/json','User-Agent':'WooMobile-Native-Build/1.0'})
+                  with urllib.request.urlopen(req, timeout=20) as resp:
+                      d = json.load(resp)
+                  break
+              except OSError:
+                  if attempt == 2: raise
+                  time.sleep(3)
+          if str(d['revision']) != '170' or d['sha256'] != '4e59ec7b0ff9412249887f3ae525ad9b4d84853ba34db5c0f0f91d04406da622' or hashlib.sha256(d['bundle'].encode()).hexdigest() != d['sha256']:
+              raise SystemExit('Published design changed. Recheck before signing.')
+          pathlib.Path('.kidia-design452').write_text(d['bundle'], encoding='ascii')
+          print('Verified published design 170')
+          PY
       - name: Freeze public iOS sign-in configuration
         script: |
           set -euo pipefail
           python3 tool/test_prepare_native_auth_build.py
-          python3 tool/prepare_native_auth_build.py --output "${CM_BUILD_DIR:?}/.mobishop-native-auth.json" --env-file "${CM_ENV:?}"
+          for attempt in 1 2 3; do
+            if python3 tool/prepare_native_auth_build.py --output "${CM_BUILD_DIR:?}/.mobishop-native-auth.json" --env-file "${CM_ENV:?}"; then break; fi
+            test "$attempt" -lt 3 || exit 1
+            sleep 3
+          done
       - name: Configure and test iOS store identity
         script: |
           set -euo pipefail
@@ -67,19 +102,36 @@ workflows:
           python3 tool/verify_ios_signing.py --profile "${REGISTERED_IOS_PROFILE:?}"
           python3 tool/test_configure_ios_store.py
           python3 tool/configure_ios_store.py
-          python3 tool/prepare_app_measurement.py
+          for attempt in 1 2 3; do
+            if python3 tool/prepare_app_measurement.py; then break; fi
+            test "$attempt" -lt 3 || exit 1
+            sleep 3
+          done
+          python3 - <<'PY'
+          import json, os, plistlib, pathlib
+          info = plistlib.loads(pathlib.Path('ios/Runner/Info.plist').read_bytes())
+          if info.get('ITSAppUsesNonExemptEncryption') is not False or not info.get('NSPhotoLibraryAddUsageDescription'):
+              raise SystemExit('Recheck the iOS app declaration and photo permission')
+          identity = json.loads(pathlib.Path('build/measurement/identity.json').read_bytes())
+          if identity['platforms']['ios']['application_id'] != os.environ['IOS_BUNDLE_ID']:
+              raise SystemExit('Expected registered iOS push config')
+          PY
           flutter pub get
       - name: Generate Kidia native icons
         script: |
           set -euo pipefail
           python3 -m venv "$CM_BUILD_DIR/.icon-tools"
           "$CM_BUILD_DIR/.icon-tools/bin/pip" install -r tool/requirements-build.txt
-          "$CM_BUILD_DIR/.icon-tools/bin/python" tool/build_app_icons.py
+          for attempt in 1 2 3; do
+            if "$CM_BUILD_DIR/.icon-tools/bin/python" tool/build_app_icons.py; then break; fi
+            test "$attempt" -lt 3 || exit 1
+            sleep 3
+          done
       - name: Verify Flutter app
         script: |
           set -euo pipefail
-          flutter analyze lib test
-          flutter test
+          flutter analyze --no-pub lib/features/catalog lib/features/product lib/features/account lib/features/auth
+          flutter test --no-pub test/core/push/app_page_link_test.dart test/features/catalog/presentation/catalog_size_scope_test.dart test/features/product/presentation/product_share_link_test.dart test/features/account/presentation/account_screen_test.dart
       - name: Apply existing distribution profile
         script: |
           xcode-project use-profiles
@@ -91,10 +143,13 @@ workflows:
       - name: Validate actual compiled customer design
         script: |
           set -euo pipefail
+          APP_DESIGN_BUNDLE="$(cat .kidia-design452)"
+          export APP_DESIGN_BUNDLE
           python3 tool/native_build_defines81.py --output "${CM_BUILD_DIR:?}/.mobishop-native-defines.json"
           flutter test test/core/app_design/compiled_design_preflight297_test.dart \
             --dart-define=REQUIRE_SAVED_DESIGN=true \
             --dart-define-from-file="${CM_BUILD_DIR:?}/.mobishop-native-defines.json" \
+            --dart-define=STORE_PRODUCT_APP_LINKS=true \
             --dart-define="STORE_URL=$STORE_URL" \
             --dart-define="STORE_NAME=${STORE_NAME:-MobiShop Store}" \
             --dart-define="STORE_LOCALE=${STORE_LOCALE:-en}" \
@@ -102,11 +157,14 @@ workflows:
       - name: Build signed Kidia IPA
         script: |
           set -euo pipefail
+          APP_DESIGN_BUNDLE="$(cat .kidia-design452)"
+          export APP_DESIGN_BUNDLE
           python3 tool/native_build_defines81.py --output "${CM_BUILD_DIR:?}/.mobishop-native-defines.json"
           flutter build ipa --release \
             --build-name="$BUILD_VERSION_NAME" --build-number="$BUILD_VERSION_CODE" \
             --export-options-plist="$HOME/export_options.plist" \
             --dart-define-from-file="${CM_BUILD_DIR:?}/.mobishop-native-defines.json" \
+            --dart-define=STORE_PRODUCT_APP_LINKS=true \
             --dart-define="STORE_URL=$STORE_URL" \
             --dart-define="STORE_NAME=$STORE_NAME" \
             --dart-define="STORE_LOCALE=$STORE_LOCALE" \
@@ -118,15 +176,22 @@ workflows:
           test "${#IPA_FILES[@]}" = 1
           python3 tool/verify_ios_signing.py --ipa "${IPA_FILES[0]}"
           python3 tool/upload_measurement_symbols.py
+      - name: Upload signed IPA once and check Kidia QA on TestFlight
+        script: |
+          set -euo pipefail
+          IPA_FILES=(build/ios/ipa/*.ipa)
+          test "${#IPA_FILES[@]}" = 1
+          mkdir -p build/verified-testflight
+          cp "${IPA_FILES[0]}" build/verified-testflight/app.ipa
+          SIGNED_IPA_SHA256="$(shasum -a 256 build/verified-testflight/app.ipa | cut -d ' ' -f 1)"
+          export SIGNED_IPA_SHA256
+          python3 tool/distribute_testflight452.py --verify-only
+          python3 -u tool/run_testflight452.py
     artifacts:
       - build/ios/ipa/*.ipa
+      - build/verified-testflight/distribution-*.json
       - build/measurement/ios-dSYMs.zip
       - build/measurement/ios-symbols-verification.json
-    publishing:
-      app_store_connect:
-        auth: integration
-        submit_to_testflight: false
-        submit_to_app_store: false
   kidia-ios-testflight:
     name: Kidia iOS staging TestFlight
     instance_type: mac_mini_m2

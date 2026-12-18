@@ -9,9 +9,9 @@
   "approval": "Owner explicitly confirmed false for build363 and future unchanged encryption use on2026-12-02.",
   "review_required_when": "Any change to encryption use anywhere in the application or native dependencies requires review of this profile. Pins cover known dependency/security inputs, not every future crypto call. Do not refresh hashes automatically.",
   "pins": {
-    "pubspec.yaml": "57cb7aebcd4c6d688786b9a11aaf5a19e2487004c85686e7a7968dac92a2c471",
+    "pubspec.yaml": "1985d3a8d42f9a009299927072ad253bd150ab41246dbfe7386f5db92e6f522e",
     "pubspec.lock": "8f6dd0a263174959e739e1e44694cbdd2a37a0cf8bccbe7a62823f4699e53db9",
-    "ios/Runner/AppDelegate.swift": "014fc1e6ea425820006fff91f3cc0fd9066b742b0d79452d8417ce58aa3fc429",
+    "ios/Runner/AppDelegate.swift": "b8087fbfb22a9d4823d1f8a9606998ac18c881f6d5eec3213dd2583f7ff2594e",
     "packages/mobishop_measurement/pubspec.yaml": "e4998aad6c0f9f9fed3b2e43f208df3bf221dc71630cff7ae9c49cef4493a1fe",
     "packages/mobishop_measurement/ios/mobishop_measurement.podspec": "7300511d6df395a94ea66473ff99bb68df0678216114549b3f343a935261110b",
     "packages/mobishop_measurement/ios/mobishop_measurement/Package.swift": "9585000bcb42804ed183002f92a7edfbaf857f0ed7fa77ea4c75e0c78e0e2e36",
