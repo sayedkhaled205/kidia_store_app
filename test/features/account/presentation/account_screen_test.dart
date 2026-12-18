@@ -212,6 +212,47 @@ void main() {
     );
   }
 
+  for (final language in ['ar', 'en']) {
+    testWidgets(
+      'only a verified protected profile hides deletion in $language',
+      (tester) async {
+        final auth = _TransitionAuth();
+        await _openAccount(
+          tester,
+          signedIn: true,
+          language: language,
+          height: 1100,
+          auth: auth,
+        );
+        final protected = AuthSession.fromJson({
+          'token': 'fixture-protected',
+          'expires_at': '2099-01-01T00:00:00Z',
+          'user': {'id': 19, 'email': '', 'self_deletion_protected': true},
+        });
+        auth.restore(AuthSession.fromJson(protected.toJson()));
+        await tester.pumpAndSettle();
+        await _openSettings(tester);
+        expect(find.byKey(const Key('account-delete')), findsNothing);
+        expect(find.byKey(const Key('account-sign-out')), findsOneWidget);
+        expect(find.byKey(const Key('store-privacy-policy')), findsOneWidget);
+
+        // A normal phone-only customer on the same device has no email either.
+        for (final flag in [null, false, 'true', 1]) {
+          auth.restore(
+            AuthSession.fromJson({
+              'token': 'fixture-customer',
+              'expires_at': '2099-01-01T00:00:00Z',
+              'user': {'id': 7, 'email': '', 'self_deletion_protected': ?flag},
+            }),
+          );
+          await tester.pumpAndSettle();
+          expect(find.byKey(const Key('account-delete')), findsOneWidget);
+          expect(find.byKey(const Key('account-sign-out')), findsOneWidget);
+        }
+      },
+    );
+  }
+
   for (final unavailable in [false, true]) {
     testWidgets(
       'deletion remains discoverable when availability fails=$unavailable',
@@ -817,6 +858,7 @@ Future<void> _openSettings(WidgetTester tester) async {
 Future<void> _openAccount(
   WidgetTester tester, {
   required bool signedIn,
+  _TransitionAuth? auth,
   String language = 'en',
   bool flat = false,
   bool policy = true,
@@ -861,6 +903,7 @@ Future<void> _openAccount(
         authRepositoryProvider.overrideWithValue(
           signedIn ? _SignedInRepository() : _SignedOutRepository(),
         ),
+        if (auth != null) authControllerProvider.overrideWith(() => auth),
         storePrivacyProvider.overrideWithValue(
           policy ? Uri.parse('https://merchant.example/privacy') : null,
         ),
@@ -986,6 +1029,7 @@ class _SignedInRepository extends _SignedOutRepository {
 class _TransitionAuth extends AuthController {
   @override
   Future<AuthSession?> build() async => null;
+  void restore(AuthSession session) => state = AsyncData(session);
   void publish() => state = AsyncData(
     AuthSession(
       token: 'fixture-transition',

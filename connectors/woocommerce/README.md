@@ -4,6 +4,11 @@ This is the canonical source of **Mobi2App Connector for WooCommerce** distribut
 to new WooMobile stores. The `mobishop/` directory and `mobishop.zip` are the older
 CMS plugin; do not use those packages as replacements for this connector.
 
+Version 1.46.150 marks verified shopping profiles linked to store managers or
+administrators with `self_deletion_protected: true` at sign-in and session
+refresh. Compatible apps hide Delete account only for these profiles. The
+deletion service still checks ownership independently.
+
 Version 1.46.149 preserves category artwork across layout changes and partial
 saves. Explicit image changes and resets still apply. Deleted categories are
 excluded from the saved settings and the builder response.

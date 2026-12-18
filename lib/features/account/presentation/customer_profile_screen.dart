@@ -118,6 +118,8 @@ class _CustomerProfileScreenState extends ConsumerState<CustomerProfileScreen> {
                         firstName: saved.firstName,
                         lastName: saved.lastName,
                         displayName: saved.displayName,
+                        selfDeletionProtected:
+                            session?.user.selfDeletionProtected ?? false,
                       ),
                     );
                 ref.invalidate(customerAccountProvider);

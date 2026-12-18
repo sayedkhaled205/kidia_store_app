@@ -10,6 +10,12 @@ update_user_meta(18,'billing_address_1','Synthetic canonical address');
 $session=$endpoint->login(new DeletionRequest(array('email'=>'ci-alias@example.com','password'=>'alias-fixture')));
 mobishop_auth_assert($session instanceof WP_REST_Response&&$session->status===200,'Existing customer-only alias session remains supported');
 $request=deletion_request($session);
+mobishop_auth_assert(($session->data['user']['self_deletion_protected']??null)===true,'Login marks only the verified protected shopping profile');
+mobishop_auth_assert(($endpoint->current_customer($request)->data['user']['self_deletion_protected']??null)===true,'An existing session receives the flag when refreshed');
+$customer=deletion_login();
+$ordinaryRequest=deletion_request($customer);
+mobishop_auth_assert(!array_key_exists('self_deletion_protected',$customer->data['user'])&&!array_key_exists('self_deletion_protected',$endpoint->current_customer($ordinaryRequest)->data['user']),'Ordinary customer responses are unchanged');
+mobishop_auth_assert($deletion->availability($ordinaryRequest)->data['available']===true,'Ordinary customers can still request deletion');
 mobishop_auth_assert($deletion->availability($request)->data['available']===false,'Canonical administrator shopping alias does not advertise self-deletion');
 foreach(array('prepare_deletion','approve_apple','finalize_deletion','request_deletion')as $method){
  mobishop_auth_assert(is_wp_error($deletion->$method($request)),'Protected alias rejects '.$method.' before intent or revocation');

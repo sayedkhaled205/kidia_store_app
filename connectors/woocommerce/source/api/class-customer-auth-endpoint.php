@@ -1001,13 +1001,21 @@ final class MobiShop_Customer_Auth_Endpoint {
 
 	/** Small customer profile used by the account header and future pages. */
 	private function customer_payload( WP_User $user ): array {
-		return array(
+		$profile = array(
 			'id'           => $user->ID,
 			'email'        => MobiShop_Storefront_Admin::contact_email( $user ) ?: sanitize_email( $user->user_email ),
 			'display_name' => sanitize_text_field( $user->display_name ),
 			'first_name'   => sanitize_text_field( (string) get_user_meta( $user->ID, 'first_name', true ) ),
 			'last_name'    => sanitize_text_field( (string) get_user_meta( $user->ID, 'last_name', true ) ),
 		);
+		// UI hint only. The deletion endpoint still checks ownership independently.
+		if ( str_starts_with( (string) $user->user_login, 'mobishop_shop_' ) ) {
+			$owner_id = MobiShop_Storefront_Admin::data_owner_id( $user->ID );
+			if ( $owner_id > 0 && $owner_id !== (int) $user->ID ) {
+				$profile['self_deletion_protected'] = true;
+			}
+		}
+		return $profile;
 	}
 
 	/** Rate limit public auth actions without persisting raw emails or IPs. */

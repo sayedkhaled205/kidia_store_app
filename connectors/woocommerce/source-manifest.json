@@ -1,13 +1,13 @@
 {
   "schema": 1,
   "slug": "mobi2app-connector",
-  "version": "1.46.149",
+  "version": "1.46.150",
   "files": {
     "SOURCE-BUILD.txt": {
       "source": "connectors/woocommerce/source/SOURCE-BUILD.txt",
       "newline": "lf",
-      "source_sha256": "e19756c5ab8ff07d7e585d8a383c76911a7b0f7159b3f48d465a39fc4e0cd551",
-      "sha256": "e19756c5ab8ff07d7e585d8a383c76911a7b0f7159b3f48d465a39fc4e0cd551"
+      "source_sha256": "65712b73593c28e17d63f167e6684ae9c137a8838c126fcaf17ef88a286ff89e",
+      "sha256": "65712b73593c28e17d63f167e6684ae9c137a8838c126fcaf17ef88a286ff89e"
     },
     "admin/assets/theme-previews/beauty.webp": {
       "source": "mobishop/admin/assets/theme-previews/beauty.webp",
@@ -2430,8 +2430,8 @@
     "api/class-customer-auth-endpoint.php": {
       "source": "connectors/woocommerce/source/api/class-customer-auth-endpoint.php",
       "newline": "lf",
-      "source_sha256": "c1afc431ca7ba819174ae26425cc8ed7f7d8a7530dd09528cd0da7ffe4e31e8a",
-      "sha256": "c1afc431ca7ba819174ae26425cc8ed7f7d8a7530dd09528cd0da7ffe4e31e8a"
+      "source_sha256": "0aa834a0282d7b066c7d599694a87a8ffe39db3a17baacb4965c304b514093d7",
+      "sha256": "0aa834a0282d7b066c7d599694a87a8ffe39db3a17baacb4965c304b514093d7"
     },
     "api/class-customer-identity-client.php": {
       "source": "connectors/woocommerce/source/api/class-customer-identity-client.php",
@@ -3066,8 +3066,8 @@
     "mobi2app-connector.php": {
       "source": "connectors/woocommerce/source/mobi2app-connector.php",
       "newline": "lf",
-      "source_sha256": "e187d6ee585eacaf7e85001a38420a1f1eea30e61a98c352930303eaee027302",
-      "sha256": "e187d6ee585eacaf7e85001a38420a1f1eea30e61a98c352930303eaee027302"
+      "source_sha256": "e18d34c69612b3573cc004c80f27be523449f9b957b26ab81f5587719d8f918b",
+      "sha256": "e18d34c69612b3573cc004c80f27be523449f9b957b26ab81f5587719d8f918b"
     },
     "public/assets/vendor/qrcode.LICENSE": {
       "source": "mobishop/public/assets/vendor/qrcode.LICENSE",
@@ -3138,8 +3138,8 @@
     "readme.txt": {
       "source": "connectors/woocommerce/source/readme.txt",
       "newline": "lf",
-      "source_sha256": "61adef1c3865afda4ccbdc578328367bdd31cdabe5de797c29eb3b3a65100787",
-      "sha256": "61adef1c3865afda4ccbdc578328367bdd31cdabe5de797c29eb3b3a65100787"
+      "source_sha256": "7134cf3dddce9a35af6218c8b6ceb743c8030c1c3971719d795d021831afb285",
+      "sha256": "7134cf3dddce9a35af6218c8b6ceb743c8030c1c3971719d795d021831afb285"
     },
     "admin/partials/page-builder-fields.php": {
       "source": "mobishop/admin/partials/page-builder-fields.php",
