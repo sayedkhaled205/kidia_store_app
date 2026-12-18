@@ -466,12 +466,17 @@ class _ProductListContent extends StatelessWidget {
                     .string('pagination_mode', 'load_more') !=
                 'none')
               SliverToBoxAdapter(
-                child: CatalogPaginationFooter(
-                  state: state,
-                  onRetry: controller.loadMore,
-                  onLoadMore: controller.loadMore,
-                  onLoadPage: controller.loadPage,
-                  settings: pageLayout.element('product_grid'),
+                child: PreviewEditRegion(
+                  page: 'catalog',
+                  target: 'product_grid',
+                  item: 'pagination',
+                  child: CatalogPaginationFooter(
+                    state: state,
+                    onRetry: controller.loadMore,
+                    onLoadMore: controller.loadMore,
+                    onLoadPage: controller.loadPage,
+                    settings: pageLayout.element('product_grid'),
+                  ),
                 ),
               ),
           ],

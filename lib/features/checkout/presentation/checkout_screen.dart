@@ -480,6 +480,9 @@ class _CheckoutReady extends StatelessWidget {
       child: LayoutBuilder(
         builder: (BuildContext context, BoxConstraints constraints) {
           final bool wide = constraints.maxWidth >= 920;
+          final sidePadding = CheckoutAppearance.of(
+            context,
+          ).number('side_padding', wide ? 24 : 16);
           final Widget form = Form(
             key: formKey,
             child: Column(
@@ -503,29 +506,21 @@ class _CheckoutReady extends StatelessWidget {
           );
 
           if (wide) {
+            final start = EdgeInsetsDirectional.fromSTEB(sidePadding, 24, 16, 40);
+            final end = EdgeInsetsDirectional.fromSTEB(16, 24, sidePadding, 40);
             final List<Widget> columns = design == CheckoutDesign.summaryFirst
                 ? <Widget>[
                     SizedBox(
                       width: 390,
                       child: SingleChildScrollView(
-                        padding: const EdgeInsetsDirectional.fromSTEB(
-                          24,
-                          24,
-                          16,
-                          40,
-                        ),
+                        padding: start,
                         child: summary,
                       ),
                     ),
                     Expanded(
                       child: SingleChildScrollView(
                         key: const Key('checkout-form-scroll'),
-                        padding: const EdgeInsetsDirectional.fromSTEB(
-                          16,
-                          24,
-                          24,
-                          40,
-                        ),
+                        padding: end,
                         child: form,
                       ),
                     ),
@@ -534,24 +529,14 @@ class _CheckoutReady extends StatelessWidget {
                     Expanded(
                       child: SingleChildScrollView(
                         key: const Key('checkout-form-scroll'),
-                        padding: const EdgeInsetsDirectional.fromSTEB(
-                          24,
-                          24,
-                          16,
-                          40,
-                        ),
+                        padding: start,
                         child: form,
                       ),
                     ),
                     SizedBox(
                       width: 390,
                       child: SingleChildScrollView(
-                        padding: const EdgeInsetsDirectional.fromSTEB(
-                          16,
-                          24,
-                          24,
-                          40,
-                        ),
+                        padding: end,
                         child: summary,
                       ),
                     ),
@@ -572,9 +557,9 @@ class _CheckoutReady extends StatelessWidget {
             physics: const AlwaysScrollableScrollPhysics(),
             keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
             padding: EdgeInsetsDirectional.fromSTEB(
-              CheckoutAppearance.of(context).number('side_padding', 16),
+              sidePadding,
               18,
-              CheckoutAppearance.of(context).number('side_padding', 16),
+              sidePadding,
               36,
             ),
             child: Column(
@@ -594,7 +579,7 @@ class _SavedCheckoutAddresses92 extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ar = Localizations.localeOf(context).languageCode == 'ar';
-    return Padding(
+    final view = Padding(
       padding: const EdgeInsets.only(bottom: 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -733,6 +718,12 @@ class _SavedCheckoutAddresses92 extends StatelessWidget {
           ),
         ],
       ),
+    );
+    return PreviewEditRegion(
+      page: 'checkout',
+      target: 'controls:checkout',
+      item: 'checkout_address_height',
+      child: view,
     );
   }
 }
@@ -1660,7 +1651,7 @@ class _CheckoutSection extends StatelessWidget {
     final CheckoutDesign design = _CheckoutDesignScope.of(context);
     final ColorScheme colors = Theme.of(context).colorScheme;
     final double padding = design == CheckoutDesign.compact ? 12 : 0;
-    final Widget content = Padding(
+    final section = Padding(
       padding: EdgeInsets.all(padding),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1693,6 +1684,11 @@ class _CheckoutSection extends StatelessWidget {
           child,
         ],
       ),
+    );
+    final content = PreviewEditRegion(
+      page: 'checkout',
+      target: 'controls:checkout',
+      child: section,
     );
     if (design == CheckoutDesign.compact) {
       return DecoratedBox(

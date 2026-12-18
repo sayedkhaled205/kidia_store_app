@@ -28,6 +28,8 @@ class CartCopy {
     isArabic,
     isArabic ? 'سلتك فارغة' : 'Your cart is empty',
   );
+  String get compactEmptyMessage =>
+      controls.text('cart_empty_message', isArabic, '');
   String get emptyMessage => controls.text(
     'cart_empty_message',
     isArabic,

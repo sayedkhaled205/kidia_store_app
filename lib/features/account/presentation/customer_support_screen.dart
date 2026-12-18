@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:mobishop_store_app/features/page_builder/presentation/widgets/preview_edit_region.dart';
 import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mobishop_store_app/core/app_design/app_support_provider.dart';
@@ -105,39 +106,46 @@ class _SupportContent extends ConsumerWidget {
         ),
         const SizedBox(height: MobiShopSpacing.lg),
         for (int index = 0; index < actions.length; index++) ...<Widget>[
-          Card(
-            key: Key('support-action-${actions[index].id}'),
-            clipBehavior: Clip.antiAlias,
-            child: ListTile(
-              contentPadding: const EdgeInsets.symmetric(
-                horizontal: MobiShopSpacing.md,
-                vertical: MobiShopSpacing.sm,
-              ),
-              leading: Container(
-                width: 48,
-                height: 48,
-                decoration: BoxDecoration(
-                  color: MobiShopColors.primaryLight,
-                  borderRadius: BorderRadius.circular(MobiShopRadius.sm),
+          PreviewEditRegion(
+            page: 'account',
+            target: 'controls:support',
+            item: actions[index].id == 'email'
+                ? 'support_contact_email'
+                : 'support_whatsapp',
+            child: Card(
+              key: Key('support-action-${actions[index].id}'),
+              clipBehavior: Clip.antiAlias,
+              child: ListTile(
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: MobiShopSpacing.md,
+                  vertical: MobiShopSpacing.sm,
                 ),
-                child: Icon(
-                  actions[index].icon,
-                  color: MobiShopColors.primaryDark,
+                leading: Container(
+                  width: 48,
+                  height: 48,
+                  decoration: BoxDecoration(
+                    color: MobiShopColors.primaryLight,
+                    borderRadius: BorderRadius.circular(MobiShopRadius.sm),
+                  ),
+                  child: Icon(
+                    actions[index].icon,
+                    color: MobiShopColors.primaryDark,
+                  ),
                 ),
-              ),
-              title: Text(
-                actions[index].label,
-                style: const TextStyle(fontWeight: FontWeight.w800),
-              ),
-              subtitle: Directionality(
-                textDirection: TextDirection.ltr,
-                child: Text(
-                  actions[index].value,
-                  textAlign: isArabic ? TextAlign.right : TextAlign.left,
+                title: Text(
+                  actions[index].label,
+                  style: const TextStyle(fontWeight: FontWeight.w800),
                 ),
+                subtitle: Directionality(
+                  textDirection: TextDirection.ltr,
+                  child: Text(
+                    actions[index].value,
+                    textAlign: isArabic ? TextAlign.right : TextAlign.left,
+                  ),
+                ),
+                trailing: const Icon(Icons.open_in_new_rounded),
+                onTap: () => _open(context, actions[index].uri),
               ),
-              trailing: const Icon(Icons.open_in_new_rounded),
-              onTap: () => _open(context, actions[index].uri),
             ),
           ),
           if (index < actions.length - 1)

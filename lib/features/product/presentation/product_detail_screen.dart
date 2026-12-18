@@ -1811,7 +1811,7 @@ class _SizeChartButton extends ConsumerWidget {
     // Stores without a measurement feed keep their configured size picker.
     // A supported feed with empty rows deliberately hides the guide.
     final picker = controller.product?.sizeChart == null && size != null;
-    return TextButton(
+    final view = TextButton(
       key: const Key('product-size-chart'),
       style: TextButton.styleFrom(
         foregroundColor: Theme.of(context).colorScheme.onSurfaceVariant,
@@ -1904,6 +1904,12 @@ class _SizeChartButton extends ConsumerWidget {
           const Icon(Icons.chevron_right_rounded, size: 20),
         ],
       ),
+    );
+    return PreviewEditRegion(
+      page: 'product',
+      target: 'variations',
+      item: 'size_chart_label',
+      child: view,
     );
   }
 }
@@ -2069,7 +2075,7 @@ class _ProductOptionsSheet extends ConsumerWidget {
         .asData
         ?.value
         .element('variations');
-    return AnimatedBuilder(
+    final view = AnimatedBuilder(
       animation: controller.detailChanges,
       builder: (BuildContext context, Widget? child) {
         final bool invalidSelection =
@@ -2151,6 +2157,11 @@ class _ProductOptionsSheet extends ConsumerWidget {
           ),
         );
       },
+    );
+    return PreviewEditRegion(
+      page: 'product',
+      target: 'variations',
+      child: view,
     );
   }
 }
@@ -2796,7 +2807,14 @@ class _PurchaseBar extends StatelessWidget {
         footerItems.add((
           item,
           effectiveWidth,
-          child ?? const SizedBox.shrink(),
+          child == null
+              ? const SizedBox.shrink()
+              : PreviewEditRegion(
+                  page: 'product',
+                  target: 'footer',
+                  item: item,
+                  child: child,
+                ),
           row,
         ));
       }
@@ -2859,26 +2877,36 @@ class _PurchaseBar extends StatelessWidget {
               const SizedBox(height: 8),
             ],
             if (footer.boolean('show_price', false))
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                child: Text(
-                  productAmount(
-                    controller.displayedPrice ?? product.prices,
-                    copy.arabic,
-                  ),
-                  key: const Key('product-footer-price'),
-                  style: TextStyle(
-                    color: productHeadingColor(context),
-                    fontWeight: FontWeight.w800,
+              PreviewEditRegion(
+                page: 'product',
+                target: 'footer',
+                item: 'add_to_cart',
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  child: Text(
+                    productAmount(
+                      controller.displayedPrice ?? product.prices,
+                      copy.arabic,
+                    ),
+                    key: const Key('product-footer-price'),
+                    style: TextStyle(
+                      color: productHeadingColor(context),
+                      fontWeight: FontWeight.w800,
+                    ),
                   ),
                 ),
               ),
             if (!usesHostedOdooCart297 &&
                 !quantityBelowOptions &&
                 footer.boolean('show_quantity', false))
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                child: ProductQuantitySelector(controller: controller),
+              PreviewEditRegion(
+                page: 'product',
+                target: 'footer',
+                item: 'add_to_cart',
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  child: ProductQuantitySelector(controller: controller),
+                ),
               ),
             SizedBox(
               key: const Key('product-footer-size'),

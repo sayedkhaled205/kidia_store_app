@@ -3,6 +3,7 @@ import 'package:mobishop_store_app/features/catalog/domain/entities/catalog_mone
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mobishop_store_app/core/app_design/app_ui_controls.dart';
 import 'package:mobishop_store_app/features/cart/presentation/adapters/product_purchase_selection.dart';
 import 'package:mobishop_store_app/features/cart/presentation/providers/cart_state_providers.dart';
 import 'package:mobishop_store_app/features/catalog/domain/entities/catalog_image.dart';
@@ -18,6 +19,49 @@ import 'package:mobishop_store_app/shared/widgets/common/app_network_image.dart'
 import '../support/product_test_data.dart';
 
 void main() {
+  testWidgets(
+    'button-only quick add follows edits without losing the selection',
+    (tester) async {
+      final edits = ValueNotifier(AppUiControls.defaults);
+      addTearDown(edits.dispose);
+      await tester.pumpWidget(
+        ValueListenableBuilder(
+          valueListenable: edits,
+          child: _configuredApp(simpleProduct),
+          builder: (_, controls, child) =>
+              AppUiControlsScope(controls: controls, child: child!),
+        ),
+      );
+      await _openQuickAdd(tester, simpleProduct.id);
+      final submit = find.byKey(const Key('product-quick-add-submit'));
+      final original = tester.getRect(submit);
+      expect(original.height, 54);
+      await tester.tap(find.byKey(const Key('quantity-increment')));
+      await tester.pumpAndSettle();
+      edits.value = AppUiControls.fromJson({
+        'quickadd_side_padding': 8,
+        'quickadd_vertical_padding': 6,
+        'quickadd_button_height': 66,
+        'quickadd_button_radius': 12,
+        'quickadd_button_font_size': 18,
+      });
+      await tester.pumpAndSettle();
+      final updated = tester.getRect(submit);
+      expect(updated.height, 66);
+      expect(updated.width, original.width + 24);
+      expect(updated.bottom, original.bottom + 10);
+      final style = tester.widget<FilledButton>(submit).style!;
+      expect(style.textStyle!.resolve({})?.fontSize, 18);
+      final shape = style.shape!.resolve({}) as RoundedRectangleBorder;
+      expect(shape.borderRadius, BorderRadius.circular(12));
+      edits.value = AppUiControls.defaults;
+      await tester.pumpAndSettle();
+      expect(tester.getRect(submit), original);
+      expect(find.text('2'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   for (final ar in [false, true]) {
     testWidgets('quick add uses localized headings and price ar=$ar', (
       tester,

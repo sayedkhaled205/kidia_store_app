@@ -643,6 +643,20 @@ void main() {
     expect(decoration.borderRadius, BorderRadius.circular(11));
   });
 
+  testWidgets('hiding the badge keeps the cart action enabled', (tester) async {
+    var taps = 0;
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [cartBadgeCountProvider.overrideWithValue(7)],
+        child: _cartTapApp(onTap: () => taps++, showBadge: false),
+      ),
+    );
+    expect(find.byKey(const Key('cms-cart-count-badge')), findsNothing);
+    await tester.tap(find.byKey(const Key('cart-first-tap-button')));
+    await tester.pump();
+    expect(taps, 1);
+  });
+
   testWidgets('the cart count stays compact without crowding two digits', (
     WidgetTester tester,
   ) async {
@@ -767,6 +781,7 @@ Widget _cartTapApp({
   bool compact = false,
   String badgeShape = 'pill',
   double badgeSize = 30,
+  bool? showBadge,
 }) {
   final base = CmsPageLayout.fallback('product');
   const rows = {
@@ -802,6 +817,7 @@ Widget _cartTapApp({
         ...base.header.settings,
         'layout_json': rows,
         'compact_layout_json': rows,
+        'show_cart_badge': ?showBadge,
         'cart_badge_shape': badgeShape,
         'cart_badge_size': badgeSize,
       },

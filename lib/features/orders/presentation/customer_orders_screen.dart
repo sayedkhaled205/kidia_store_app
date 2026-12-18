@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:mobishop_store_app/features/page_builder/presentation/widgets/preview_edit_region.dart';
 import 'package:mobishop_store_app/shared/widgets/common/app_network_image.dart';
 import 'package:mobishop_store_app/core/app_design/app_ui_controls.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -470,7 +471,7 @@ class CustomerOrderItemImage extends StatelessWidget {
         ),
       ),
     );
-    return SizedBox.square(
+    final view = SizedBox.square(
       dimension: imageSize,
       child: AppNetworkImage(
         imageUrl: item.imageUrl,
@@ -484,6 +485,12 @@ class CustomerOrderItemImage extends StatelessWidget {
         placeholder: fallback,
         errorWidget: fallback,
       ),
+    );
+    return PreviewEditRegion(
+      page: 'account',
+      target: 'controls:orders',
+      item: compact ? 'orders_list_image_size' : 'orders_detail_image_size',
+      child: view,
     );
   }
 }

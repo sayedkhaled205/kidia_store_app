@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:mobishop_store_app/features/page_builder/presentation/widgets/preview_edit_region.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -93,7 +94,7 @@ class _CartScreenState extends ConsumerState<CartScreen> {
     );
     final CartViewState? current = cartState.asData?.value;
 
-    return PopScope(
+    final view = PopScope(
       canPop: false,
       onPopInvokedWithResult: (bool didPop, Object? result) {
         if (!didPop) {
@@ -176,6 +177,11 @@ class _CartScreenState extends ConsumerState<CartScreen> {
                 onCheckout: () => _checkout(current.cart),
               ),
       ),
+    );
+    return PreviewEditRegion(
+      page: 'checkout',
+      target: 'controls:cart',
+      child: view,
     );
   }
 
@@ -1235,14 +1241,16 @@ class _CartEmpty extends StatelessWidget {
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     final ColorScheme colors = theme.colorScheme;
+    final sidePadding = appearance.sidePadding(fallback: flat ? 24 : 28);
     if (flat) {
+      final message = copy.compactEmptyMessage;
       return Align(
         alignment: Alignment.topCenter,
         child: Padding(
           padding: EdgeInsets.fromLTRB(
-            24,
+            sidePadding,
             appearance.emptyTopSpacing(fallback: 72),
-            24,
+            sidePadding,
             24,
           ),
           child: Column(
@@ -1260,6 +1268,16 @@ class _CartEmpty extends StatelessWidget {
                   color: const Color(0xFF666666),
                 ),
               ),
+              if (message.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Text(
+                  message,
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: const Color(0xFF666666),
+                  ),
+                ),
+              ],
               const SizedBox(height: 18),
               OutlinedButton(
                 key: const Key('cart-go-shopping'),
@@ -1278,9 +1296,9 @@ class _CartEmpty extends StatelessWidget {
     return Center(
       child: Padding(
         padding: EdgeInsets.fromLTRB(
-          28,
+          sidePadding,
           appearance.emptyTopSpacing(fallback: 28),
-          28,
+          sidePadding,
           28,
         ),
         child: Column(

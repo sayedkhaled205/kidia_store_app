@@ -6,6 +6,7 @@ import 'package:mobishop_store_app/features/account/presentation/account_deletio
 import 'package:mobishop_store_app/features/account/presentation/store_privacy_body_loader.dart';
 import '../../../support/viewport_rotation.dart';
 import 'package:mobishop_store_app/core/app_design/store_privacy_provider.dart';
+import 'package:mobishop_store_app/core/app_design/app_ui_controls.dart';
 import 'package:mobishop_store_app/features/page_builder/domain/cms_page_layout.dart';
 import 'package:mobishop_store_app/features/page_builder/presentation/providers/cms_page_layout_providers.dart';
 import 'package:flutter/material.dart';
@@ -631,6 +632,40 @@ void main() {
     });
   }
 
+  for (final language in ['en', 'ar']) {
+    testWidgets('builder edits reach the logout action in $language', (
+      tester,
+    ) async {
+      await _openAccount(
+        tester,
+        signedIn: true,
+        language: language,
+        controls: AppUiControls.fromJson({
+          'logout_label_en': 'Exit account',
+          'logout_label_ar': 'اخرج من حسابك',
+          'logout_height': 54,
+          'logout_font_size': 17,
+          'logout_icon_size': 22,
+          'logout_padding': 23,
+        }),
+      );
+      await _openSettings(tester);
+      final action = find.byKey(const Key('account-sign-out'));
+      await tester.ensureVisible(action);
+      await tester.pumpAndSettle();
+      expect(
+        find.text(language == 'ar' ? 'اخرج من حسابك' : 'Exit account'),
+        findsOneWidget,
+      );
+      final style = tester.widget<OutlinedButton>(action).style!;
+      expect(tester.getSize(action).height, 54);
+      expect(style.textStyle!.resolve({})?.fontSize, 17);
+      expect(style.iconSize!.resolve({}), 22);
+      expect(style.padding!.resolve({})?.horizontal, 46);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   for (final visible in <bool>[false, true]) {
     testWidgets('saved account email/logout and avatar settings: $visible', (
       tester,
@@ -858,6 +893,7 @@ Future<void> _openSettings(WidgetTester tester) async {
 Future<void> _openAccount(
   WidgetTester tester, {
   required bool signedIn,
+  AppUiControls? controls,
   _TransitionAuth? auth,
   String language = 'en',
   bool flat = false,
@@ -952,7 +988,9 @@ Future<void> _openAccount(
           data: MediaQuery.of(
             context,
           ).copyWith(textScaler: TextScaler.linear(scale)),
-          child: child!,
+          child: controls == null
+              ? child!
+              : AppUiControlsScope(controls: controls, child: child!),
         ),
       ),
     ),

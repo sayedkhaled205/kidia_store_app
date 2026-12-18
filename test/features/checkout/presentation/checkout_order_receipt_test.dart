@@ -6,8 +6,123 @@ import 'package:mobishop_store_app/core/identity/customer_display_email.dart';
 import 'package:mobishop_store_app/features/checkout/presentation/checkout_order_receipt.dart';
 import 'package:mobishop_store_app/features/orders/domain/entities/customer_order.dart';
 import 'package:mobishop_store_app/features/orders/presentation/customer_orders_screen.dart';
+import 'package:mobishop_store_app/shared/widgets/common/app_network_image.dart';
 
 void main() {
+  for (final language in ['ar', 'en']) {
+    testWidgets(
+      'receipt edits change visible dimensions and labels in $language',
+      (tester) async {
+        final ar = language == 'ar';
+        final summary = ar ? 'ملخص الطلب' : 'Order summary';
+        final title = ar ? 'تم استلام طلبك' : 'Order received';
+        final changes = <String, dynamic>{
+          'receipt_thanks_ar': 'شكرًا لاختيارك متجرنا',
+          'receipt_thanks_en': 'Thanks for choosing us',
+          'receipt_continue_ar': 'تسوّق مجددًا',
+          'receipt_continue_en': 'Shop again',
+          'receipt_details_ar': 'افتح الطلب',
+          'receipt_details_en': 'Open order',
+          'receipt_icon_size': 86,
+          'receipt_title_size': 27,
+          'receipt_section_title_size': 18,
+          'receipt_row_font_size': 17,
+          'receipt_section_padding': 22,
+          'receipt_section_gap': 31,
+          'receipt_section_radius': 23,
+          'receipt_button_font_size': 19,
+          'receipt_button_radius': 13,
+          'receipt_button_height': 60,
+          'receipt_logo_width': 160,
+          'receipt_logo_height': 72,
+        };
+        Future<void> show(double border) async {
+          await tester.pumpWidget(
+            MaterialApp(
+              locale: Locale(language),
+              supportedLocales: const [Locale('ar'), Locale('en')],
+              localizationsDelegates: GlobalMaterialLocalizations.delegates,
+              home: Scaffold(
+                body: AppUiControlsScope(
+                  controls: AppUiControls.fromJson({
+                    ...changes,
+                    'receipt_section_border_width': border,
+                    'receipt_show_logo': border > 0,
+                  }),
+                  child: SingleChildScrollView(
+                    child: CheckoutOrderReceipt(
+                      orderId: 73,
+                      title: title,
+                      logoUrl: 'https://store.example/logo.png',
+                      onContinueShopping: () {},
+                      onViewDetails: () {},
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+        }
+
+        final card = find
+            .ancestor(of: find.text(summary), matching: find.byType(Container))
+            .first;
+        BoxDecoration decoration() =>
+            tester.widget<Container>(card).decoration! as BoxDecoration;
+        await show(1.75);
+        final image = tester.widget<AppNetworkImage>(
+          find.byType(AppNetworkImage),
+        );
+        expect((image.width, image.height), (160, 72));
+        expect(
+          find.text(ar ? 'شكرًا لاختيارك متجرنا' : 'Thanks for choosing us'),
+          findsOneWidget,
+        );
+        expect(find.text(ar ? 'تسوّق مجددًا' : 'Shop again'), findsOneWidget);
+        expect(find.text(ar ? 'افتح الطلب' : 'Open order'), findsOneWidget);
+        expect(
+          tester
+              .widget<Icon>(find.byIcon(Icons.check_circle_outline_rounded))
+              .size,
+          86,
+        );
+        expect(tester.widget<Text>(find.text(title)).style?.fontSize, 27);
+        expect(tester.widget<Text>(find.text(summary)).style?.fontSize, 18);
+        expect(tester.widget<Text>(find.text('73')).style?.fontSize, 17);
+        expect(
+          tester.widget<Container>(card).padding,
+          const EdgeInsets.all(22),
+        );
+        expect(decoration().borderRadius, BorderRadius.circular(23));
+        expect(decoration().border?.top.width, 1.75);
+        final action = find.byKey(const Key('receipt-continue-shopping'));
+        expect(
+          tester.getTopLeft(card).dy - tester.getBottomLeft(action).dy,
+          31,
+        );
+        for (final button in [
+          action,
+          find.byKey(const Key('receipt-view-details')),
+        ]) {
+          final style = tester.widget<ButtonStyleButton>(button).style!;
+          expect(tester.getSize(button).height, 60);
+          expect(style.textStyle!.resolve({})?.fontSize, 19);
+          final shape = style.shape!.resolve({}) as RoundedRectangleBorder;
+          expect(shape.borderRadius, BorderRadius.circular(13));
+        }
+        await show(0);
+        expect(find.byType(AppNetworkImage), findsNothing);
+        expect(
+          decoration().border,
+          isNull,
+          reason: 'Zero must not paint a hairline',
+        );
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
   testWidgets(
     'receipt publication changes copy and appearance while preserving owned totals and actions',
     (tester) async {

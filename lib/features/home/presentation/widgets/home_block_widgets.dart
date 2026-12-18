@@ -10,6 +10,8 @@ import 'package:flutter/gestures.dart';
 import 'package:mobishop_store_app/features/search/presentation/voice_search_dialog.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:mobishop_store_app/features/page_builder/presentation/widgets/preview_edit_region.dart';
+import 'package:mobishop_store_app/core/config/app_config.dart';
 import 'package:mobishop_store_app/shared/widgets/common/image_page_scroll_physics.dart';
 import '../providers/home_providers.dart' show isNativeWooHome;
 import 'package:mobishop_store_app/shared/widgets/common/carousel_arrow_layout.dart';
@@ -22,6 +24,20 @@ import 'package:mobishop_store_app/shared/widgets/product/product_card.dart';
 import 'package:mobishop_store_app/shared/widgets/product/product_quick_add_appearance.dart';
 import 'package:mobishop_store_app/shared/widgets/product/product_wishlist_appearance.dart';
 import 'package:video_player/video_player.dart';
+
+// Repeater rows use the same order as the editor's [settings][items] fields.
+// Keep the stable block ID as the fallback for catalog-generated collections.
+Widget _editableHomeRow<T>(HomeBlock block, List<T> rows, T row, Widget child) {
+  if (!AppConfig.isCmsPreview) return child;
+  final index = rows.indexOf(row);
+  if (index < 0) return child;
+  return PreviewEditRegion(
+    page: 'home',
+    target: block.id,
+    item: 'row_$index',
+    child: child,
+  );
+}
 
 class AppHeaderBlockWidget extends StatelessWidget {
   const AppHeaderBlockWidget({
@@ -568,7 +584,7 @@ class _HeroSlideCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final HomeAction? action = slide.action;
 
-    return Semantics(
+    final view = Semantics(
       button: action != null,
       label: slide.title ?? slide.subtitle,
       child: Material(
@@ -718,6 +734,7 @@ class _HeroSlideCard extends StatelessWidget {
         ),
       ),
     );
+    return _editableHomeRow(block, block.items, slide, view);
   }
 }
 
@@ -960,7 +977,10 @@ class _CategoryMosaicTile extends StatelessWidget {
   final bool featured;
 
   @override
-  Widget build(BuildContext context) => Material(
+  Widget build(BuildContext context) =>
+      _editableHomeRow(block, block.items, item, _tile(context));
+
+  Widget _tile(BuildContext context) => Material(
     clipBehavior: Clip.antiAlias,
     borderRadius: BorderRadius.circular(18),
     child: InkWell(
@@ -1017,7 +1037,10 @@ class _CategoryBannerCard extends StatelessWidget {
   final ValueChanged<HomeAction> onAction;
 
   @override
-  Widget build(BuildContext context) => Material(
+  Widget build(BuildContext context) =>
+      _editableHomeRow(block, block.items, item, _tile(context));
+
+  Widget _tile(BuildContext context) => Material(
     clipBehavior: Clip.antiAlias,
     borderRadius: BorderRadius.circular(18),
     child: InkWell(
@@ -1120,7 +1143,7 @@ class _CategoryBlockCard extends StatelessWidget {
         ],
       ],
     );
-    return Material(
+    final view = Material(
       color: forceRounded ? Colors.white : Colors.transparent,
       elevation: forceRounded ? 2 : 0,
       shadowColor: const Color(0x241F2933),
@@ -1135,6 +1158,7 @@ class _CategoryBlockCard extends StatelessWidget {
         ),
       ),
     );
+    return _editableHomeRow(block, block.items, item, view);
   }
 }
 
@@ -1336,7 +1360,7 @@ class _QuickLinkCard extends StatelessWidget {
       block.labelColor,
       fallback: Theme.of(context).colorScheme.onSurface,
     );
-    return Semantics(
+    final view = Semantics(
       button: item.action != null,
       label: item.label,
       child: InkWell(
@@ -1399,6 +1423,7 @@ class _QuickLinkCard extends StatelessWidget {
         ),
       ),
     );
+    return _editableHomeRow(block, block.items, item, view);
   }
 }
 
@@ -1421,45 +1446,46 @@ class _ServiceLinks extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: List<Widget>.generate(block.items.length, (int index) {
           final QuickLinkItem item = block.items[index];
-          return Expanded(
-            child: InkWell(
-              borderRadius: BorderRadius.circular(12),
-              onTap: item.action == null ? null : () => onAction(item.action!),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
-                child: Column(
-                  children: <Widget>[
-                    Icon(
-                      icons[index % icons.length],
-                      size: 30,
-                      color: const Color(0xFF303038),
+          final link = InkWell(
+            borderRadius: BorderRadius.circular(12),
+            onTap: item.action == null ? null : () => onAction(item.action!),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+              child: Column(
+                children: <Widget>[
+                  Icon(
+                    icons[index % icons.length],
+                    size: 30,
+                    color: const Color(0xFF303038),
+                  ),
+                  const SizedBox(height: 7),
+                  Text(
+                    item.label,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w800,
                     ),
-                    const SizedBox(height: 7),
+                  ),
+                  if (item.subtitle != null) ...<Widget>[
+                    const SizedBox(height: 2),
                     Text(
-                      item.label,
+                      item.subtitle!,
+                      maxLines: 2,
                       textAlign: TextAlign.center,
                       style: const TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w800,
+                        fontSize: 9.5,
+                        height: 1.2,
+                        color: Color(0xFF6C6C74),
                       ),
                     ),
-                    if (item.subtitle != null) ...<Widget>[
-                      const SizedBox(height: 2),
-                      Text(
-                        item.subtitle!,
-                        maxLines: 2,
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(
-                          fontSize: 9.5,
-                          height: 1.2,
-                          color: Color(0xFF6C6C74),
-                        ),
-                      ),
-                    ],
                   ],
-                ),
+                ],
               ),
             ),
+          );
+          return Expanded(
+            child: _editableHomeRow(block, block.items, item, link),
           );
         }),
       ),
@@ -1625,7 +1651,7 @@ class _BannerGridTile extends StatelessWidget {
       block.buttonTextColor,
       fallback: Colors.black,
     );
-    return ClipRRect(
+    final view = ClipRRect(
       borderRadius: BorderRadius.circular(block.borderRadius),
       child: Material(
         color: Theme.of(context).colorScheme.surfaceContainerHighest,
@@ -1716,6 +1742,7 @@ class _BannerGridTile extends StatelessWidget {
         ),
       ),
     );
+    return _editableHomeRow(block, block.items, item, view);
   }
 }
 
@@ -2343,7 +2370,7 @@ class _BundleCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final Color primary = Theme.of(context).colorScheme.primary;
-    return Material(
+    final view = Material(
       color: Theme.of(context).colorScheme.surface,
       clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(
@@ -2441,6 +2468,7 @@ class _BundleCard extends StatelessWidget {
         ),
       ),
     );
+    return _editableHomeRow(block, block.items, item, view);
   }
 }
 
@@ -2598,7 +2626,7 @@ class _BrandTile extends StatelessWidget {
       'square' => BorderRadius.zero,
       _ => BorderRadius.circular(18),
     };
-    return Column(
+    final view = Column(
       children: <Widget>[
         Expanded(
           child: Semantics(
@@ -2644,6 +2672,7 @@ class _BrandTile extends StatelessWidget {
         ],
       ],
     );
+    return _editableHomeRow(block, block.items, item, view);
   }
 }
 

@@ -1,0 +1,14 @@
+/* Four equal cards when collapsed. Expanded setup guides grow in their own row. */
+.integrations-workspace .integration-grid {
+  align-items: stretch;
+  grid-auto-rows: 1fr;
+}
+.integrations-workspace .integration-grid:has(details[open]) {
+  grid-auto-rows: auto;
+}
+.integrations-workspace .integration-card .integration-actions {
+  margin-block-start: auto;
+}
+.integrations-workspace .integration-card .integration-guide {
+  padding-block-start: 12px;
+}

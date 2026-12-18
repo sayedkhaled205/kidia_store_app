@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:mobishop_store_app/features/page_builder/presentation/widgets/preview_edit_region.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mobishop_store_app/core/app_design/app_ui_controls.dart';
 import 'package:mobishop_store_app/features/page_builder/presentation/providers/cms_page_layout_providers.dart';
@@ -100,7 +101,7 @@ class CheckoutOrderReceipt extends StatelessWidget {
     final theme = Theme.of(context);
     final ui = AppUiControlsScope.of(context);
     final value = order;
-    return Column(
+    final view = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (logoUrl.isNotEmpty && ui.boolean('receipt_show_logo')) ...[
@@ -244,6 +245,11 @@ class CheckoutOrderReceipt extends StatelessWidget {
         ],
       ],
     );
+    return PreviewEditRegion(
+      page: 'checkout',
+      target: 'controls:receipt',
+      child: view,
+    );
   }
 }
 
@@ -255,16 +261,18 @@ class _ReceiptSection extends StatelessWidget {
   Widget build(BuildContext context) {
     final ui = AppUiControlsScope.of(context), theme = Theme.of(context);
     final style = ui.choice('receipt_card_style');
+    final borderWidth = ui.numberOr('receipt_section_border_width', 1);
     return Container(
       padding: EdgeInsets.all(ui.numberOr('receipt_section_padding', 18)),
       decoration: BoxDecoration(
         color: style == 'soft'
             ? theme.colorScheme.primary.withValues(alpha: .07)
             : null,
-        border: style == 'theme'
+        // A zero-width BorderSide would still paint a one-pixel hairline.
+        border: style == 'theme' && borderWidth > 0
             ? Border.all(
                 color: theme.colorScheme.outlineVariant,
-                width: ui.numberOr('receipt_section_border_width', 1),
+                width: borderWidth,
               )
             : null,
         borderRadius: BorderRadius.circular(

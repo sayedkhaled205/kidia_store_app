@@ -44,6 +44,12 @@ void main() {
           expect(next.actionTextColor, next.contentTextStyle!.color);
           expect(next.contentTextStyle!.fontSize, 16);
           expect(next.behavior, SnackBarBehavior.floating);
+          expect(next.insetPadding, const EdgeInsets.all(8));
+          expect(
+            (next.shape as RoundedRectangleBorder).borderRadius,
+            BorderRadius.zero,
+          );
+          if (mode == 'brand') expect(next.backgroundColor, brand);
         }
       }
     },

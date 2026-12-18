@@ -940,6 +940,73 @@ void main() {
       },
     );
   }
+  for (final language in ['ar', 'en']) {
+    testWidgets('builder edits reach the sign-in form in $language', (
+      tester,
+    ) async {
+      final controls = ValueNotifier<Map<String, dynamic>>({});
+      addTearDown(controls.dispose);
+      await _Fixture().pump(tester, controls: controls, language: language);
+      final ar = language == 'ar';
+      final title = find.text(ar ? 'مرحبًا' : 'Welcome');
+      controls.value = {
+        'auth_title_ar': 'مرحبًا',
+        'auth_title_en': 'Welcome',
+        'auth_title_color': '#613678',
+        'auth_title_size': 29,
+        'auth_background': '#F2F5F9',
+        'auth_intro_ar': 'سجّل الدخول للتسوق',
+        'auth_intro_en': 'Sign in to shop',
+        'auth_identifier_hint_ar': 'موبايل أو بريد',
+        'auth_identifier_hint_en': 'Mobile or email',
+        'auth_continue_ar': 'ابدأ',
+        'auth_continue_en': 'Start',
+        'auth_field_padding': 20,
+        'auth_field_radius': 18,
+        'auth_side_padding': 32,
+        'auth_top_spacing': 25,
+        'auth_logo_gap': 38,
+        'auth_button_height': 62,
+      };
+      await tester.pumpAndSettle();
+      final style = tester.widget<Text>(title).style!;
+      expect(style.fontSize, 29);
+      expect(style.color, const Color(0xff613678));
+      expect(
+        tester.widget<Scaffold>(find.byType(Scaffold)).backgroundColor,
+        const Color(0xfff2f5f9),
+      );
+      expect(
+        find.text(ar ? 'سجّل الدخول للتسوق' : 'Sign in to shop'),
+        findsOneWidget,
+      );
+      expect(find.text(ar ? 'ابدأ' : 'Start'), findsOneWidget);
+      final field = tester
+          .widget<TextField>(find.byType(TextField))
+          .decoration!;
+      expect(field.hintText, ar ? 'موبايل أو بريد' : 'Mobile or email');
+      expect(
+        field.contentPadding,
+        const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
+      );
+      expect(
+        (field.enabledBorder as OutlineInputBorder).borderRadius,
+        BorderRadius.circular(18),
+      );
+      final scroll = find.byType(SingleChildScrollView);
+      expect(
+        tester.widget<SingleChildScrollView>(scroll).padding,
+        const EdgeInsets.fromLTRB(32, 25, 32, 24),
+      );
+      final store = find.text('متجر الاختبار');
+      expect(tester.getTopLeft(title).dy - tester.getCenter(store).dy, 36 + 38);
+      expect(tester.getSize(find.byKey(const Key('auth-continue'))).height, 62);
+      controls.value = {};
+      await tester.pumpAndSettle();
+      expect(title, findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+  }
   testWidgets(
     'published Google size updates and rolls back without losing input',
     (tester) async {
@@ -2291,6 +2358,7 @@ class _Fixture {
   Future<void> pump(
     WidgetTester tester, {
     String route = '/auth',
+    String language = 'ar',
     String logo = '',
     LastLoginMethod? lastLogin,
     double logoScale = 1,
@@ -2366,8 +2434,8 @@ class _Fixture {
                   ),
                 ),
           routerConfig: router,
-          locale: const Locale('ar'),
-          supportedLocales: const [Locale('ar')],
+          locale: Locale(language),
+          supportedLocales: const [Locale('ar'), Locale('en')],
           localizationsDelegates: GlobalMaterialLocalizations.delegates,
         ),
       ),

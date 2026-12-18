@@ -12,6 +12,7 @@ import 'package:mobishop_store_app/features/page_builder/domain/cms_page_layout.
 import 'package:mobishop_store_app/features/page_builder/domain/cms_footer_label.dart';
 import 'package:mobishop_store_app/features/page_builder/presentation/providers/cms_page_layout_providers.dart';
 import 'package:mobishop_store_app/features/page_builder/presentation/widgets/cms_page_chrome.dart';
+import 'package:mobishop_store_app/features/page_builder/presentation/widgets/preview_edit_region.dart';
 import 'account_settings_screen.dart';
 import '../../cart/presentation/providers/cart_state_providers.dart';
 import 'app_language_tile.dart';
@@ -191,17 +192,21 @@ class AccountScreen extends ConsumerWidget {
                             index < visibleActions.length;
                             index++
                           ) ...<Widget>[
-                            _AccountActionTile(
-                              action: visibleActions[index],
-                              rowInset: rowInset,
-                              compact: compact,
-                              flat: flat,
-                              isArabic: isArabic,
-                              onTap: () => _openAction(
-                                context,
-                                ref: ref,
-                                session: session,
+                            PreviewEditRegion(
+                              target: menuSettings.id,
+                              item: visibleActions[index].id,
+                              child: _AccountActionTile(
                                 action: visibleActions[index],
+                                rowInset: rowInset,
+                                compact: compact,
+                                flat: flat,
+                                isArabic: isArabic,
+                                onTap: () => _openAction(
+                                  context,
+                                  ref: ref,
+                                  session: session,
+                                  action: visibleActions[index],
+                                ),
                               ),
                             ),
                             if (!flat && index < visibleActions.length - 1)

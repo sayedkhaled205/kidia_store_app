@@ -316,10 +316,41 @@ void main() {
       controls.value = {
         'filters_width_fraction': .85,
         'filters_side_padding': 24,
+        'filters_panel_radius': 25,
+        'filters_title_size': 23,
+        'filters_option_size': 17,
+        'filters_chip_gap': 12,
         'filters_chip_radius': 0,
         'filters_button_height': 60,
+        'filters_button_radius': 11,
+        'filters_button_font_size': 18,
       };
       await tester.pumpAndSettle();
+      final panel = find.byType(CatalogProductFilterSheet);
+      final material = find
+          .ancestor(of: panel, matching: find.byType(Material))
+          .first;
+      expect(
+        tester.widget<Material>(material).borderRadius,
+        const BorderRadius.horizontal(left: Radius.circular(25)),
+      );
+      final title = find.text('Filters');
+      expect(tester.widget<Text>(title).style?.fontSize, 23);
+      expect(tester.getTopLeft(title).dx - tester.getTopLeft(panel).dx, 24);
+      final sizeChip = find.widgetWithText(FilterChip, '4Y');
+      expect(tester.widget<FilterChip>(sizeChip).labelStyle?.fontSize, 17);
+      final wrap = tester.widget<Wrap>(
+        find.ancestor(of: sizeChip, matching: find.byType(Wrap)).first,
+      );
+      expect((wrap.spacing, wrap.runSpacing), (12, 12));
+      final apply = find.byType(FilledButton);
+      final style = tester.widget<FilledButton>(apply).style!;
+      expect(tester.getSize(apply).height, 60);
+      expect(style.textStyle!.resolve({})?.fontSize, 18);
+      expect(
+        (style.shape!.resolve({}) as RoundedRectangleBorder).borderRadius,
+        BorderRadius.circular(11),
+      );
       BorderRadiusGeometry chipRadius() =>
           (tester
                       .widget<FilterChip>(find.widgetWithText(FilterChip, '4Y'))

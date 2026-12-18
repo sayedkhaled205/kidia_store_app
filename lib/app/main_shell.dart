@@ -463,7 +463,7 @@ class _MainShellState extends ConsumerState<MainShell>
                             final color = selected
                                 ? activeColor
                                 : inactiveColor;
-                            return InkWell(
+                            final button = InkWell(
                               key: Key('cms-bottom-nav-${item.id}'),
                               onTap: () => _openBranch(
                                 ref,
@@ -505,6 +505,12 @@ class _MainShellState extends ConsumerState<MainShell>
                                   ],
                                 ],
                               ),
+                            );
+                            return PreviewEditRegion(
+                              page: page,
+                              target: 'footer',
+                              item: item.id,
+                              child: button,
                             );
                           }),
                         ),
