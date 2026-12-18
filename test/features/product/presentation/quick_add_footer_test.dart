@@ -8,6 +8,7 @@ import 'package:mobishop_store_app/features/product/presentation/widgets/product
 import 'package:mobishop_store_app/features/wishlist/application/wishlist_access_provider.dart';
 import 'package:mobishop_store_app/features/wishlist/application/wishlist_repository_provider.dart';
 import 'package:mobishop_store_app/features/wishlist/domain/repositories/wishlist_repository.dart';
+import 'package:mobishop_store_app/shared/widgets/product/product_wishlist_button.dart';
 
 class _Repository implements WishlistRepository {
   List<int> ids = [];
@@ -104,6 +105,29 @@ void main() {
         expect(
           tester.widget<FilledButton>(add).style!.shape!.resolve({}),
           custom ? isA<RoundedRectangleBorder>() : isA<StadiumBorder>(),
+        );
+        final wishlist = find.byType(ProductWishlistButton);
+        final bounds = tester.getRect(wishlist);
+        final button = tester.getRect(add);
+        expect(bounds.width, custom ? 80 : 68);
+        expect(
+          tester.widget<Icon>(find.byIcon(Icons.favorite_border_rounded)).size,
+          custom ? 30 : 26,
+        );
+        expect(
+          language == 'ar'
+              ? bounds.left - button.right
+              : button.left - bounds.right,
+          custom ? 20 : 12,
+        );
+        expect(language == 'ar' ? button.left : bounds.left, custom ? 24 : 16);
+        final footer = tester.getRect(
+          find.byKey(const Key('quick-add-wishlist-footer')),
+        );
+        expect(
+          footer.height -
+              (bounds.height > button.height ? bounds.height : button.height),
+          custom ? 32 : 20,
         );
         await tester.tap(find.byKey(const Key('product-card-wishlist-42')));
         await tester.pumpAndSettle();

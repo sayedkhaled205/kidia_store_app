@@ -167,7 +167,7 @@ class CmsPageLayout {
 		'search_width_percent': 100,
 		'search_height': page == 'home' ? 44 : 40,
 		'search_radius': page == 'home' ? 22 : 14,
-		'show_cart_badge': page == 'wishlist',
+		'show_cart_badge': true,
 		'cart_badge_shape': 'circle',
 		'cart_badge_size': 18,
 		'cart_badge_background': '#E94B5F',

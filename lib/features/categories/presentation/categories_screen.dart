@@ -249,25 +249,30 @@ class _CategoryLayoutViewState extends State<_CategoryLayoutView> {
                           width: 96,
                           child: Align(
                             alignment: AlignmentDirectional.centerEnd,
-                            child: OutlinedButton(
-                              key: const Key('category-view-all'),
-                              style: _viewAllButtonStyle(
-                                context,
-                                _settings.viewAllStyle,
-                              ),
-                              onPressed: selected == null
-                                  ? () => context.push('/products')
-                                  : () => _openCategoryProducts(
-                                      context,
-                                      selected.category,
-                                    ),
-                              child: FittedBox(
-                                fit: BoxFit.scaleDown,
-                                child: Text(
-                                  CatalogCopy.of(context).isArabic
-                                      ? 'عرض الكل'
-                                      : 'View all',
-                                  maxLines: 1,
+                            child: PreviewEditRegion(
+                              page: 'category',
+                              target: 'category',
+                              item: 'view_all',
+                              child: OutlinedButton(
+                                key: const Key('category-view-all'),
+                                style: _viewAllButtonStyle(
+                                  context,
+                                  _settings.viewAllStyle,
+                                ),
+                                onPressed: selected == null
+                                    ? () => context.push('/products')
+                                    : () => _openCategoryProducts(
+                                        context,
+                                        selected.category,
+                                      ),
+                                child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Text(
+                                    CatalogCopy.of(context).isArabic
+                                        ? 'عرض الكل'
+                                        : 'View all',
+                                    maxLines: 1,
+                                  ),
                                 ),
                               ),
                             ),
@@ -503,16 +508,21 @@ class _CategoryLayoutViewState extends State<_CategoryLayoutView> {
               for (final root in widget.tree.roots)
                 Padding(
                   padding: const EdgeInsetsDirectional.only(end: 8),
-                  child: ChoiceChip(
-                    key: Key('category-tab-${root.category.id}'),
-                    label: Text(root.category.name),
-                    selected: root.category.id == selected.category.id,
-                    showCheckmark: false,
-                    onSelected: (_) => setState(() {
-                      _tabRootId = root.category.id;
-                      _categoryPath.clear();
-                      _expandedRootIds.clear();
-                    }),
+                  child: PreviewEditRegion(
+                    page: 'category',
+                    target: 'category',
+                    item: root.category.id.toString(),
+                    child: ChoiceChip(
+                      key: Key('category-tab-${root.category.id}'),
+                      label: Text(root.category.name),
+                      selected: root.category.id == selected.category.id,
+                      showCheckmark: false,
+                      onSelected: (_) => setState(() {
+                        _tabRootId = root.category.id;
+                        _categoryPath.clear();
+                        _expandedRootIds.clear();
+                      }),
+                    ),
                   ),
                 ),
             ],
@@ -523,11 +533,16 @@ class _CategoryLayoutViewState extends State<_CategoryLayoutView> {
           child: Row(
             children: [
               Expanded(
-                child: Text(
-                  selected.category.name,
-                  style: theme.textTheme.titleMedium,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
+                child: PreviewEditRegion(
+                  page: 'category',
+                  target: 'category',
+                  item: selected.category.id.toString(),
+                  child: Text(
+                    selected.category.name,
+                    style: theme.textTheme.titleMedium,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
                 ),
               ),
               TextButton(
@@ -612,13 +627,18 @@ class _CategoryLayoutViewState extends State<_CategoryLayoutView> {
               Row(
                 children: [
                   Expanded(
-                    child: Text(
-                      node.category.name,
-                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w700,
+                    child: PreviewEditRegion(
+                      page: 'category',
+                      target: 'category',
+                      item: node.category.id.toString(),
+                      child: Text(
+                        node.category.name,
+                        style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
                       ),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
                     ),
                   ),
                   TextButton(
@@ -868,6 +888,16 @@ class CategoryProductsCards extends StatelessWidget {
   }
 }
 
+// The same term can appear on the category page and in a product list.
+// Send its stable store ID so nested rows and duplicate names stay distinct.
+Widget _editableCategory(CatalogCategory category, Widget child) =>
+    PreviewEditRegion(
+      page: 'category',
+      target: 'category',
+      item: category.id.toString(),
+      child: child,
+    );
+
 class _CategoryEditorialRow extends StatelessWidget {
   const _CategoryEditorialRow({
     required this.node,
@@ -910,7 +940,7 @@ class _CategoryEditorialRow extends StatelessWidget {
             size: 20,
           )
         : const SizedBox.shrink();
-    return Material(
+    final view = Material(
       key: Key('category-${split ? 'split' : 'directory'}-card-${category.id}'),
       color: split
           ? _categoryColor(
@@ -979,6 +1009,7 @@ class _CategoryEditorialRow extends StatelessWidget {
               ),
       ),
     );
+    return _editableCategory(category, view);
   }
 }
 
@@ -995,7 +1026,7 @@ class _CategoryBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final category = node.category;
-    return Material(
+    final view = Material(
       key: Key('category-banner-card-${category.id}'),
       borderRadius: BorderRadius.circular(category.cardRadius),
       clipBehavior: Clip.antiAlias,
@@ -1076,6 +1107,7 @@ class _CategoryBanner extends StatelessWidget {
         ),
       ),
     );
+    return _editableCategory(category, view);
   }
 }
 
@@ -1410,10 +1442,15 @@ class _InlineSubcategoryPanelState extends State<_InlineSubcategoryPanel> {
             child: Row(
               children: [
                 Expanded(
-                  child: Text(
-                    node.category.name,
-                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                      fontWeight: FontWeight.w800,
+                  child: PreviewEditRegion(
+                    page: 'category',
+                    target: 'category',
+                    item: node.category.id.toString(),
+                    child: Text(
+                      node.category.name,
+                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w800,
+                      ),
                     ),
                   ),
                 ),
@@ -1503,7 +1540,7 @@ class _CategorySidebarRootButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final CatalogCategory category = node.category;
     final ColorScheme colors = Theme.of(context).colorScheme;
-    return Material(
+    final view = Material(
       color: selected ? colors.secondaryContainer : Colors.transparent,
       borderRadius: BorderRadius.circular(10),
       clipBehavior: Clip.antiAlias,
@@ -1544,6 +1581,7 @@ class _CategorySidebarRootButton extends StatelessWidget {
         ),
       ),
     );
+    return _editableCategory(category, view);
   }
 }
 
@@ -1793,7 +1831,7 @@ class _CategoryCardSurface extends StatelessWidget {
   Widget build(BuildContext context) {
     final ColorScheme colors = Theme.of(context).colorScheme;
     final BorderRadius radius = BorderRadius.circular(category.cardRadius);
-    return Container(
+    final view = Container(
       decoration: BoxDecoration(
         color: forceMinimal || category.cardStyle == 'minimal'
             ? Colors.transparent
@@ -1827,6 +1865,7 @@ class _CategoryCardSurface extends StatelessWidget {
           : null,
       child: ClipRRect(borderRadius: radius, child: child),
     );
+    return _editableCategory(category, view);
   }
 }
 

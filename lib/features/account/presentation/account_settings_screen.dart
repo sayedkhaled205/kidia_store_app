@@ -179,6 +179,7 @@ class AccountSettingsScreen extends ConsumerWidget {
                 ),
               if (canSignOut)
                 CmsElementFrame(
+                  page: 'account',
                   component: pageLayout.element('logout_button'),
                   child: Center(
                     child: OutlinedButton.icon(

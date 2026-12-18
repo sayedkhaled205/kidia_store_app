@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:mobishop_store_app/features/page_builder/presentation/widgets/preview_edit_region.dart';
 import 'package:mobishop_store_app/core/app_design/app_ui_controls.dart';
 import 'package:mobishop_store_app/features/brands/domain/entities/store_brand.dart';
 import 'package:mobishop_store_app/features/catalog/presentation/catalog_copy.dart';
@@ -270,7 +271,7 @@ class _CatalogProductFilterSheetState extends State<CatalogProductFilterSheet> {
       widget.currencyMinorUnit,
     );
 
-    return Padding(
+    final view = Padding(
       padding: EdgeInsetsDirectional.fromSTEB(
         ui.numberOr('filters_side_padding', 20),
         0,
@@ -453,6 +454,11 @@ class _CatalogProductFilterSheetState extends State<CatalogProductFilterSheet> {
           ),
         ),
       ),
+    );
+    return PreviewEditRegion(
+      page: 'catalog',
+      target: 'controls:filters',
+      child: view,
     );
   }
 

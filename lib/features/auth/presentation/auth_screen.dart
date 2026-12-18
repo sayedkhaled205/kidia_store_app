@@ -8,6 +8,7 @@ import 'package:mobishop_store_app/features/auth/data/website_auth_service.dart'
 import 'package:mobishop_store_app/core/app_design/app_ui_controls.dart';
 
 import 'package:flutter/material.dart';
+import 'package:mobishop_store_app/features/page_builder/presentation/widgets/preview_edit_region.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -164,7 +165,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
             ?.header
             .string('logo_url', '') ??
         '';
-    return PopScope(
+    final view = PopScope(
       onPopInvokedWithResult: (didPop, result) {
         if (didPop && !_completed) {
           _closing = true;
@@ -677,6 +678,11 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
           ),
         ),
       ),
+    );
+    return PreviewEditRegion(
+      page: 'account',
+      target: 'controls:auth',
+      child: view,
     );
   }
 

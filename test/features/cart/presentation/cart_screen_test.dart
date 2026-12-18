@@ -92,6 +92,11 @@ void main() {
         'cart_item_name_lines': 3,
         'cart_checkout_button_height': 60,
         'cart_coupon_display': 'expanded',
+        'cart_item_gap': 23,
+        'cart_summary_display': 'expanded',
+        'cart_checkout_button_font_size': 19,
+        'cart_checkout_button_radius': 21,
+        'cart_checkout_en': 'Review basket',
       });
       await tester.pumpAndSettle();
       expect(find.text('Bag (1)'), findsOneWidget);
@@ -109,6 +114,42 @@ void main() {
         tester.getSize(find.byKey(const Key('checkout-button'))).height,
         60,
       );
+      expect(find.text('Review basket'), findsOneWidget);
+      final style = tester
+          .widget<FilledButton>(find.byKey(const Key('checkout-button')))
+          .style!;
+      expect(style.textStyle!.resolve({})?.fontSize, 19);
+      expect(
+        (style.shape!.resolve({}) as RoundedRectangleBorder).borderRadius,
+        BorderRadius.circular(21),
+      );
+      final imageClip = find
+          .ancestor(
+            of: find.byType(AppNetworkImageError),
+            matching: find.byType(ClipRRect),
+          )
+          .first;
+      expect(
+        tester.widget<ClipRRect>(imageClip).borderRadius,
+        BorderRadius.zero,
+      );
+      final gap = find
+          .ancestor(
+            of: find.byKey(const Key('cart-item-cart-key-1')),
+            matching: find.byType(Padding),
+          )
+          .first;
+      expect(
+        tester.widget<Padding>(gap).padding.resolve(TextDirection.ltr).bottom,
+        23,
+      );
+      final summary = find.byKey(
+        const Key('cart-summary-expanded'),
+        skipOffstage: false,
+      );
+      await tester.ensureVisible(summary);
+      await tester.pumpAndSettle();
+      expect(tester.widget<ExpansionTile>(summary).initiallyExpanded, isTrue);
       await tester.ensureVisible(find.byKey(const Key('coupon-field')));
       await tester.enterText(
         find.byKey(const Key('coupon-field')),
@@ -165,6 +206,7 @@ void main() {
           'cart_checkout_button_height': 64,
           'cart_checkout_button_font_size': 22,
           'cart_checkout_button_radius': 0,
+          'cart_checkout_ar': 'راجع الطلب',
         }),
       );
       addTearDown(publication.dispose);
@@ -181,6 +223,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
+      expect(find.text('راجع الطلب'), findsOneWidget);
       await tester.tap(find.byKey(const Key('increase-cart-key-1')));
       await tester.pumpAndSettle();
       expect(repository.updatedQuantities, [2]);
@@ -274,6 +317,72 @@ void main() {
       TextDirection.rtl,
     );
   });
+
+  for (final language in ['en', 'ar']) {
+    testWidgets('empty cart applies localized edits and resets in $language', (
+      tester,
+    ) async {
+      final repository = _WidgetCartRepository(current: _cart(empty: true));
+      final publication = ValueNotifier(AppUiControls.defaults);
+      addTearDown(publication.dispose);
+      await _pumpCart(
+        tester,
+        repository,
+        locale: Locale(language),
+        compact: true,
+        publication: publication,
+      );
+      await tester.pumpAndSettle();
+      final arabic = language == 'ar';
+      final title = arabic ? 'سلة جديدة' : 'New basket';
+      final message = arabic ? 'تسوّق الآن' : 'Explore the store';
+      final goShopping = find.byKey(const Key('cart-go-shopping'));
+      final defaultPosition = tester.getTopLeft(goShopping);
+      final icon = find.byIcon(Icons.shopping_bag_outlined);
+      for (final layout in ['compact', 'classic']) {
+        publication.value = AppUiControls.fromJson({
+          'cart_layout': layout,
+          'cart_title_en': 'My basket',
+          'cart_title_ar': 'سلتي',
+          'cart_empty_title_en': 'New basket',
+          'cart_empty_title_ar': 'سلة جديدة',
+          'cart_empty_message_en': 'Explore the store',
+          'cart_empty_message_ar': 'تسوّق الآن',
+          'cart_empty_icon_size': 82,
+          'cart_empty_top_spacing': 36,
+          'cart_side_padding': 16,
+        });
+        await tester.pumpAndSettle();
+        expect(find.text(arabic ? 'سلتي' : 'My basket'), findsOneWidget);
+        expect(find.text(title), findsOneWidget);
+        expect(find.text(message), findsOneWidget, reason: layout);
+        expect(tester.widget<Icon>(icon).size, 82);
+        expect(
+          find.ancestor(
+            of: find.text(message),
+            matching: find.byWidgetPredicate(
+              (widget) =>
+                  widget is Padding &&
+                  widget.padding ==
+                      EdgeInsets.fromLTRB(
+                        16,
+                        36,
+                        16,
+                        layout == 'compact' ? 24 : 28,
+                      ),
+            ),
+          ),
+          findsOneWidget,
+        );
+      }
+      publication.value = AppUiControls.defaults;
+      await tester.pumpAndSettle();
+      expect(find.text(message), findsNothing);
+      expect(tester.getTopLeft(goShopping), defaultPosition);
+      expect(repository.getCalls, 1);
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   testWidgets('shows an initial error and retries successfully', (
     WidgetTester tester,

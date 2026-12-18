@@ -1,5 +1,6 @@
 import '../../../support/viewport_rotation.dart';
 import 'package:mobishop_store_app/shared/widgets/common/app_network_image.dart';
+import 'package:mobishop_store_app/core/app_design/app_ui_controls.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -11,6 +12,35 @@ import 'package:mobishop_store_app/features/orders/presentation/customer_orders_
 import 'package:mobishop_store_app/features/orders/presentation/providers/customer_orders_providers.dart';
 
 void main() {
+  testWidgets('order list and detail thumbnails apply independent sizes', (
+    tester,
+  ) async {
+    const item = CustomerOrderItem(name: 'Product', quantity: 1);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: AppUiControlsScope(
+          controls: AppUiControls.fromJson({
+            'orders_list_image_size': 48,
+            'orders_detail_image_size': 76,
+            'orders_image_radius': 13,
+          }),
+          child: const Column(
+            children: [
+              CustomerOrderItemImage(item: item, compact: true),
+              CustomerOrderItemImage(item: item),
+            ],
+          ),
+        ),
+      ),
+    );
+    final images = find.byType(AppNetworkImage);
+    expect(tester.getSize(images.first), const Size.square(48));
+    expect(tester.getSize(images.last), const Size.square(76));
+    for (final image in tester.widgetList<AppNetworkImage>(images)) {
+      expect(image.borderRadius, BorderRadius.circular(13));
+    }
+  });
+
   viewportRotationTests('Orders', (tester,size) => tester.pumpWidget(ProviderScope(overrides:[customerOrdersRepositoryProvider.overrideWithValue(const _ScreenOrdersRepository()),cartBadgeCountProvider.overrideWithValue(0)],child:const MaterialApp(home:CustomerOrdersScreen()))));
   testWidgets('order thumbnails use the item image with a stable fallback', (tester) async {
     for (final url in ['', 'https://store.example/item.jpg']) {

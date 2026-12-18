@@ -114,11 +114,13 @@ class CmsElementFrame extends StatelessWidget {
   const CmsElementFrame({
     required this.component,
     required this.child,
+    this.page,
     super.key,
   });
 
   final CmsPageComponent component;
   final Widget child;
+  final String? page;
 
   @override
   Widget build(BuildContext context) {
@@ -132,31 +134,32 @@ class CmsElementFrame extends StatelessWidget {
         .number('margin_bottom', 0)
         .clamp(0, 80)
         .toDouble();
-    return PreviewEditRegion(target: component.id, child: Transform.translate(
-      offset: Offset(0, mergeDown - mergeUp),
-      child: Material(
-        color: background,
+    final content = Material(
+      color: background,
+      child: Padding(
+        padding: EdgeInsets.symmetric(
+          horizontal: component
+              .number('padding_horizontal', 0)
+              .clamp(0, 40)
+              .toDouble(),
+          vertical: component
+              .number('padding_vertical', 0)
+              .clamp(0, 40)
+              .toDouble(),
+        ),
         child: Padding(
-          padding: EdgeInsets.symmetric(
-            horizontal: component
-                .number('padding_horizontal', 0)
-                .clamp(0, 40)
-                .toDouble(),
-            vertical: component
-                .number('padding_vertical', 0)
-                .clamp(0, 40)
-                .toDouble(),
+          padding: EdgeInsets.only(
+            top: component.number('space_up', 0).clamp(0, 80).toDouble(),
+            bottom: component.number('space_down', 0).clamp(0, 80).toDouble(),
           ),
-          child: Padding(
-            padding: EdgeInsets.only(
-              top: component.number('space_up', 0).clamp(0, 80).toDouble(),
-              bottom: component.number('space_down', 0).clamp(0, 80).toDouble(),
-            ),
-            child: child,
-          ),
+          child: child,
         ),
       ),
-    ));
+    );
+    return Transform.translate(
+      offset: Offset(0, mergeDown - mergeUp),
+      child: PreviewEditRegion(page: page, target: component.id, child: content),
+    );
   }
 }
 
@@ -835,11 +838,7 @@ class CmsPageAppBar extends StatelessWidget implements PreferredSizeWidget {
                   primaryItem,
                   primaryItem == 'title'
                       ? Center(child: _rawItem(context, 'title', color))
-                      : _searchBar(
-                          context,
-                          _resolvedAction(context, 'search'),
-                          color,
-                        ),
+                      : _rawItem(context, 'search_bar', color),
                 ),
               ),
             ),
@@ -1245,10 +1244,7 @@ class CmsPageAppBar extends StatelessWidget implements PreferredSizeWidget {
         child: FractionallySizedBox(
           widthFactor:
               _header.number('search_width_percent', 100).clamp(30, 100) / 100,
-          child: _positionedItem(
-            'search_bar',
-            _searchBar(context, _resolvedAction(context, 'search'), color),
-          ),
+          child: _item(context, 'search_bar', color),
         ),
       );
     }
@@ -1614,7 +1610,7 @@ class CmsPageAppBar extends StatelessWidget implements PreferredSizeWidget {
             )
           : Icon(icon, size: size),
     );
-    if (action.type != 'cart') {
+    if (action.type != 'cart' || !_header.boolean('show_cart_badge', true)) {
       return button;
     }
     return Consumer(

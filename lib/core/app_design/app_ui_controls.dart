@@ -42,6 +42,11 @@ class AppUiControls {
           }
       }
     }
+    // Preview packets include untouched controls. The publisher omits defaults,
+    // so a reset must also restore inherited support contacts and message theme.
+    result.removeWhere(
+      (key, value) => value == appUiControlSchema[key]['default'],
+    );
     return AppUiControls._(Map.unmodifiable(result));
   }
 

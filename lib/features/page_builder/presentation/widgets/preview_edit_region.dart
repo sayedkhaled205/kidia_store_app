@@ -117,7 +117,18 @@ class _PreviewEditInspectorState extends State<PreviewEditInspector> {
         target.getTransformTo(surface),
         Offset.zero & target.size,
       ).intersect(Offset.zero & surface.size);
-      if (rect.width < 24 || rect.height < 24) rect = null;
+      // Keep the pencil in the visible part of a scrolled section, below
+      // fixed chrome. Tiny titles and dividers still have real edit controls.
+      final viewport = RenderAbstractViewport.maybeOf(target);
+      if (viewport != null) {
+        rect = rect.intersect(
+          MatrixUtils.transformRect(
+            viewport.getTransformTo(surface),
+            viewport.paintBounds,
+          ),
+        );
+      }
+      if (rect.isEmpty || !rect.isFinite) rect = null;
     }
     if (_target != target || _rect != rect) {
       setState(() {
@@ -143,6 +154,12 @@ class _PreviewEditInspectorState extends State<PreviewEditInspector> {
     final candidates = [
       Offset(rect.right - 28, rect.top),
       Offset(rect.right - 14, rect.top - 14),
+      // Keep the pencil close to a small header icon even when the top of
+      // the viewport clips it. Moving a full width left covers its neighbour.
+      if (rect.width <= 48) ...[
+        Offset(rect.center.dx + 8, rect.top - 14),
+        Offset(rect.center.dx - 36, rect.top - 14),
+      ],
       Offset(rect.center.dx - 14, rect.top - 28),
       Offset(rect.left - 28, rect.center.dy - 14),
       Offset(rect.right, rect.center.dy - 14),

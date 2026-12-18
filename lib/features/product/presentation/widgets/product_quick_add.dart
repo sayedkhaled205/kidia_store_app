@@ -233,6 +233,11 @@ class _ProductQuickAddSheetState extends ConsumerState<_ProductQuickAddSheet> {
     final variations = layout?.element('variations');
     final wishlistFooter =
         footer?.string('quick_add_layout', 'button') == 'wishlist_button';
+    final ui = AppUiControlsScope.of(context);
+    final sidePadding = ui.numberOr('quickadd_side_padding', 20);
+    final verticalPadding = ui.optionalNumber('quickadd_vertical_padding');
+    final radius = ui.optionalNumber('quickadd_button_radius');
+    final fontSize = ui.optionalNumber('quickadd_button_font_size');
     final displayedPrice = _controller.displayedPrice;
     final String price = displayedPrice == null
         ? ''
@@ -347,63 +352,81 @@ class _ProductQuickAddSheetState extends ConsumerState<_ProductQuickAddSheet> {
                       group,
                       variations?.string('style', 'chips'),
                     ))
-                      ProductOptionTiles(
-                        controller: _controller,
-                        group: group,
-                        height:
-                            variations
-                                ?.number('chip_height', 52)
-                                .clamp(30, 56) ??
-                            52,
-                        radius:
-                            variations?.number('chip_radius', 8).clamp(0, 32) ??
-                            8,
+                      PreviewEditRegion(
+                        page: 'product',
+                        target: 'variations',
+                        child: ProductOptionTiles(
+                          controller: _controller,
+                          group: group,
+                          height:
+                              variations
+                                  ?.number('chip_height', 52)
+                                  .clamp(30, 56) ??
+                              52,
+                          radius:
+                              variations?.number('chip_radius', 8).clamp(0, 32) ??
+                              8,
+                        ),
                       )
                     else
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
-                        children: group.values
-                            .map((ProductOptionValue option) {
-                              final bool selected =
-                                  _controller.selectedAttributes[group.key] ==
-                                  option.value;
-                              final bool available = _controller
-                                  .isOptionAvailable(group.key, option.value);
-                              final chip = ChoiceChip(
-                                selected: available && selected,
-                                label: Text(option.label),
-                                onSelected: available
-                                    ? (_) => _controller.selectOption(
-                                        group.key,
-                                        option.value,
-                                      )
-                                    : null,
-                              );
-                              return available
-                                  ? chip
-                                  : UnavailableProductOption(
-                                      borderRadius: const BorderRadius.all(
-                                        Radius.circular(8),
-                                      ),
-                                      verticalInset: 10,
-                                      child: chip,
-                                    );
-                            })
-                            .toList(growable: false),
+                      PreviewEditRegion(
+                        page: 'product',
+                        target: 'variations',
+                        child: Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: group.values
+                              .map((ProductOptionValue option) {
+                                final bool selected =
+                                    _controller.selectedAttributes[group.key] ==
+                                    option.value;
+                                final bool available = _controller
+                                    .isOptionAvailable(group.key, option.value);
+                                final chip = ChoiceChip(
+                                  selected: available && selected,
+                                  label: Text(option.label),
+                                  onSelected: available
+                                      ? (_) => _controller.selectOption(
+                                          group.key,
+                                          option.value,
+                                        )
+                                      : null,
+                                );
+                                return available
+                                    ? chip
+                                    : UnavailableProductOption(
+                                        borderRadius: const BorderRadius.all(
+                                          Radius.circular(8),
+                                        ),
+                                        verticalInset: 10,
+                                        child: chip,
+                                      );
+                              })
+                              .toList(growable: false),
+                        ),
                       ),
                     const SizedBox(height: 18),
                   ],
                   if (product.hasVariations &&
                       showsAvailableQuantity(variations))
-                    ProductAvailabilityNotice(
-                      controller: _controller,
-                      variations: variations,
+                    PreviewEditRegion(
+                      page: 'product',
+                      target: 'variations',
+                      item: 'show_available_quantity',
+                      child: ProductAvailabilityNotice(
+                        controller: _controller,
+                        variations: variations,
+                      ),
                     ),
                   if (showsQuantityBelowOptions(variations))
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 12),
-                      child: ProductQuantitySelector(controller: _controller),
+                    PreviewEditRegion(
+                      page: 'product',
+                      target: 'variations',
+                      item: 'show_quantity',
+                      child: Padding(
+                        padding: const EdgeInsets.only(bottom: 12),
+                        child: ProductQuantitySelector(controller: _controller),
+                      ),
                     ),
                 ],
               ),
@@ -417,7 +440,7 @@ class _ProductQuickAddSheetState extends ConsumerState<_ProductQuickAddSheet> {
           if (wishlistFooter)
             PreviewEditRegion(
               page: 'product',
-              target: 'footer',
+              target: 'controls:quickadd',
               child: ProductQuickAddFooter(
                 productId: product.id,
                 settings: footer!,
@@ -430,32 +453,55 @@ class _ProductQuickAddSheetState extends ConsumerState<_ProductQuickAddSheet> {
               ),
             )
           else
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
-              child: SizedBox(
-                width: double.infinity,
-                height: 54,
-                child: FilledButton.icon(
-                  key: const Key('product-quick-add-submit'),
-                  onPressed: usesHostedOdooCart297
-                      ? (_controller.product?.isPurchasable == true
-                            ? _addToCart
-                            : null)
-                      : (_controller.canAddToCart ? _addToCart : null),
-                  icon: _controller.isAdding
-                      ? const SizedBox.square(
-                          dimension: 20,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : Icon(
-                          _controller.recentlyAdded
-                              ? Icons.check_rounded
-                              : Icons.shopping_bag_outlined,
-                        ),
-                  label: _AddLabel(
-                    arabic: arabic,
-                    added: _controller.recentlyAdded,
-                    hosted: usesHostedOdooCart297,
+            PreviewEditRegion(
+              page: 'product',
+              target: 'controls:quickadd',
+              item: 'quickadd_button_height',
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(
+                  sidePadding,
+                  verticalPadding ?? 12,
+                  sidePadding,
+                  verticalPadding ?? 16,
+                ),
+                child: SizedBox(
+                  width: double.infinity,
+                  height: ui.numberOr('quickadd_button_height', 54),
+                  child: FilledButton.icon(
+                    key: const Key('product-quick-add-submit'),
+                    style: radius == null && fontSize == null
+                        ? null
+                        : FilledButton.styleFrom(
+                            shape: radius == null
+                                ? null
+                                : RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(radius),
+                                  ),
+                            textStyle: fontSize == null
+                                ? null
+                                : Theme.of(context).textTheme.labelLarge
+                                      ?.copyWith(fontSize: fontSize),
+                          ),
+                    onPressed: usesHostedOdooCart297
+                        ? (_controller.product?.isPurchasable == true
+                              ? _addToCart
+                              : null)
+                        : (_controller.canAddToCart ? _addToCart : null),
+                    icon: _controller.isAdding
+                        ? const SizedBox.square(
+                            dimension: 20,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : Icon(
+                            _controller.recentlyAdded
+                                ? Icons.check_rounded
+                                : Icons.shopping_bag_outlined,
+                          ),
+                    label: _AddLabel(
+                      arabic: arabic,
+                      added: _controller.recentlyAdded,
+                      hosted: usesHostedOdooCart297,
+                    ),
                   ),
                 ),
               ),
@@ -556,15 +602,20 @@ class ProductQuickAddFooter extends StatelessWidget {
           children: [
             SizedBox(
               width: ui.numberOr('quickadd_wishlist_width', 68),
-              child: ProductWishlistButton(
-                productId: productId,
-                label: arabic ? 'المفضلة' : 'Wishlist',
-                appearance: ProductWishlistAppearance(
-                  enabled: true,
-                  showBackground: false,
-                  backgroundSize: 40,
-                  iconSize: ui.numberOr('quickadd_wishlist_icon_size', 26),
-                  iconColor: color('like_color', colors.onSurface),
+              child: PreviewEditRegion(
+                page: 'product',
+                target: 'controls:quickadd',
+                item: 'quickadd_wishlist_icon_size',
+                child: ProductWishlistButton(
+                  productId: productId,
+                  label: arabic ? 'المفضلة' : 'Wishlist',
+                  appearance: ProductWishlistAppearance(
+                    enabled: true,
+                    showBackground: false,
+                    backgroundSize: 40,
+                    iconSize: ui.numberOr('quickadd_wishlist_icon_size', 26),
+                    iconColor: color('like_color', colors.onSurface),
+                  ),
                 ),
               ),
             ),
@@ -577,36 +628,41 @@ class ProductQuickAddFooter extends StatelessWidget {
                     settings.number('button_height', 52).clamp(48, 80),
                   ),
                 ),
-                child: FilledButton(
-                  key: const Key('product-quick-add-submit'),
-                  onPressed: adding ? null : onAdd,
-                  style: FilledButton.styleFrom(
-                    backgroundColor: color('button_color', colors.primary),
-                    foregroundColor: color(
-                      'button_text_color',
-                      colors.onPrimary,
-                    ),
-                    shape: ui.optionalNumber('quickadd_button_radius') == null
-                        ? const StadiumBorder()
-                        : RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(
-                              ui.optionalNumber('quickadd_button_radius')!,
+                child: PreviewEditRegion(
+                  page: 'product',
+                  target: 'controls:quickadd',
+                  item: 'quickadd_button_height',
+                  child: FilledButton(
+                    key: const Key('product-quick-add-submit'),
+                    onPressed: adding ? null : onAdd,
+                    style: FilledButton.styleFrom(
+                      backgroundColor: color('button_color', colors.primary),
+                      foregroundColor: color(
+                        'button_text_color',
+                        colors.onPrimary,
+                      ),
+                      shape: ui.optionalNumber('quickadd_button_radius') == null
+                          ? const StadiumBorder()
+                          : RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(
+                                ui.optionalNumber('quickadd_button_radius')!,
+                              ),
                             ),
-                          ),
-                    textStyle: Theme.of(context).textTheme.labelLarge?.copyWith(
-                      fontSize: ui.optionalNumber('quickadd_button_font_size'),
+                      textStyle: Theme.of(context).textTheme.labelLarge?.copyWith(
+                        fontSize: ui.optionalNumber('quickadd_button_font_size'),
+                      ),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 12,
+                      ),
                     ),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 12,
-                    ),
+                    child: adding
+                        ? const SizedBox.square(
+                            dimension: 20,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : _AddLabel(arabic: arabic, added: added, hosted: hosted),
                   ),
-                  child: adding
-                      ? const SizedBox.square(
-                          dimension: 20,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : _AddLabel(arabic: arabic, added: added, hosted: hosted),
                 ),
               ),
             ),
