@@ -48,6 +48,7 @@ class AccountSettingsScreen extends ConsumerWidget {
     final surface = theme.colorScheme.surface;
     final canDelete =
         session != null &&
+        !session.user.selfDeletionProtected &&
         !AppConfig.isCmsPreview &&
         AppConfig.commercePlatform == CommercePlatform.wooCommerce;
     final canSignOut =
