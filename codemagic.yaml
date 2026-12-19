@@ -2,7 +2,7 @@ workflows:
   kidia-ipad-store-screenshots:
     name: Kidia 452 iPad Pro 13-inch screenshots
     instance_type: mac_mini_m2
-    max_build_duration: 33
+    max_build_duration: 24
     environment:
       flutter: 3.47.8
       xcode: 26.5
@@ -39,7 +39,7 @@ workflows:
           set -euo pipefail
           python3 tool/configure_ios_store.py --simulator
           for attempt in 1 2 3; do
-            if python3 tool/prepare_app_measurement.py; then break; fi
+            if PUSH_CONFIG_URL=https://api.woomobile.app/v1/stores/6990b322-e396-46bb-a188-a1e472b6bf64/push/config python3 tool/prepare_app_measurement.py; then break; fi
             test "$attempt" -lt 3 || exit 1
             sleep 3
           done
