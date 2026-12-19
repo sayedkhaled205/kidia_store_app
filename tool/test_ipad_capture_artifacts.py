@@ -1,11 +1,25 @@
-"""Offline tests of the iPad capture gates. No simulator or network access required."""
+"""Offline tests of the iPhone capture gates. No simulator or network access required."""
+import os
+from pathlib import Path
 import struct
 import unittest
+from unittest.mock import patch
 
 from ipad_capture_artifacts import (
-    CAPTURES, DESIGN_SHA, SOURCE_BASELINE, TARGET_SIZE, check_design,
-    check_report, png_size, select, source_hash,
+    CAPTURES, DESIGN_SHA, SOURCE_BASELINE, check_design,
+    check_report, package, png_size, select, source_hash,
 )
+
+
+RUNTIME = 'com.apple.CoreSimulator.SimRuntime.iOS-26-5'
+CASES = [
+    ('medium', 'iPhone 17 Pro', 'iPhone 16 Pro', (1206, 2622)),
+    ('large', 'iPhone 17 Pro Max', 'iPhone 16 Pro Max', (1320, 2868)),
+]
+
+
+def _device(model, available=True):
+    return dict(name=model, isAvailable=available, udid=model + '-id')
 
 
 def _png(width, height):
@@ -13,65 +27,60 @@ def _png(width, height):
 
 
 class SelectTests(unittest.TestCase):
-    def test_rejects_wrong_model_on_right_runtime(self):
-        data = {
-            'devices': {
-                'com.apple.CoreSimulator.SimRuntime.iOS-26-5': [
-                    {'name': 'iPad Pro 13-inch (M4)', 'isAvailable': True, 'udid': 'a'},
-                ]
-            }
-        }
-        with self.assertRaises(ValueError):
-            select(data)
+    def test_form_required_for_both_actions(self):
+        for values in [{}, {'TARGET_FORM': ''}, {'TARGET_FORM': 'small'}]:
+            with self.subTest(values=values), patch.dict(os.environ, values, clear=True):
+                with self.assertRaisesRegex(ValueError, 'TARGET_FORM'):
+                    select({'devices': {}})
+                with self.assertRaisesRegex(ValueError, 'TARGET_FORM'):
+                    package(Path('unused'))
 
-    def test_rejects_right_model_on_wrong_runtime(self):
-        data = {
-            'devices': {
-                'com.apple.CoreSimulator.SimRuntime.iOS-17-0': [
-                    {'name': 'iPad Pro 13-inch (M5)', 'isAvailable': True, 'udid': 'a'},
-                ]
-            }
-        }
-        with self.assertRaises(ValueError):
-            select(data)
+    def test_prefers_17_even_if_16_is_listed_first(self):
+        for form, primary, fallback, size in CASES:
+            with self.subTest(form=form), patch.dict(os.environ, TARGET_FORM=form):
+                devices = [_device(fallback), _device(primary)]
+                device = select({'devices': {RUNTIME: devices}})
+                self.assertEqual(device['udid'], primary + '-id')
+                self.assertEqual(device['runtime'], RUNTIME)
+                self.assertEqual(device['expected_portrait_size'], list(size))
 
-    def test_rejects_unavailable_device(self):
-        data = {
-            'devices': {
-                'com.apple.CoreSimulator.SimRuntime.iOS-26-5': [
-                    {'name': 'iPad Pro 13-inch (M5)', 'isAvailable': False, 'udid': 'a'},
-                ]
-            }
-        }
-        with self.assertRaises(ValueError):
-            select(data)
+    def test_uses_16_when_17_unavailable_or_missing(self):
+        for form, primary, fallback, size in CASES:
+            for others in [[], [_device(primary, False)]]:
+                with self.subTest(form=form, others=others), patch.dict(os.environ, TARGET_FORM=form):
+                    device = select({'devices': {RUNTIME: others + [_device(fallback)]}})
+                    self.assertEqual(device['udid'], fallback + '-id')
+                    self.assertEqual(device['expected_portrait_size'], list(size))
 
-    def test_selects_exact_available_device(self):
-        data = {
-            'devices': {
-                'com.apple.CoreSimulator.SimRuntime.iOS-26-5': [
-                    {'name': 'iPad Pro 13-inch (M4)', 'isAvailable': True, 'udid': 'wrong'},
-                    {'name': 'iPad Pro 13-inch (M5)', 'isAvailable': True, 'udid': 'right'},
-                ]
-            }
-        }
-        device = select(data)
-        self.assertEqual(device['udid'], 'right')
-        self.assertEqual(device['runtime'], 'com.apple.CoreSimulator.SimRuntime.iOS-26-5')
-        self.assertEqual(device['expected_portrait_size'], list(TARGET_SIZE))
+    def test_rejects_wrong_model_runtime_and_unavailable_devices(self):
+        for form, primary, fallback, _ in CASES:
+            with self.subTest(form=form), patch.dict(os.environ, TARGET_FORM=form):
+                wrong = [_device(model) for other, a, b, _ in CASES if other != form for model in (a, b)]
+                for devices in [
+                    {RUNTIME: wrong + [_device('iPhone 17'), _device('iPad Pro 13-inch (M5)')]},
+                    {'com.apple.CoreSimulator.SimRuntime.iOS-26-4': [_device(primary), _device(fallback)]},
+                    {RUNTIME: [_device(primary, False), _device(fallback, False)]},
+                ]:
+                    with self.assertRaises(ValueError):
+                        select({'devices': devices})
 
 
 class PngSizeTests(unittest.TestCase):
-    def test_accepts_exact_target_size(self):
-        self.assertEqual(png_size(_png(*TARGET_SIZE)), TARGET_SIZE)
-
-    def test_rejects_other_ipad_size(self):
-        with self.assertRaises(ValueError):
-            png_size(_png(2048, 2732))
+    def test_accepts_only_exact_portrait_for_selected_form(self):
+        for form, primary, _, size in CASES:
+            with self.subTest(form=form), patch.dict(os.environ, TARGET_FORM=form):
+                device = select({'devices': {RUNTIME: [_device(primary)]}})
+                expected = tuple(device['expected_portrait_size'])
+                self.assertEqual(png_size(_png(*size), expected), size)
+                wrong_sizes = [s for f, _, _, s in CASES if f != form]
+                for wrong in wrong_sizes + [(2048, 2732), (2064, 2752), size[::-1]]:
+                    with self.assertRaises(ValueError):
+                        png_size(_png(*wrong), expected)
 
     def test_rejects_non_png_bytes(self):
-        with self.assertRaises(ValueError):
-            png_size(b'not a png' + b'\x00' * 20)
+        for _, _, _, size in CASES:
+            with self.assertRaises(ValueError):
+                png_size(b'not a png' + b'\x00' * 20, size)
 
 
 class ProvenanceTests(unittest.TestCase):
@@ -104,8 +113,9 @@ class ProvenanceTests(unittest.TestCase):
                 check_report({**report, CAPTURES[0]: {**report[CAPTURES[0]], field: 0}})
 
     def test_rejects_truncated_png(self):
-        with self.assertRaises(ValueError):
-            png_size(_png(*TARGET_SIZE)[:-1])
+        for _, _, _, size in CASES:
+            with self.assertRaises(ValueError):
+                png_size(_png(*size)[:-1], size)
 
 
 if __name__ == '__main__':

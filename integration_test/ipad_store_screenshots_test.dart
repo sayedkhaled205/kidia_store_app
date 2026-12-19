@@ -20,7 +20,7 @@ import 'package:mobishop_store_app/shared/widgets/product/store_product_card.dar
 void main() {
   final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
   binding.defaultTestTimeout = const Timeout(Duration(minutes: 9));
-  testWidgets('real iPad storefront screenshots', (tester) async {
+  testWidgets('real iPhone storefront screenshots', (tester) async {
     Future<void> ready(Finder finder) async {
       final end = DateTime.now().add(const Duration(seconds: 90));
       while (finder.evaluate().isEmpty && DateTime.now().isBefore(end)) {
@@ -90,7 +90,7 @@ void main() {
                   // Exclude neighbouring PageView slides and barely visible edges.
                   return viewport.contains(rect.center) &&
                       rect.intersect(viewport).width >= rect.width * 0.95 &&
-                      // The square Kidia hero can extend below the fold on iPad.
+                      // The square Kidia hero can extend below the fold on small screens.
                       rect.intersect(viewport).height >= rect.height * 0.65;
                 });
             if (decoded) loadedUrl = expectedUrl;

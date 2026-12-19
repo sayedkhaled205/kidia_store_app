@@ -8,7 +8,7 @@ Future<void> main() async {
   await output.create(recursive: true);
   final device = Platform.environment['IOS_TEST_DEVICE'];
   if (device == null || device.isEmpty) {
-    throw StateError('An actual iPad simulator is required');
+    throw StateError('An actual iPhone simulator is required');
   }
   await integrationDriver(
     writeResponseOnFailure: true,

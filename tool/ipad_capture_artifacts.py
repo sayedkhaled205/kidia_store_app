@@ -15,9 +15,11 @@ from zipfile import ZipFile, ZIP_STORED
 
 CAPTURES = ['01-home', '02-categories', '03-products',
             '04-product-details', '05-product-gallery']
-TARGET_DEVICE_NAME = 'iPad Pro 13-inch (M5)'
+TARGETS = {
+    'medium': (('iPhone 17 Pro', 'iPhone 16 Pro'), (1206, 2622)),
+    'large': (('iPhone 17 Pro Max', 'iPhone 16 Pro Max'), (1320, 2868)),
+}
 TARGET_RUNTIME = 'com.apple.CoreSimulator.SimRuntime.iOS-26-5'
-TARGET_SIZE = (2064, 2752)
 SOURCE_BASELINE = 'a90c881bec5dc711bff12f259faa2de8dc4fe279'
 # SHA-256 over NUL-separated git ls-tree records in the 452 baseline, excluding only this QA overlay.
 SOURCE_TREE = 'a3bddeb5f230a6eadfb3510527f7cf99483e4e37c2abd802ab62846f398267e8'
@@ -28,7 +30,6 @@ DESIGN_REVISION = 170
 DESIGN_SHA = '4e59ec7b0ff9412249887f3ae525ad9b4d84853ba34db5c0f0f91d04406da622'
 STORE = 'https://kidiastore.com'
 DESIGN_URL = 'https://api.woomobile.app/v1/app-design/6990b322-e396-46bb-a188-a1e472b6bf64'
-ARCHIVE = 'Kidia-iPad-13-build452-originals.zip'
 
 
 def require(condition, message):
@@ -76,22 +77,32 @@ def fetch_design():
             time.sleep(3)
 
 
+def target_form():
+    form = os.environ.get('TARGET_FORM')
+    require(form in TARGETS, 'TARGET_FORM must be medium or large')
+    return form
+
+
 def select(data):
-    for device in data['devices'].get(TARGET_RUNTIME, []):
-        if device.get('isAvailable') and device['name'] == TARGET_DEVICE_NAME:
-            return {
-                'name': device['name'], 'udid': device['udid'], 'runtime': TARGET_RUNTIME,
-                'deviceTypeIdentifier': device.get('deviceTypeIdentifier'),
-                'state': device.get('state'), 'expected_portrait_size': list(TARGET_SIZE),
-            }
-    raise ValueError(f'{TARGET_DEVICE_NAME} simulator on iOS 26.5 is not available')
+    models, size = TARGETS[target_form()]
+    devices = data['devices'].get(TARGET_RUNTIME, [])
+    # simctl can list the previous generation first.
+    for model in models:
+        for device in devices:
+            if device.get('isAvailable') and device['name'] == model:
+                return {
+                    'name': model, 'udid': device['udid'], 'runtime': TARGET_RUNTIME,
+                    'deviceTypeIdentifier': device.get('deviceTypeIdentifier'),
+                    'state': device.get('state'), 'expected_portrait_size': list(size),
+                }
+    raise ValueError(f'No available {" or ".join(models)} simulator on iOS 26.5')
 
 
-def png_size(content):
+def png_size(content, expected_size):
     require(len(content) >= 24 and content[:8] == b'\x89PNG\r\n\x1a\n' and
             content[12:16] == b'IHDR', 'Not a native PNG capture')
     size = struct.unpack('>II', content[16:24])
-    require(size == TARGET_SIZE, f'Unexpected capture size {size}, need portrait {TARGET_SIZE}')
+    require(size == expected_size, f'Unexpected capture size {size}, need portrait {expected_size}')
     return size
 
 
@@ -108,7 +119,7 @@ def check_report(report):
                 frame['visible_text_blocks'] >= texts, f'Incomplete screenshot for {name}')
 
 
-def collect_pngs(directory):
+def collect_pngs(directory, expected_size):
     # Use the same Pillow installation as the existing 452 icon builder. Never resave images.
     from PIL import Image
 
@@ -117,7 +128,7 @@ def collect_pngs(directory):
     for name in CAPTURES:
         file = directory / (name + '.png')
         content = file.read_bytes()
-        width, height = png_size(content)
+        width, height = png_size(content, expected_size)
         with Image.open(BytesIO(content), formats=['PNG']) as image:
             image.load()
             require(image.n_frames == 1, f'Unexpected animated PNG {name}')
@@ -131,29 +142,32 @@ def collect_pngs(directory):
 
 
 def package(directory):
+    form = target_form()
+    models, size = TARGETS[form]
     commit = verify_source()
     build_id = os.environ.get('CM_BUILD_ID') or os.environ.get('FCI_BUILD_ID', '')
     require(re.fullmatch(r'[A-Za-z0-9_-]{6,100}', build_id), 'Missing provider build ID')
     require(not (directory / 'diagnostic-timeout.png').exists(), 'A screen timed out')
     check_report(json.loads((directory / 'capture-report.json').read_text()))
     device = json.loads((directory / 'device.json').read_text())
-    require(device['name'] == TARGET_DEVICE_NAME and device['runtime'] == TARGET_RUNTIME and
+    require(device['name'] in models and device['runtime'] == TARGET_RUNTIME and
+            device['expected_portrait_size'] == list(size) and
             device['udid'] == os.environ['IOS_TEST_DEVICE'], 'Wrong capture device')
     require(hashlib.sha256(Path('.kidia-design452').read_bytes()).hexdigest() == DESIGN_SHA,
             'Saved design changed')
     defines = json.loads(Path('.mobishop-native-defines.json').read_text())
     require(hashlib.sha256(defines['APP_DESIGN_BUNDLE'].encode('ascii')).hexdigest() == DESIGN_SHA and
             str(defines['APP_DESIGN_MIN_REVISION']) == str(DESIGN_REVISION), 'Unexpected compiled design')
-    rows = collect_pngs(directory)
+    rows = collect_pngs(directory, size)
     result = dict(source=SOURCE_BASELINE, source_build=452, qa_overlay_commit=commit,
                   ci_build_id=build_id, published_design_revision=DESIGN_REVISION,
                   published_design_sha256=DESIGN_SHA, design_bundle_origin=STORE,
-                  method='Flutter integration_test native iOS UIWindow on iPad Simulator, original PNG bytes',
+                  method='Flutter integration_test native iOS UIWindow on iPhone Simulator, original PNG bytes',
                   device=device, toolchain={'flutter': '3.47.8', 'xcode': '26.5'}, files=rows)
     (directory / 'manifest.json').write_text(json.dumps(result, indent=2))
     files = [row['file'] for row in rows] + ['manifest.json', 'device.json', 'capture-report.json',
                                             'flutter-version.txt', 'xcode-version.txt']
-    target = directory.parent / ARCHIVE
+    target = directory.parent / f'Kidia-iPhone-{form}-build452-originals.zip'
     pending = target.with_suffix('.partial')
     with ZipFile(pending, 'w', compression=ZIP_STORED) as archive:
         for name in files:
@@ -161,7 +175,8 @@ def package(directory):
     with ZipFile(pending) as archive:
         require(archive.namelist() == files and archive.testzip() is None, 'Archive integrity check failed')
     pending.replace(target)
-    print('Verified five original 2064x2752 PNGs. Archive SHA-256:', hashlib.sha256(target.read_bytes()).hexdigest())
+    print(f'Verified five original {size[0]}x{size[1]} PNGs. Archive SHA-256:',
+          hashlib.sha256(target.read_bytes()).hexdigest())
 
 
 def main():
