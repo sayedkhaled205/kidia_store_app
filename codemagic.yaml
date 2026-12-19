@@ -1,4 +1,44 @@
 workflows:
+  kidia-asc-453:
+    name: Kidia Store 453 - deliver signed IPA to App Store Connect
+    instance_type: mac_mini_m2
+    max_build_duration: 12
+    integrations:
+      app_store_connect: Kidia TestFlight Build
+    environment:
+      xcode: 26.5
+      groups:
+        - kidia_asc453
+      vars:
+        IOS_BUNDLE_ID: app.mobishop.d983d98ad8afd98ad8a7d8b3d8aad988d8b1
+        APPLE_TEAM_ID: AC7BML9GL6
+        IOS_SIGNING_PROFILE_UUID: 23569927-707c-42ea-9063-7d8d6b5c83fa
+        IOS_SIGNING_CERTIFICATE_SHA256: d03d24813406cefc2d3c445a044c5a9808d55b24ba34b36604232ea098c2b324
+        STORE_NAME: Kidia Store
+        BUILD_VERSION_CODE: "453"
+        BUILD_VERSION_NAME: "1.0.0"
+        APPLE_SIGN_IN_REQUIRED: "true"
+        NATIVE_AUTH_CONFIG_JSON: '{"methods":{"apple":true}}'
+        SIGNED_IPA_SHA256: faa41c76098ca887a64c057429db08ac0279d3f770595841713561ad6d41c9f7
+    scripts:
+      - name: Validate the original release and Apple distribution identity
+        script: |
+          set -euo pipefail
+          test "$CM_BRANCH" = codex/kidia-asc-delivery453-20261219
+          test "$(git cat-file -p HEAD | sed -n '2s/^parent //p')" = f24a11119334cfc40cf4a9c5388beaa3895314af
+          test "$BUILD_VERSION_CODE" = 453 && test "$BUILD_VERSION_NAME" = 1.0.0
+          test "$SIGNED_IPA_SHA256" = faa41c76098ca887a64c057429db08ac0279d3f770595841713561ad6d41c9f7
+          test -n "${SIGNED_IPA_URL:-}"
+          python3 tool/test_verify_ios_signing.py
+          python3 tool/test_prepare_app_store_upload.py
+          python3 tool/prepare_app_store_upload.py
+    artifacts:
+      - build/verified-testflight/app.ipa
+    publishing:
+      app_store_connect:
+        auth: integration
+        submit_to_testflight: false
+        submit_to_app_store: false
   kidia-testflight-existing-ipa:
     name: Kidia verified existing IPA upload
     instance_type: mac_mini_m2
