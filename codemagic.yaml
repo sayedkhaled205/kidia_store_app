@@ -24,11 +24,9 @@ workflows:
         submit_to_testflight: false
         submit_to_app_store: false
   kidia-ios-release:
-    name: Kidia iOS 452 - TestFlight internal QA
+    name: Kidia iOS 453 - signed IPA only
     instance_type: mac_mini_m2
     max_build_duration: 37
-    integrations:
-      app_store_connect: Kidia TestFlight Build
     environment:
       flutter: 3.47.8
       xcode: 26.5
@@ -46,25 +44,24 @@ workflows:
         IOS_SIGNING_CERTIFICATE_SHA256: d03d24813406cefc2d3c445a044c5a9808d55b24ba34b36604232ea098c2b324
         STORE_URL: https://kidiastore.com
         STORE_NAME: كيديا ستور
+        LAUNCHER_NAME: Kidia Store
         STORE_LOCALE: ar
         PUSH_CONFIG_URL: https://kidiastore.com/wp-json/mobishop/v1/push/config
         APP_ICON_URL: https://kidiastore.com/wp-content/uploads/2025/10/website_logo_07_2048x1024px.jpg
         STORE_PLATFORM: woocommerce
-        BUILD_VERSION_CODE: "452"
+        BUILD_VERSION_CODE: "453"
         BUILD_VERSION_NAME: "1.0.0"
         APP_DESIGN_UPDATE_URL: https://api.woomobile.app/v1/app-design/6990b322-e396-46bb-a188-a1e472b6bf64
         APP_DESIGN_MIN_REVISION: "170"
     scripts:
-      - name: Check source, published design and Apple delivery tools
+      - name: Check source and published design
         script: |
           set -euo pipefail
-          test "$CM_BRANCH" = codex/kidia-ios-452-final-20261219
-          test "$(git cat-file -p HEAD | sed -n '2s/^parent //p')" = 2f952acf20526b3c76c501d8933b2dc73cc87126
-          test "$BUILD_VERSION_CODE" = 452 && test "$BUILD_VERSION_NAME" = 1.0.0
+          test "$CM_BRANCH" = codex/kidia-ios-453-launcher-20261219
+          test "$(git cat-file -p HEAD | sed -n '2s/^parent //p')" = a90c881bec5dc711bff12f259faa2de8dc4fe279
+          test "$BUILD_VERSION_CODE" = 453 && test "$BUILD_VERSION_NAME" = 1.0.0
           test -z "${ANDROID_APPLICATION_ID:-}"
-          python3 tool/test_run_testflight452.py
-          python3 tool/test_distribute_testflight452.py
-          python3 tool/run_testflight452.py --probe-only
+          test "$LAUNCHER_NAME" = "Kidia Store" && test "$STORE_LOCALE" = ar
           python3 - <<'PY'
           import hashlib, json, os, pathlib, urllib.request, time
           for attempt in range(3):
@@ -78,7 +75,7 @@ workflows:
                   time.sleep(3)
           if str(d['revision']) != '170' or d['sha256'] != '4e59ec7b0ff9412249887f3ae525ad9b4d84853ba34db5c0f0f91d04406da622' or hashlib.sha256(d['bundle'].encode()).hexdigest() != d['sha256']:
               raise SystemExit('Published design changed. Recheck before signing.')
-          pathlib.Path('.kidia-design452').write_text(d['bundle'], encoding='ascii')
+          pathlib.Path('.kidia-design453').write_text(d['bundle'], encoding='ascii')
           print('Verified published design 170')
           PY
       - name: Freeze public iOS sign-in configuration
@@ -109,7 +106,12 @@ workflows:
           done
           python3 - <<'PY'
           import json, os, plistlib, pathlib
-          info = plistlib.loads(pathlib.Path('ios/Runner/Info.plist').read_bytes())
+          plist = pathlib.Path('ios/Runner/Info.plist')
+          info = plistlib.loads(plist.read_bytes())
+          if info['CFBundleDisplayName'] != os.environ['STORE_NAME']:
+              raise SystemExit('Unexpected storefront configuration')
+          info['CFBundleDisplayName'] = os.environ['LAUNCHER_NAME']
+          plist.write_bytes(plistlib.dumps(info, sort_keys=False))
           if info.get('ITSAppUsesNonExemptEncryption') is not False or not info.get('NSPhotoLibraryAddUsageDescription'):
               raise SystemExit('Recheck the iOS app declaration and photo permission')
           identity = json.loads(pathlib.Path('build/measurement/identity.json').read_bytes())
@@ -143,7 +145,7 @@ workflows:
       - name: Validate actual compiled customer design
         script: |
           set -euo pipefail
-          APP_DESIGN_BUNDLE="$(cat .kidia-design452)"
+          APP_DESIGN_BUNDLE="$(cat .kidia-design453)"
           export APP_DESIGN_BUNDLE
           python3 tool/native_build_defines81.py --output "${CM_BUILD_DIR:?}/.mobishop-native-defines.json"
           flutter test test/core/app_design/compiled_design_preflight297_test.dart \
@@ -157,7 +159,7 @@ workflows:
       - name: Build signed Kidia IPA
         script: |
           set -euo pipefail
-          APP_DESIGN_BUNDLE="$(cat .kidia-design452)"
+          APP_DESIGN_BUNDLE="$(cat .kidia-design453)"
           export APP_DESIGN_BUNDLE
           python3 tool/native_build_defines81.py --output "${CM_BUILD_DIR:?}/.mobishop-native-defines.json"
           flutter build ipa --release \
@@ -174,24 +176,36 @@ workflows:
           set -euo pipefail
           IPA_FILES=(build/ios/ipa/*.ipa)
           test "${#IPA_FILES[@]}" = 1
-          python3 tool/verify_ios_signing.py --ipa "${IPA_FILES[0]}"
-          python3 tool/upload_measurement_symbols.py
-      - name: Upload signed IPA once and check Kidia QA on TestFlight
-        script: |
-          set -euo pipefail
-          IPA_FILES=(build/ios/ipa/*.ipa)
-          test "${#IPA_FILES[@]}" = 1
-          mkdir -p build/verified-testflight
-          cp "${IPA_FILES[0]}" build/verified-testflight/app.ipa
-          SIGNED_IPA_SHA256="$(shasum -a 256 build/verified-testflight/app.ipa | cut -d ' ' -f 1)"
-          export SIGNED_IPA_SHA256
-          python3 tool/distribute_testflight452.py --verify-only
-          python3 -u tool/run_testflight452.py
+          STORE_NAME="$LAUNCHER_NAME" python3 tool/verify_ios_signing.py --ipa "${IPA_FILES[0]}"
+          python3 - "${IPA_FILES[0]}" <<'PY'
+          import hashlib, json, os, pathlib, plistlib, re, subprocess, sys, zipfile
+          ipa = pathlib.Path(sys.argv[1])
+          with zipfile.ZipFile(ipa) as archive:
+              names = [n for n in archive.namelist() if re.fullmatch(r'Payload/[^/]+[.]app/Info[.]plist', n)]
+              if len(names) != 1:
+                  raise SystemExit('Unexpected IPA structure')
+              info = plistlib.loads(archive.read(names[0]))
+              expected = dict(CFBundleVersion='453', CFBundleShortVersionString='1.0.0',
+                              CFBundleDisplayName='Kidia Store', CFBundleIdentifier=os.environ['IOS_BUNDLE_ID'])
+              if any(str(info.get(k)) != v for k,v in expected.items()):
+                  raise SystemExit('Unexpected app identity or version')
+              if info.get('ITSAppUsesNonExemptEncryption') is not False:
+                  raise SystemExit('Unexpected export declaration')
+              for name in archive.namelist():
+                  if re.fullmatch(r'Payload/[^/]+[.]app/[^/]+[.]lproj/InfoPlist[.]strings',name):
+                      localized = plistlib.loads(archive.read(name))
+                      if localized.get('CFBundleDisplayName','Kidia Store') != 'Kidia Store':
+                          raise SystemExit('Unexpected localized launcher label')
+          expected['sha256'] = hashlib.sha256(ipa.read_bytes()).hexdigest()
+          expected['source'] = subprocess.check_output(['git','rev-parse','HEAD'], text=True).strip()
+          pathlib.Path('build/ios/ipa/verified-453.json').write_text(json.dumps(expected, indent=2))
+          print('Verified Kidia Store 1.0.0 (453). No store upload.')
+          PY
+          ditto -c -k --keepParent build/ios/archive/Runner.xcarchive/dSYMs build/ios/ipa/Kidia-dSYMs.zip
     artifacts:
       - build/ios/ipa/*.ipa
-      - build/verified-testflight/distribution-*.json
-      - build/measurement/ios-dSYMs.zip
-      - build/measurement/ios-symbols-verification.json
+      - build/ios/ipa/verified-453.json
+      - build/ios/ipa/Kidia-dSYMs.zip
   kidia-ios-testflight:
     name: Kidia iOS staging TestFlight
     instance_type: mac_mini_m2
