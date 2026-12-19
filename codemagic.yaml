@@ -26,7 +26,7 @@ workflows:
   kidia-ios-release:
     name: Kidia iOS 453 - signed IPA only
     instance_type: mac_mini_m2
-    max_build_duration: 37
+    max_build_duration: 32
     environment:
       flutter: 3.47.8
       xcode: 26.5
@@ -58,7 +58,7 @@ workflows:
         script: |
           set -euo pipefail
           test "$CM_BRANCH" = codex/kidia-ios-453-launcher-20261219
-          test "$(git cat-file -p HEAD | sed -n '2s/^parent //p')" = a90c881bec5dc711bff12f259faa2de8dc4fe279
+          test "$(git cat-file -p HEAD | sed -n '2s/^parent //p')" = 3403d9ff7dfad36f64c4d551c902e7001c312f89
           test "$BUILD_VERSION_CODE" = 453 && test "$BUILD_VERSION_NAME" = 1.0.0
           test -z "${ANDROID_APPLICATION_ID:-}"
           test "$LAUNCHER_NAME" = "Kidia Store" && test "$STORE_LOCALE" = ar
@@ -99,13 +99,21 @@ workflows:
           python3 tool/verify_ios_signing.py --profile "${REGISTERED_IOS_PROFILE:?}"
           python3 tool/test_configure_ios_store.py
           python3 tool/configure_ios_store.py
+          # Read the registered public push client for the build only.
+          # Preserve the live shop notification route in both Dart builds.
+          BUILD_PUSH_URL="https://api.woomobile.app/v1/stores/${APP_DESIGN_UPDATE_URL##*/}/push/config"
+          test "$BUILD_PUSH_URL" = https://api.woomobile.app/v1/stores/6990b322-e396-46bb-a188-a1e472b6bf64/push/config
           for attempt in 1 2 3; do
-            if python3 tool/prepare_app_measurement.py; then break; fi
+            if PUSH_CONFIG_URL="$BUILD_PUSH_URL" python3 tool/prepare_app_measurement.py; then break; fi
             test "$attempt" -lt 3 || exit 1
             sleep 3
           done
           python3 - <<'PY'
-          import json, os, plistlib, pathlib
+          import hashlib, json, os, plistlib, pathlib
+          firebase = pathlib.Path('ios/Runner/GoogleService-Info.plist')
+          client = plistlib.loads(firebase.read_bytes())
+          if hashlib.sha256(plistlib.dumps(client, sort_keys=True)).hexdigest() != 'a70da91a7076a8984cade55dbf6449a29073d327e53ba411487442ba11e56e66':
+              raise SystemExit('The Firebase client differs from approved build 452')
           plist = pathlib.Path('ios/Runner/Info.plist')
           info = plistlib.loads(plist.read_bytes())
           if info['CFBundleDisplayName'] != os.environ['STORE_NAME']:
