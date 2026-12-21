@@ -24,9 +24,11 @@ workflows:
         submit_to_testflight: false
         submit_to_app_store: false
   kidia-ios-release:
-    name: Kidia iOS 453 - signed IPA only
+    name: Kidia iOS 454 - icon and App Store Connect upload
     instance_type: mac_mini_m2
     max_build_duration: 32
+    integrations:
+      app_store_connect: Kidia TestFlight Build
     environment:
       flutter: 3.47.8
       xcode: 26.5
@@ -49,17 +51,17 @@ workflows:
         PUSH_CONFIG_URL: https://kidiastore.com/wp-json/mobishop/v1/push/config
         APP_ICON_URL: https://kidiastore.com/wp-content/uploads/2025/10/website_logo_07_2048x1024px.jpg
         STORE_PLATFORM: woocommerce
-        BUILD_VERSION_CODE: "453"
-        BUILD_VERSION_NAME: "1.0.0"
+        BUILD_VERSION_CODE: "454"
+        BUILD_VERSION_NAME: "1.0.1"
         APP_DESIGN_UPDATE_URL: https://api.woomobile.app/v1/app-design/6990b322-e396-46bb-a188-a1e472b6bf64
         APP_DESIGN_MIN_REVISION: "170"
     scripts:
       - name: Check source and published design
         script: |
           set -euo pipefail
-          test "$CM_BRANCH" = codex/kidia-ios-453-launcher-20261219
-          test "$(git cat-file -p HEAD | sed -n '2s/^parent //p')" = 3403d9ff7dfad36f64c4d551c902e7001c312f89
-          test "$BUILD_VERSION_CODE" = 453 && test "$BUILD_VERSION_NAME" = 1.0.0
+          test "$CM_BRANCH" = codex/kidia-ios-454-icon-20261221
+          test "$(git cat-file -p HEAD | sed -n '2s/^parent //p')" = f24a11119334cfc40cf4a9c5388beaa3895314af
+          test "$BUILD_VERSION_CODE" = 454 && test "$BUILD_VERSION_NAME" = 1.0.1
           test -z "${ANDROID_APPLICATION_ID:-}"
           test "$LAUNCHER_NAME" = "Kidia Store" && test "$STORE_LOCALE" = ar
           python3 - <<'PY'
@@ -75,7 +77,7 @@ workflows:
                   time.sleep(3)
           if str(d['revision']) != '170' or d['sha256'] != '4e59ec7b0ff9412249887f3ae525ad9b4d84853ba34db5c0f0f91d04406da622' or hashlib.sha256(d['bundle'].encode()).hexdigest() != d['sha256']:
               raise SystemExit('Published design changed. Recheck before signing.')
-          pathlib.Path('.kidia-design453').write_text(d['bundle'], encoding='ascii')
+          pathlib.Path('.kidia-design454').write_text(d['bundle'], encoding='ascii')
           print('Verified published design 170')
           PY
       - name: Freeze public iOS sign-in configuration
@@ -137,6 +139,29 @@ workflows:
             test "$attempt" -lt 3 || exit 1
             sleep 3
           done
+          "$CM_BUILD_DIR/.icon-tools/bin/python" - <<'PY'
+          import hashlib, json, pathlib
+          from PIL import Image
+          master = pathlib.Path('tool/kidia-ios/Kidia.png')
+          if hashlib.sha256(master.read_bytes()).hexdigest() != '230ed5c1f27ef9da6afde99fbb65c75c28e3e7e08bb53196fcd4df3eda2efc0d':
+              raise SystemExit('Unexpected Kidia icon master')
+          icons = pathlib.Path('ios/Runner/Assets.xcassets/AppIcon.appiconset')
+          with Image.open(master) as icon:
+              if icon.size != (1024,1024) or icon.mode != 'RGB':
+                  raise SystemExit('Kidia requires an opaque 1024-pixel icon')
+              for slot in json.loads((icons / 'Contents.json').read_text())['images']:
+                  name = slot.get('filename')
+                  if not name:
+                      continue
+                  if pathlib.Path(name).name != name:
+                      raise SystemExit('Unexpected icon path')
+                  size = round(float(slot['size'].split('x')[0]) * int(slot['scale'].rstrip('x')))
+                  if size == 1024:
+                      (icons / name).write_bytes(master.read_bytes())
+                  else:
+                      icon.resize((size,size), Image.Resampling.LANCZOS).save(icons / name)
+          print('Verified the Kidia icon and exported iOS sizes.')
+          PY
       - name: Verify Flutter app
         script: |
           set -euo pipefail
@@ -153,7 +178,7 @@ workflows:
       - name: Validate actual compiled customer design
         script: |
           set -euo pipefail
-          APP_DESIGN_BUNDLE="$(cat .kidia-design453)"
+          APP_DESIGN_BUNDLE="$(cat .kidia-design454)"
           export APP_DESIGN_BUNDLE
           python3 tool/native_build_defines81.py --output "${CM_BUILD_DIR:?}/.mobishop-native-defines.json"
           flutter test test/core/app_design/compiled_design_preflight297_test.dart \
@@ -167,7 +192,7 @@ workflows:
       - name: Build signed Kidia IPA
         script: |
           set -euo pipefail
-          APP_DESIGN_BUNDLE="$(cat .kidia-design453)"
+          APP_DESIGN_BUNDLE="$(cat .kidia-design454)"
           export APP_DESIGN_BUNDLE
           python3 tool/native_build_defines81.py --output "${CM_BUILD_DIR:?}/.mobishop-native-defines.json"
           flutter build ipa --release \
@@ -193,7 +218,7 @@ workflows:
               if len(names) != 1:
                   raise SystemExit('Unexpected IPA structure')
               info = plistlib.loads(archive.read(names[0]))
-              expected = dict(CFBundleVersion='453', CFBundleShortVersionString='1.0.0',
+              expected = dict(CFBundleVersion='454', CFBundleShortVersionString='1.0.1',
                               CFBundleDisplayName='Kidia Store', CFBundleIdentifier=os.environ['IOS_BUNDLE_ID'])
               if any(str(info.get(k)) != v for k,v in expected.items()):
                   raise SystemExit('Unexpected app identity or version')
@@ -206,14 +231,21 @@ workflows:
                           raise SystemExit('Unexpected localized launcher label')
           expected['sha256'] = hashlib.sha256(ipa.read_bytes()).hexdigest()
           expected['source'] = subprocess.check_output(['git','rev-parse','HEAD'], text=True).strip()
-          pathlib.Path('build/ios/ipa/verified-453.json').write_text(json.dumps(expected, indent=2))
-          print('Verified Kidia Store 1.0.0 (453). No store upload.')
+          pathlib.Path('build/ios/ipa/verified-454.json').write_text(json.dumps(expected, indent=2))
+          print('Verified Kidia Store 1.0.1 (454). Ready for App Store Connect upload.')
           PY
           ditto -c -k --keepParent build/ios/archive/Runner.xcarchive/dSYMs build/ios/ipa/Kidia-dSYMs.zip
+          mkdir -p build/verified-454
+          mv "${IPA_FILES[0]}" build/verified-454/Kidia.ipa
     artifacts:
-      - build/ios/ipa/*.ipa
-      - build/ios/ipa/verified-453.json
+      - build/verified-454/Kidia.ipa
+      - build/ios/ipa/verified-454.json
       - build/ios/ipa/Kidia-dSYMs.zip
+    publishing:
+      app_store_connect:
+        auth: integration
+        submit_to_testflight: false
+        submit_to_app_store: false
   kidia-ios-testflight:
     name: Kidia iOS staging TestFlight
     instance_type: mac_mini_m2

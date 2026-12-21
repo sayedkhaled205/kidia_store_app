@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <title>Kidia Store</title>
+  <rect width="1024" height="1024" fill="#ffffff"/>
+  <path fill="none" stroke="#246a78" stroke-width="61" stroke-linecap="round" stroke-linejoin="round"
+        d="M76 371V653 M78 590L199 471 M124 546L211 653"/>
+  <g fill="#ffc847">
+    <circle cx="299" cy="383" r="36"/>
+    <rect x="268" y="440" width="62" height="244" rx="31"/>
+    <circle cx="680" cy="383" r="36"/>
+    <rect x="649" y="440" width="62" height="244" rx="31"/>
+  </g>
+  <g fill="#3ca38f">
+    <path fill-rule="evenodd" d="M482 439a118 123 0 1 0 0 246a118 123 0 1 0 0-246Z M484 507a55 55 0 1 0 0 110a55 55 0 1 0 0-110Z"/>
+    <rect x="548" y="340" width="62" height="344" rx="31"/>
+  </g>
+  <g fill="#ff9642">
+    <path fill-rule="evenodd" d="M857 439a116 123 0 1 0 0 246a116 123 0 1 0 0-246Z M861 507a55 55 0 1 0 0 110a55 55 0 1 0 0-110Z"/>
+    <rect x="918" y="439" width="61" height="246" rx="30.5"/>
+  </g>
+</svg>
