@@ -68,4 +68,28 @@ class PublicationTests(unittest.TestCase):
                 command,env=runner.publish_command(p,root/'artifact',root)
                 self.assertNotIn('--app-store',command);self.assertNotIn('production',command)
                 self.assertNotIn('test-only',' '.join(command));self.assertNotIn('PUBLICATION_TOKEN',env)
+    def test_notes_language_and_limit(self):
+        import json
+        with tempfile.TemporaryDirectory() as temp:
+            root = pathlib.Path(temp)
+            p = dict(platform='android',destination='production',credentials={},notes='')
+            for text,lang in [('تحديث البحث بالعربية','ar'),('Search updates','en-US'),('a'*500,'en-US')]:
+                cmd,env = runner.publish_command(dict(p,notes=text),root/'app.aab',root)
+                self.assertEqual(json.loads(env['GOOGLE_PLAY_RELEASE_NOTES']),[{'language':lang,'text':text}])
+                self.assertEqual(cmd[-1],'production')
+            for text in (' ', 'a'*501):
+                with self.assertRaises(ValueError):
+                    runner.publish_command(dict(p,notes=text),root/'app.aab',root)
+    def test_apple_notes_are_literal_and_private(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = pathlib.Path(temp)
+            p = dict(platform='ios',destination='production',version='1.0.2',
+                     credentials=dict(private_key='example',key_id='TEST',issuer_id='TEST'))
+            for text in ('- Updates', 'تحسين عرض المنتجات', '@file:example'):
+                cmd,_ = runner.publish_command(dict(p,notes=text),root/'app.ipa',root)
+                self.assertNotIn(text,cmd)
+                self.assertIn('--app-store',cmd)
+                ref = cmd[cmd.index('--whats-new')+1]
+                self.assertEqual(ref,'@file:'+str(root/'whats-new.txt'))
+                self.assertEqual((root/'whats-new.txt').read_text(encoding='utf-8'),text)
 if __name__=='__main__':unittest.main()

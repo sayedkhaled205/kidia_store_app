@@ -62,6 +62,13 @@ def validate_identity(artifact, payload):
     if actual != expected: raise ValueError('Artifact belongs to a different app or version')
 
 def publish_command(payload, artifact, directory):
+    platform, destination = payload['platform'], payload['destination']
+    if platform not in ('android', 'ios') or destination not in ('test', 'production'):
+        raise ValueError('Unknown publication destination')
+    notes = payload['notes']
+    limit = 500 if platform == 'android' else 4000
+    if not isinstance(notes, str) or not notes.strip() or len(notes) > limit:
+        raise ValueError('Invalid release notes length')
     env = os.environ.copy()
     # Do not pass the runner capability to child publishing tools.
     env.pop('PUBLICATION_TOKEN', None)
@@ -69,7 +76,10 @@ def publish_command(payload, artifact, directory):
         key = directory / 'google.json'
         key.write_text(json.dumps(payload['credentials']), encoding='utf-8'); key.chmod(0o600)
         env['GOOGLE_PLAY_SERVICE_ACCOUNT_CREDENTIALS'] = '@file:' + str(key)
-        env['GOOGLE_PLAY_RELEASE_NOTES'] = json.dumps([{'language':'en-US','text':payload['notes']}])
+        # Use Arabic for Arabic notes. Keep the existing default for other scripts.
+        arabic = len(re.findall(r'[\u0621-\u063a\u0641-\u064a]', notes))
+        language = 'ar' if arabic > len(re.findall('[A-Za-z]', notes)) else 'en-US'
+        env['GOOGLE_PLAY_RELEASE_NOTES'] = json.dumps([{'language':language,'text':notes}])
         command = ['google-play','bundles','publish','--bundle',str(artifact),'--track',
                    'production' if payload['destination']=='production' else 'internal']
     else:
@@ -80,7 +90,12 @@ def publish_command(payload, artifact, directory):
                    APP_STORE_CONNECT_PRIVATE_KEY='@file:'+str(key))
         command = ['app-store-connect','publish','--path',str(artifact),'--enable-package-validation']
         if payload['destination']=='production':
-            command += ['--app-store','--release-type','AFTER_APPROVAL','--version-string',payload['version'],'--whats-new',payload['notes']]
+            # Keep free-form customer text out of CLI options and the process list.
+            notes_file = directory / 'whats-new.txt'
+            notes_file.write_text(notes, encoding='utf-8')
+            notes_file.chmod(0o600)
+            command += ['--app-store','--release-type','AFTER_APPROVAL','--version-string',payload['version'],
+                        '--whats-new','@file:'+str(notes_file)]
         # Plain upload makes the build available for internal TestFlight processing; no external beta submission.
     return command, env
 
