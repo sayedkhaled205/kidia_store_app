@@ -2,6 +2,7 @@ import Flutter
 import UIKit
 import Photos
 import ImageIO
+import StoreKit
 import FirebaseAnalytics
 import FirebasePerformance
 
@@ -21,6 +22,37 @@ import FirebasePerformance
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
+    let updates = FlutterMethodChannel(
+      name: "app.woomobile/store_update",
+      binaryMessenger: engineBridge.applicationRegistrar.messenger()
+    )
+    updates.setMethodCallHandler { call, result in
+      guard call.method == "check" || call.method == "installedBuild" else {
+        result(FlutterMethodNotImplemented)
+        return
+      }
+      guard Bundle.main.appStoreReceiptURL?.lastPathComponent != "sandboxReceipt",
+            let id = Bundle.main.bundleIdentifier,
+            let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String,
+            let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String
+      else {
+        result(nil)
+        return
+      }
+      if call.method == "installedBuild" {
+        result("ios:\(id):\(version):\(build)")
+        return
+      }
+      Task { @MainActor in
+        // Device language and location can differ from the Apple account's store.
+        guard let region = await StoreKit.Storefront.current?.countryCode else {
+          result(nil)
+          return
+        }
+        result(["bundleId": id, "version": version, "region": region,
+                "os": UIDevice.current.systemVersion])
+      }
+    }
     let photos = FlutterMethodChannel(
       name: "app.woomobile/product_photos",
       binaryMessenger: engineBridge.applicationRegistrar.messenger()

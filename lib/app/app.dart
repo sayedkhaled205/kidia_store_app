@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb, kReleaseMode;
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -14,6 +15,7 @@ import '../core/app_design/live_app_design_provider.dart';
 import '../core/app_design/app_ui_controls.dart';
 import '../core/app_design/app_ui_controls_provider.dart';
 import '../core/live_updates/native_live_updates_host.dart';
+import '../core/store_update/store_update_gate.dart';
 import '../core/theme/mobishop_theme.dart';
 import '../core/theme/preview_identity_theme.dart';
 import '../core/theme/published_message_theme.dart';
@@ -85,7 +87,7 @@ class MobiShopApp extends ConsumerWidget {
           ),
         );
         if (!AppConfig.isCmsPreview) {
-          return NativePushActionsHost(
+          final nativeApp = NativePushActionsHost(
             router: routerConfig,
             child: LiveAppDesignHost(
               router: routerConfig,
@@ -94,6 +96,14 @@ class MobiShopApp extends ConsumerWidget {
               ),
             ),
           );
+          if (!kIsWeb &&
+              kReleaseMode &&
+              !AppConfig.isTestBuild &&
+              (Theme.of(context).platform == TargetPlatform.android ||
+                  Theme.of(context).platform == TargetPlatform.iOS)) {
+            return StoreUpdateGate(child: nativeApp);
+          }
+          return nativeApp;
         }
 
         // WordPress inherits the desktop accessibility/text environment. Do

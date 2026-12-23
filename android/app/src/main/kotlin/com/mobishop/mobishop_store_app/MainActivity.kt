@@ -108,6 +108,7 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        StoreUpdateCheck.register(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "app.woomobile/product_photos")
             .setMethodCallHandler { call, result ->
                 if (call.method == "save") productPhotos.save(call.arguments as? ByteArray, result)
