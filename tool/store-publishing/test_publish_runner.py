@@ -76,6 +76,7 @@ class PublicationTests(unittest.TestCase):
             for text,lang in [('تحديث البحث بالعربية','ar'),('Search updates','en-US'),('a'*500,'en-US')]:
                 cmd,env = runner.publish_command(dict(p,notes=text),root/'app.aab',root)
                 self.assertEqual(json.loads(env['GOOGLE_PLAY_RELEASE_NOTES']),[{'language':lang,'text':text}])
+                self.assertEqual(env['PYTHONUTF8'], '1')
                 self.assertEqual(cmd[-1],'production')
             for text in (' ', 'a'*501):
                 with self.assertRaises(ValueError):
@@ -86,7 +87,8 @@ class PublicationTests(unittest.TestCase):
             p = dict(platform='ios',destination='production',version='1.0.2',
                      credentials=dict(private_key='example',key_id='TEST',issuer_id='TEST'))
             for text in ('- Updates', 'تحسين عرض المنتجات', '@file:example'):
-                cmd,_ = runner.publish_command(dict(p,notes=text),root/'app.ipa',root)
+                cmd,env = runner.publish_command(dict(p,notes=text),root/'app.ipa',root)
+                self.assertEqual(env['PYTHONUTF8'], '1')
                 self.assertNotIn(text,cmd)
                 self.assertIn('--app-store',cmd)
                 ref = cmd[cmd.index('--whats-new')+1]

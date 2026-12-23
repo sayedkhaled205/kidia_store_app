@@ -70,6 +70,8 @@ def publish_command(payload, artifact, directory):
     if not isinstance(notes, str) or not notes.strip() or len(notes) > limit:
         raise ValueError('Invalid release notes length')
     env = os.environ.copy()
+    # The provider CLI reads @file inputs using Python's default text encoding.
+    env['PYTHONUTF8'] = '1'
     # Do not pass the runner capability to child publishing tools.
     env.pop('PUBLICATION_TOKEN', None)
     if payload['platform'] == 'android':
