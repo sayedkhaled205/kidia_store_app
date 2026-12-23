@@ -1,3 +1,4 @@
+import 'package:html/parser.dart' as html;
 import 'package:mobishop_store_app/features/catalog/data/models/catalog_attribute_model.dart';
 import 'package:mobishop_store_app/features/catalog/data/models/catalog_category_model.dart';
 import 'package:mobishop_store_app/features/catalog/data/models/catalog_image_model.dart';
@@ -63,7 +64,9 @@ class CatalogProductModel extends CatalogProduct {
     final images = _parseImages(json['images'], gallery);
     return CatalogProductModel(
       id: id,
-      name: CatalogJson.string(json['name'], fallback: 'Product $id'),
+      name: _productName(
+        CatalogJson.string(json['name'], fallback: 'Product $id'),
+      ),
       slug: CatalogJson.string(json['slug'], fallback: id.toString()),
       type: CatalogJson.string(json['type'], fallback: 'simple'),
       parentId: CatalogJson.integer(json['parent']),
@@ -101,6 +104,20 @@ class CatalogProductModel extends CatalogProduct {
           json['extensions'] is Map &&
           (json['extensions'] as Map).containsKey('kidia_size_chart'),
     );
+  }
+
+  // WooCommerce can return names such as G&#038;S. Decode references once
+  // without interpreting the rest of a plain-text product name as markup.
+  static final _reference = RegExp(
+    r'&(?:#[0-9]{1,8}|#[xX][0-9a-fA-F]{1,8}|[a-zA-Z][a-zA-Z0-9]{1,31});',
+  );
+
+  static String _productName(String value) {
+    if (!value.contains('&')) return value;
+    return value.replaceAllMapped(_reference, (match) {
+      final reference = match[0]!;
+      return html.parseFragment(reference).text ?? reference;
+    });
   }
 
   static final _centimeters = RegExp(

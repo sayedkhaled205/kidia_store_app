@@ -6,6 +6,19 @@ import 'package:mobishop_store_app/features/catalog/data/models/catalog_product_
 import 'package:mobishop_store_app/features/catalog/domain/entities/catalog_product.dart';
 
 void main() {
+  test('product names decode WooCommerce references once as plain text', () {
+    String name(String text) =>
+        CatalogProductModel.fromJson({'id': 42, 'name': text}).toEntity().name;
+    expect(
+      name('بنطلون جينز بيبي بناتي G&#038;S'),
+      'بنطلون جينز بيبي بناتي G&S',
+    );
+    expect(name('G&#x26;S &amp; Kids&#039;'), "G&S & Kids'");
+    expect(name('Kids & Baby <XL> &amp;lt;'), 'Kids & Baby <XL> &lt;');
+    expect(name('G&S'), 'G&S');
+    expect(name(' '), 'Product 42');
+  });
+
   test(
     'brand counts retain only positive terms and distinguish unsupported from empty',
     () {
