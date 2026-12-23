@@ -1,0 +1,260 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+import 'package:mobishop_store_app/features/cart/presentation/providers/cart_state_providers.dart';
+import 'package:mobishop_store_app/features/catalog/domain/entities/catalog_image.dart';
+import 'package:mobishop_store_app/features/catalog/domain/entities/catalog_money.dart';
+import 'package:mobishop_store_app/features/catalog/domain/entities/catalog_page.dart';
+import 'package:mobishop_store_app/features/catalog/domain/entities/catalog_product.dart';
+import 'package:mobishop_store_app/features/catalog/presentation/providers/catalog_providers.dart';
+import 'package:mobishop_store_app/features/page_builder/domain/cms_page_layout.dart';
+import 'package:mobishop_store_app/features/page_builder/presentation/providers/cms_page_layout_providers.dart';
+import 'package:mobishop_store_app/features/search/presentation/catalog_search_launcher.dart';
+import 'package:mobishop_store_app/features/search/presentation/search_screen.dart';
+import 'package:mobishop_store_app/shared/widgets/common/app_network_image.dart';
+
+import '../../wishlist/support/wishlist_test_data.dart';
+
+CatalogProduct _product(int id, {bool photo = false}) => CatalogProduct(
+  id: id,
+  name: 'Jacket $id',
+  slug: 'jacket-$id',
+  type: 'simple',
+  prices: const CatalogMoney(
+    currencyCode: 'EGP',
+    currencyMinorUnit: 2,
+    priceMinor: '9900',
+  ),
+  images: photo
+      ? [
+          CatalogImage(
+            source: Uri.parse('https://img.invalid/$id.jpg'),
+            thumbnail: Uri.parse('https://img.invalid/thumb-$id.jpg'),
+          ),
+        ]
+      : [],
+);
+
+final _field = find.byType(TextField);
+final _list = find.byKey(const Key('product-suggestions'));
+final _first = find.byKey(const Key('suggested-product-1'));
+
+Future<void> _open(
+  WidgetTester t,
+  FakeWishlistCatalogRepository repo, {
+  bool inline = false,
+  bool arabic = false,
+}) async {
+  final router = GoRouter(
+    routes: [
+      GoRoute(
+        path: '/',
+        builder: (context, _) => inline
+            ? const SearchScreen()
+            : Scaffold(
+                body: TextButton(
+                  onPressed: () => showCatalogSearch(context),
+                  child: const Text('Open'),
+                ),
+              ),
+      ),
+      GoRoute(
+        path: '/search',
+        builder: (_, state) =>
+            Scaffold(body: Text('Search: ${state.uri.queryParameters['q']}')),
+      ),
+      GoRoute(
+        path: '/product/:id',
+        builder: (_, state) =>
+            Scaffold(body: Text('Details ${state.pathParameters['id']}')),
+      ),
+    ],
+  );
+  addTearDown(router.dispose);
+  await t.pumpWidget(
+    ProviderScope(
+      overrides: [
+        catalogRepositoryProvider.overrideWithValue(repo),
+        cartBadgeCountProvider.overrideWithValue(0),
+        cmsPageLayoutProvider.overrideWith(
+          (ref, page) => CmsPageLayout.fallback(page),
+        ),
+      ],
+      child: MaterialApp.router(
+        routerConfig: router,
+        locale: Locale(arabic ? 'ar' : 'en'),
+        supportedLocales: const [Locale('ar'), Locale('en')],
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
+      ),
+    ),
+  );
+  await t.pumpAndSettle();
+  if (!inline) {
+    await t.tap(find.text('Open'));
+    await t.pumpAndSettle();
+  }
+}
+
+Future<void> _type(WidgetTester t, String text) async {
+  await t.enterText(_field, text);
+  await t.pump(const Duration(milliseconds: 310));
+  await t.pump();
+  await t.pump();
+}
+
+void main() {
+  for (final inline in [false, true]) {
+    testWidgets(
+      'Debounced product-only matches open details from ${inline ? 'results' : 'top dialog'}',
+      (t) async {
+        final repo = FakeWishlistCatalogRepository(
+          onGetProducts: (query) async =>
+              catalogPage([_product(1), _product(1), _product(2)]),
+        );
+        await _open(t, repo, inline: inline);
+        await _type(t, 'ج');
+        expect(repo.productQueries, isEmpty);
+        await t.enterText(_field, 'جا');
+        await t.pump(const Duration(milliseconds: 220));
+        await _type(t, ' جاكيت ');
+        final query = repo.productQueries.single;
+        expect(query.search, 'جاكيت');
+        expect(query.homeCardsOnly, isTrue);
+        expect(query.perPage, 6);
+        expect(_first, findsOneWidget);
+        expect(
+          find.descendant(of: _list, matching: find.byType(AppNetworkImage)),
+          findsNWidgets(2),
+        );
+        expect(
+          t.getTopLeft(_list).dy,
+          greaterThan(t.getBottomRight(_field).dy),
+        );
+        await t.tap(_first);
+        await t.pumpAndSettle();
+        expect(find.text('Details 1'), findsOneWidget);
+        expect(_list, findsNothing);
+        expect(repo.productQueries, hasLength(1));
+        await t.binding.handlePopRoute();
+        await t.pumpAndSettle();
+        expect(_list, findsNothing);
+      },
+    );
+  }
+
+  testWidgets(
+    'Stale matches cannot replace newer ones. Submit keeps full search.',
+    (t) async {
+      final first = Completer<CatalogPage<CatalogProduct>>();
+      final repo = FakeWishlistCatalogRepository(
+        onGetProducts: (q) async =>
+            q.search == 'old' ? first.future : catalogPage([_product(2)]),
+      );
+      await _open(t, repo);
+      await _type(t, 'old');
+      await _type(t, 'red & blue');
+      first.complete(catalogPage([_product(1)]));
+      await t.pumpAndSettle();
+      expect(_first, findsNothing);
+      expect(find.text('Jacket 2'), findsOneWidget);
+      await t.testTextInput.receiveAction(TextInputAction.search);
+      await t.pumpAndSettle();
+      expect(_list, findsNothing);
+      expect(find.text('Search: red & blue'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Arabic menu stays above keyboard, uses thumbnails and closes on clear',
+    (t) async {
+      t.view.devicePixelRatio = 1;
+      t.view.physicalSize = const Size(320, 600);
+      addTearDown(t.view.reset);
+      final repo = FakeWishlistCatalogRepository(
+        onGetProducts: (q) async => catalogPage([
+          _product(1, photo: true),
+          for (var i = 2; i <= 6; i++) _product(i),
+        ]),
+      );
+      await _open(t, repo, arabic: true);
+      await _type(t, 'جاكيت');
+      expect(
+        t
+            .widget<AppNetworkImage>(
+              find.descendant(
+                of: _first,
+                matching: find.byType(AppNetworkImage),
+              ),
+            )
+            .imageUrl,
+        'https://img.invalid/thumb-1.jpg',
+      );
+      expect(
+        t
+            .getCenter(
+              find.descendant(
+                of: _first,
+                matching: find.byType(AppNetworkImage),
+              ),
+            )
+            .dx,
+        greaterThan(t.getCenter(_first).dx),
+      );
+      t.view.viewInsets = const FakeViewPadding(bottom: 310);
+      await t.pump();
+      await t.pump();
+      expect(t.getBottomRight(_list).dy, lessThanOrEqualTo(290));
+      await t.drag(_list, const Offset(0, -310));
+      await t.pump();
+      expect(
+        find.byKey(const Key('suggested-product-6')).hitTestable(),
+        findsOneWidget,
+      );
+      await t.enterText(_field, '');
+      await t.pump();
+      expect(_list, findsNothing);
+      expect(repo.productQueries, hasLength(1));
+      await t.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
+    'Empty and failed searches keep typing available, and clearing removes matches',
+    (t) async {
+      final repo = FakeWishlistCatalogRepository(
+        onGetProducts: (q) async {
+          if (q.search == 'offline') throw StateError('offline');
+          if (q.search == 'none') return catalogPage([]);
+          return catalogPage([_product(1)]);
+        },
+      );
+      await _open(t, repo, inline: true);
+      await _type(t, 'none');
+      expect(
+        find.descendant(
+          of: _list,
+          matching: find.text('No products match your selection'),
+        ),
+        findsOneWidget,
+      );
+      await _type(t, 'offline');
+      expect(
+        find.descendant(
+          of: _list,
+          matching: find.text('The store could not load this catalog data.'),
+        ),
+        findsOneWidget,
+      );
+      await _type(t, 'again');
+      expect(_first, findsOneWidget);
+      await t.tap(find.byIcon(Icons.close_rounded).first);
+      await t.pumpAndSettle();
+      expect(_list, findsNothing);
+      expect(repo.productQueries, hasLength(3));
+    },
+  );
+}

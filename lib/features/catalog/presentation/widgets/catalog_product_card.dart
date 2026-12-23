@@ -46,6 +46,7 @@ class CatalogProductCard extends ConsumerWidget {
       onTap: onTap,
       settings: effectiveSettings,
       fitImageRatio: fitImageRatio,
+      singleLineName: true,
       wishlistAction: wishlistAction,
     );
   }

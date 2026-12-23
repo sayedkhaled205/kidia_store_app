@@ -91,6 +91,7 @@ class CatalogProductGrid extends StatelessWidget {
         product: items[index],
         settings: cardSettings ?? settings,
         fitImageRatio: true,
+        singleLineName: true,
         onTap: onTap(index),
       );
       final card = decorateCard?.call(child, index) ?? child;

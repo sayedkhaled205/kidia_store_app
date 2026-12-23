@@ -127,7 +127,8 @@ void main() {
       await tester.pumpAndSettle();
       final field = find.byKey(const Key('catalog-search-overlay-field'));
       await tester.enterText(field, 'unfinished text');
-      await tester.pump(const Duration(seconds: 2));
+      // Submitting before the suggestion delay must cancel the pending read.
+      await tester.pump(const Duration(milliseconds: 180));
       expect(catalog.productQueries, isEmpty);
       await tester.enterText(field, '  shoes & bags  ');
       await tester.testTextInput.receiveAction(TextInputAction.search);

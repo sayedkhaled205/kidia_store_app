@@ -24,6 +24,9 @@ import 'package:mobishop_store_app/features/page_builder/domain/cms_page_layout.
 import 'package:mobishop_store_app/features/page_builder/presentation/providers/cms_page_layout_providers.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+// The visible title can omit the ID on narrow cards.
+Finder _saleCard(int id) => find.bySemanticsLabel(RegExp('Sale item $id\\b'));
+
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
@@ -56,7 +59,7 @@ void main() {
     final repository = _DiscountRepository(firstCount: 16);
     await _openDiscounts(tester, repository);
     expect(find.byType(CatalogProductGrid), findsOneWidget);
-    expect(find.text('Sale item 1'), findsOneWidget);
+    expect(_saleCard(1), findsOneWidget);
     expect(repository.pages, [1]);
     // Even unresolved optional filters cannot block first paint.
     expect(repository.filterReady.isCompleted, isFalse);
@@ -84,8 +87,8 @@ void main() {
     expect(repository.pages, [1, 2]);
     expect(find.byType(CatalogProductGrid), findsOneWidget);
     expect(repository.queries.every((query) => query.onSale == true), isTrue);
-    await tester.scrollUntilVisible(find.text('Sale item 17'), 200);
-    expect(find.text('Sale item 17'), findsOneWidget);
+    await tester.scrollUntilVisible(_saleCard(17), 200);
+    expect(_saleCard(17), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -97,7 +100,7 @@ void main() {
       final scroll = find.byType(CustomScrollView);
       expect(repository.pages, [1]);
 
-      final cardContext = tester.element(find.text('Sale item 1'));
+      final cardContext = tester.element(_saleCard(1));
       ScrollUpdateNotification(
         context: cardContext,
         metrics: FixedScrollMetrics(
@@ -123,7 +126,7 @@ void main() {
 
       repository.completeNextPage();
       await tester.pumpAndSettle();
-      expect(find.text('Sale item 3'), findsOneWidget);
+      expect(_saleCard(3), findsOneWidget);
       final grid = tester.widget<CatalogProductGrid>(
         find.byType(CatalogProductGrid),
       );
@@ -161,8 +164,8 @@ void main() {
     expect(repository.pages, [1, 2, 2]);
     repository.completeNextPage();
     await tester.pumpAndSettle();
-    expect(find.text('Sale item 1'), findsOneWidget);
-    expect(find.text('Sale item 3'), findsOneWidget);
+    expect(_saleCard(1), findsOneWidget);
+    expect(_saleCard(3), findsOneWidget);
     expect(retry, findsNothing);
     expect(tester.takeException(), isNull);
   });
@@ -183,11 +186,8 @@ void main() {
       expect(repository.pages, [1, 2]);
       repository.completeNextPage();
       await tester.pumpAndSettle();
-      expect(find.text('Sale item 3'), findsOneWidget);
-      expect(
-        find.text('Sale item 1'),
-        mode == 'numbers' ? findsNothing : findsOneWidget,
-      );
+      expect(_saleCard(3), findsOneWidget);
+      expect(_saleCard(1), mode == 'numbers' ? findsNothing : findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   }

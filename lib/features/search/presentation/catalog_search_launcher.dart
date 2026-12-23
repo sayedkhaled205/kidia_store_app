@@ -7,12 +7,15 @@ import 'package:mobishop_store_app/features/catalog/presentation/catalog_copy.da
 import 'package:mobishop_store_app/features/catalog/presentation/controllers/catalog_product_list_controller.dart';
 import 'package:mobishop_store_app/features/catalog/presentation/providers/catalog_product_list_provider.dart';
 import 'package:mobishop_store_app/features/page_builder/presentation/providers/cms_page_layout_providers.dart';
+import 'package:mobishop_store_app/features/search/presentation/product_search_field.dart';
+
+typedef _SearchChoice = ({String query, int? productId});
 
 Future<void> showCatalogSearch(
   BuildContext context, {
   String initialQuery = '',
 }) async {
-  final String? query = await showGeneralDialog<String>(
+  final choice = await showGeneralDialog<_SearchChoice>(
     context: context,
     barrierDismissible: true,
     barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
@@ -25,11 +28,13 @@ Future<void> showCatalogSearch(
           Animation<double> secondaryAnimation,
         ) => _CatalogSearchOverlay(initialQuery: initialQuery),
   );
-  final String normalizedQuery = query?.trim() ?? '';
-  if (!context.mounted || normalizedQuery.isEmpty) {
+  if (!context.mounted || choice == null) return;
+  if (choice.productId != null) {
+    context.push('/product/${choice.productId}');
     return;
   }
 
+  final normalizedQuery = choice.query;
   context.push('/search?q=${Uri.encodeQueryComponent(normalizedQuery)}');
   _startSubmittedSearch(context, normalizedQuery);
 }
@@ -121,7 +126,7 @@ class _CatalogSearchOverlayState extends State<_CatalogSearchOverlay> {
     if (query.isEmpty) {
       return;
     }
-    Navigator.of(context).pop(query);
+    Navigator.of(context).pop<_SearchChoice>((query: query, productId: null));
   }
 
   @override
@@ -150,16 +155,16 @@ class _CatalogSearchOverlayState extends State<_CatalogSearchOverlay> {
                   key: const Key('catalog-search-field-frame'),
                   height: 48,
                   child: RepaintBoundary(
-                    child: TextField(
-                      key: const Key('catalog-search-overlay-field'),
+                    child: ProductSearchField(
+                      fieldKey: const Key('catalog-search-overlay-field'),
                       controller: _controller,
                       autofocus: true,
                       onChanged: AppConfig.isTestBuild
                           ? _measureFirstEdit
                           : null,
-                      autocorrect: false,
-                      textAlignVertical: TextAlignVertical.center,
-                      textInputAction: TextInputAction.search,
+                      onProduct: (id) => Navigator.of(
+                        context,
+                      ).pop<_SearchChoice>((query: '', productId: id)),
                       onSubmitted: (_) => _submit(),
                       decoration: InputDecoration(
                         // This field takes focus as soon as the overlay opens.

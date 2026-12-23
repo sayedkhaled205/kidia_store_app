@@ -14,6 +14,7 @@ class StoreProductCard extends StatelessWidget {
     required this.onTap,
     this.settings,
     this.fitImageRatio = false,
+    this.singleLineName = false,
     this.wishlistAction,
     super.key,
   });
@@ -22,6 +23,7 @@ class StoreProductCard extends StatelessWidget {
   final VoidCallback? onTap;
   final CmsPageComponent? settings;
   final bool fitImageRatio;
+  final bool singleLineName;
   final Widget? wishlistAction;
 
   @override
@@ -70,6 +72,10 @@ class StoreProductCard extends StatelessWidget {
       settings?.string('price_area_background_color', ''),
     );
     final bool showName = settings?.boolean('show_name', true) ?? true;
+    final nameStyle = theme.textTheme.bodyMedium?.copyWith(
+      fontWeight: FontWeight.w700,
+      height: 1.25,
+    );
     final bool showPrice = settings?.boolean('show_price', true) ?? true;
     final bool showRegularPrice =
         settings?.boolean('show_regular_price', true) ?? true;
@@ -290,17 +296,18 @@ class StoreProductCard extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
-                    if (showName)
-                      Text(
-                        product.name,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          fontWeight: FontWeight.w700,
-                          height: 1.25,
+                    if (showName) ...[
+                      if (singleLineName)
+                        _SingleLineName(product.name, nameStyle)
+                      else
+                        Text(
+                          product.name,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: nameStyle,
                         ),
-                      ),
-                    if (showName) const SizedBox(height: 5),
+                      const SizedBox(height: 5),
+                    ],
                     if (showRating && product.averageRating > 0)
                       Padding(
                         padding: const EdgeInsets.only(bottom: 6),
@@ -371,6 +378,64 @@ class StoreProductCard extends StatelessWidget {
                 ),
               ),
             ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SingleLineName extends StatelessWidget {
+  const _SingleLineName(this.name, this.style);
+
+  final String name;
+  final TextStyle? style;
+
+  static final _whitespace = RegExp(r'\s+');
+
+  String _visibleName(BuildContext context, double width) {
+    final title = name.trim().replaceAll(_whitespace, ' ');
+    final firstSpace = title.indexOf(' ');
+    if (firstSpace < 0 || !width.isFinite) return title;
+
+    final textStyle = DefaultTextStyle.of(context).style
+        .merge(style)
+        .copyWith(
+          letterSpacing: MediaQuery.maybeLetterSpacingOverrideOf(context),
+          wordSpacing: MediaQuery.maybeWordSpacingOverrideOf(context),
+        );
+    final painter = TextPainter(
+      text: TextSpan(text: title, style: textStyle),
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+      locale: Localizations.maybeLocaleOf(context),
+      maxLines: 1,
+    )..layout(maxWidth: width);
+    final end = painter.getLineBoundary(const TextPosition(offset: 0)).end;
+    painter.dispose();
+
+    if (end == title.length) return title;
+    // A line can break inside a long word or a hyphenated product code.
+    final boundary = end <= firstSpace
+        ? firstSpace
+        : title.lastIndexOf(' ', end);
+    return title.substring(0, boundary);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // The card's semantics already announce the complete name and price.
+    return ExcludeSemantics(
+      child: LayoutBuilder(
+        builder: (context, constraints) => FittedBox(
+          // Even a first word wider than the card must stay intact.
+          fit: BoxFit.scaleDown,
+          alignment: AlignmentDirectional.centerStart,
+          child: Text(
+            _visibleName(context, constraints.maxWidth),
+            style: style,
+            maxLines: 1,
+            softWrap: false,
           ),
         ),
       ),

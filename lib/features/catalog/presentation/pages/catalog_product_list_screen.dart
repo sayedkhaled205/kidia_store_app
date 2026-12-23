@@ -35,6 +35,7 @@ import 'package:mobishop_store_app/features/catalog/presentation/widgets/catalog
 import 'package:mobishop_store_app/features/catalog/presentation/widgets/catalog_size_sheet.dart';
 import 'package:mobishop_store_app/features/catalog/presentation/widgets/catalog_sort_sheet.dart';
 import 'package:mobishop_store_app/features/search/presentation/catalog_search_launcher.dart';
+import 'package:mobishop_store_app/features/search/presentation/product_search_field.dart';
 import 'package:mobishop_store_app/features/page_builder/domain/cms_page_layout.dart';
 import 'package:mobishop_store_app/features/page_builder/presentation/widgets/cms_page_chrome.dart';
 
@@ -507,10 +508,9 @@ class _SearchField extends StatelessWidget {
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsetsDirectional.fromSTEB(16, 12, 16, 4),
-      child: TextField(
+      child: ProductSearchField(
         controller: controller,
-        textInputAction: TextInputAction.search,
-        autocorrect: false,
+        onProduct: (id) => context.push('/product/$id'),
         decoration: InputDecoration(
           hintText: hint,
           prefixIcon: const Icon(Icons.search_rounded, size: 26.4),
@@ -523,7 +523,10 @@ class _SearchField extends StatelessWidget {
                     tooltip: MaterialLocalizations.of(
                       context,
                     ).deleteButtonTooltip,
-                    onPressed: onClear,
+                    onPressed: () {
+                      FocusScope.of(context).unfocus();
+                      onClear();
+                    },
                     icon: const Icon(Icons.close_rounded),
                   ),
           ),
