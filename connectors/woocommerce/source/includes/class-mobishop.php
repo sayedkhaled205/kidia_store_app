@@ -251,6 +251,11 @@ final class MobiShop {
 			(new MobiShop_Attribute_Stock_Filter())->register();
 		}
 
+		if ( ! class_exists( 'MobiShop_Arabic_Product_Search', false ) ) {
+			require_once MOBISHOP_PATH . 'api/class-arabic-product-search.php';
+			(new MobiShop_Arabic_Product_Search())->register();
+		}
+
 		(new MobiShop_Product_Variation_Endpoint())
 			->register();
 

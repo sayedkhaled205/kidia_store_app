@@ -7,6 +7,46 @@ import 'package:mobishop_store_app/features/catalog/domain/queries/catalog_produ
 
 void main() {
   test(
+    'Arabic search uses the same scoped option on cards, pages and facets',
+    () async {
+      for (final term in ['دفا', 'دفايه', 'أطفال', 'طقم Lovely bear', 'بيبى']) {
+        final client = _FakeStoreApiClient(
+          response: const StoreApiResponse(data: []),
+        );
+        final source = StoreApiCatalogRemoteDataSource(client);
+        for (final home in [true, false]) {
+          final query = CatalogProductQuery(
+            search: term,
+            homeCardsOnly: home,
+            page: 2,
+          );
+          await source.fetchProducts(query);
+          expect(client.lastQuery?['search'], term);
+          expect(client.lastQuery?['mobishop_arabic_search'], '1');
+          expect(client.lastQuery?['page'], 2);
+        }
+        final filters = _FakeStoreApiClient(
+          response: const StoreApiResponse(data: <String, dynamic>{}),
+        );
+        await StoreApiCatalogRemoteDataSource(
+          filters,
+        ).fetchFilterData(CatalogProductQuery(search: term));
+        expect(filters.lastQuery?['mobishop_arabic_search'], '1');
+        expect(filters.lastQuery?['search'], term);
+      }
+      for (final term in ['', 'lovely bear', '1234']) {
+        final client = _FakeStoreApiClient(
+          response: const StoreApiResponse(data: []),
+        );
+        await StoreApiCatalogRemoteDataSource(
+          client,
+        ).fetchProducts(CatalogProductQuery(search: term));
+        expect(client.lastQuery, isNot(contains('mobishop_arabic_search')));
+      }
+    },
+  );
+
+  test(
     'selector83 explicit roots and manual IDs bypass the query-blind CMS endpoint',
     () async {
       final client = _FakeStoreApiClient(

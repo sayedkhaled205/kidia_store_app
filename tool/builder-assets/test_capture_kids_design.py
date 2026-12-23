@@ -10,6 +10,12 @@ spec.loader.exec_module(capture)
 
 
 class AppearanceTests(unittest.TestCase):
+    def test_last_all_products_grid_defaults_to_24(self):
+        preset = json.loads(Path(__file__).with_name('kids-appearance-20261027.json').read_text(encoding='utf-8'))
+        last = preset['home'][-1]
+        self.assertEqual(last['id'], 'kids293_all_products')
+        self.assertEqual(last['settings']['limit'], 24)
+
     def test_kids_preset_keeps_children_with_products(self):
         preset = json.loads(Path(__file__).with_name('kids-appearance-20261027.json').read_text(encoding='utf-8'))
         self.assertEqual(preset['category']['general']['navigation_mode'], 'products_with_children')

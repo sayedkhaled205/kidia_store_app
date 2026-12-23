@@ -633,7 +633,7 @@
         "title": "ALL PRODUCTS",
         "subtitle": "",
         "source": "latest",
-        "limit": "all",
+        "limit": 24,
         "columns": 2,
         "category_id": 0,
         "product_ids": "",

@@ -12,15 +12,15 @@ function wp_parse_args($value, $defaults) { return array_merge($defaults, $value
 function wc_get_products($args) { $GLOBALS['grid_query'] = $args; return []; }
 function get_woocommerce_currency() { return 'USD'; }
 function get_woocommerce_currency_symbol($code) { return '$'; }
-class MobiShop_Block {
-    protected function build_action($type, $value) { return $type && $value ? ['type' => $type, 'value' => $value] : null; }
-}
+require __DIR__.'/../source/includes/class-mobishop-block.php';
 require $argv[1] ?? __DIR__.'/../source/includes/blocks/class-mobishop-product-grid-block.php';
 $block = new MobiShop_Product_Grid_Block();
 $settings = array_merge($block->get_default_settings(), ['limit' => 'all']);
 $data = $block->build_api_data($settings);
 if ($data['limit'] !== 'all' || $GLOBALS['grid_query']['limit'] !== 20 || $data['source'] !== 'latest') throw new RuntimeException('All must survive transport while the first request stays bounded.');
-$settings['limit'] = 37;
-$data = $block->build_api_data($settings);
-if ($data['limit'] !== 37 || $GLOBALS['grid_query']['limit'] !== 37) throw new RuntimeException('An explicit count must stay finite.');
+foreach ([24, 37] as $limit) {
+    $settings['limit'] = $limit;
+    $data = $block->build_api_data($settings);
+    if ($data['limit'] !== $limit || $GLOBALS['grid_query']['limit'] !== $limit) throw new RuntimeException('An explicit count must stay finite.');
+}
 echo "WordPress All preservation and bounded first-page query: PASS\n";

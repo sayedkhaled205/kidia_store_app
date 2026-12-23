@@ -140,30 +140,35 @@ class _ProductSearchFieldState extends State<ProductSearchField> {
           alignment: Alignment.topLeft,
           child: Padding(
             padding: EdgeInsets.only(left: math.max(0, field.left), top: top),
-            child: TextFieldTapRegion(
-              child: ConstrainedBox(
-                constraints: BoxConstraints(
-                  minWidth: field.width,
-                  maxWidth: field.width,
-                  maxHeight: rows == 0 ? available : rows * rowHeight + 7,
-                ),
-                child: _ProductDropdown(
-                  key: ValueKey((_term, _limit)),
-                  limit: _limit,
-                  seeMore: _seeMore
-                      ? () {
-                          _dismiss();
-                          _focus.unfocus();
-                          widget.onSubmitted(widget.controller.text.trim());
-                        }
-                      : null,
-                  term: _term,
-                  rowHeight: rowHeight,
-                  select: (id) {
-                    _dismiss();
-                    _focus.unfocus();
-                    widget.onProduct(id);
-                  },
+            child: NotificationListener<ScrollNotification>(
+              // A drag belongs to the menu, not the catalog scroll view.
+              // Its onDrag handler would blur the field and close this overlay.
+              onNotification: (_) => true,
+              child: TextFieldTapRegion(
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    minWidth: field.width,
+                    maxWidth: field.width,
+                    maxHeight: rows == 0 ? available : rows * rowHeight + 7,
+                  ),
+                  child: _ProductDropdown(
+                    key: ValueKey((_term, _limit)),
+                    limit: _limit,
+                    seeMore: _seeMore
+                        ? () {
+                            _dismiss();
+                            _focus.unfocus();
+                            widget.onSubmitted(widget.controller.text.trim());
+                          }
+                        : null,
+                    term: _term,
+                    rowHeight: rowHeight,
+                    select: (id) {
+                      _dismiss();
+                      _focus.unfocus();
+                      widget.onProduct(id);
+                    },
+                  ),
                 ),
               ),
             ),
@@ -315,6 +320,8 @@ class _ProductDropdownState extends ConsumerState<_ProductDropdown> {
               thumbVisibility: true,
               thickness: 3,
               child: ListView.separated(
+                keyboardDismissBehavior:
+                    ScrollViewKeyboardDismissBehavior.manual,
                 controller: _scroll,
                 primary: false,
                 padding: const EdgeInsets.symmetric(vertical: 4),

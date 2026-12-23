@@ -14,8 +14,7 @@ foreach ($preset as $index => $row) {
     $expected['settings']['space_down'] = 0;
     if ($row['id'] === 'kids293_welcome_products') { $expected['settings']['source'] = 'latest'; }
     if ($row['id'] === 'kids293_categories') { $expected['settings']['gap'] = 12; }
-    // bb80dfb4 changed the all-products section to progressive loading.
-    if ($row['id'] === 'kids293_all_products') { $expected['settings']['limit'] = 'all'; }
+    if ($row['id'] === 'kids293_all_products') { $expected['settings']['limit'] = 24; }
     if ($expected !== $row) { throw new RuntimeException('Unreviewed preset delta: ' . $row['id']); }
 }
 $prefix = [
@@ -23,6 +22,10 @@ $prefix = [
     ['id' => 'main-hero', 'type' => 'hero_slider', 'settings' => ['image_url' => 'https://store.example/own-hero.jpg']],
 ];
 $applied = MobiShop_Kids_Home_Preset::apply($prefix, '#123456', '#654321');
+$last = end($applied);
+if ($last['id'] !== 'kids293_all_products' || $last['settings']['limit'] !== 24) {
+    throw new RuntimeException('The final All Products section must default to 24 products.');
+}
 foreach ([0, 1] as $index) {
     $actual = $applied[$index]; unset($actual['order']);
     if ($actual !== $prefix[$index]) { throw new RuntimeException('Applying tail changed the preserved upper content.'); }

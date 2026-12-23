@@ -113,6 +113,42 @@ Future<void> _type(WidgetTester t, String text) async {
 }
 
 void main() {
+  for (final arabic in [false, true]) {
+    testWidgets(
+      'Inline partial Arabic search survives a real drag (ar=$arabic)',
+      (t) async {
+        t.view.devicePixelRatio = 1;
+        t.view.physicalSize = const Size(390, 800);
+        addTearDown(t.view.reset);
+        final repo = FakeWishlistCatalogRepository(
+          onGetProducts: (q) async =>
+              catalogPage([for (var i = 1; i <= 6; i++) _product(i)]),
+        );
+        await _open(t, repo, inline: true, arabic: arabic);
+        await _type(t, 'دفا');
+        t.view.viewInsets = const FakeViewPadding(bottom: 315);
+        await t.pumpAndSettle();
+        expect(_list, findsOneWidget);
+        final last = find.byKey(const Key('suggested-product-6'));
+        expect(last.hitTestable(), findsNothing);
+        await t.drag(_list, const Offset(0, -360));
+        await t.pumpAndSettle();
+        expect(_list, findsOneWidget);
+        expect(
+          t.widget<EditableText>(find.byType(EditableText)).focusNode.hasFocus,
+          isTrue,
+        );
+        expect(t.widget<TextField>(_field).controller!.text, 'دفا');
+        expect(repo.productQueries.single.search, 'دفا');
+        expect(last.hitTestable(), findsOneWidget);
+        await t.tap(last);
+        await t.pumpAndSettle();
+        expect(find.text('Details 6'), findsOneWidget);
+        expect(_list, findsNothing);
+      },
+    );
+  }
+
   for (final inline in [false, true]) {
     testWidgets(
       'Disabled suggestions skip reads, keep submit (inline $inline)',

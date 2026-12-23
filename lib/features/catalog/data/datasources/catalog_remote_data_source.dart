@@ -56,11 +56,25 @@ class StoreApiCatalogRemoteDataSource
     _client,
   ).getFilterOptions(includeAttributes: includeAttributes);
 
+  // Use one server-side match for cards, all pages and filter counts.
+  // The original query stays intact for older stores and SKU lookups.
+  static final _arabicLetter = RegExp(
+    r'[\u0621-\u063a\u0641-\u064a\u0671\u06a9\u06cc]',
+  );
+
+  static Map<String, dynamic> _productParameters(CatalogProductQuery query) {
+    final parameters = query.toStoreApiQuery();
+    if (_arabicLetter.hasMatch(query.search)) {
+      parameters['mobishop_arabic_search'] = '1';
+    }
+    return parameters;
+  }
+
   @override
   Future<CatalogPage<CatalogProductModel>> fetchProducts(
     CatalogProductQuery query,
   ) async {
-    final parameters = query.toStoreApiQuery();
+    final parameters = _productParameters(query);
     if (query.homeCardsOnly) parameters['_fields'] = _homeCardFields;
     final StoreApiResponse response = await _client.get(
       _productsPath,
@@ -247,7 +261,7 @@ class StoreApiCatalogRemoteDataSource
         .where((String taxonomy) => taxonomy.isNotEmpty)
         .toSet()
         .toList(growable: false);
-    final Map<String, dynamic> parameters = query.toStoreApiQuery()
+    final Map<String, dynamic> parameters = _productParameters(query)
       ..remove('page')
       ..remove('per_page')
       ..remove('orderby')
