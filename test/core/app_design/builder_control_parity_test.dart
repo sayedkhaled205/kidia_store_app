@@ -53,14 +53,14 @@ void main() {
   });
 
   test(
-    'all 112 editor values reach preview and installed app providers',
+    'all 115 editor values reach preview and installed app providers',
     () async {
       final values = <String, dynamic>{
         for (final entry in appUiControlSchema.entries)
           if (entry.key != 'privacy_policy_url')
             entry.key: _edit(entry.key, entry.value as Map<String, dynamic>),
       };
-      expect(values, hasLength(112));
+      expect(values, hasLength(115));
       for (final entry in values.entries) {
         expect(
           entry.value,

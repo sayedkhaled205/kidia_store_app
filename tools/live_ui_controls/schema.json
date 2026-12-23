@@ -955,5 +955,42 @@
     "type": "text",
     "default": "",
     "max_length": 100
+  },
+  "search_suggestions_enabled": {
+    "group": "اقتراحات البحث",
+    "label": "إظهار قائمة اقتراحات المنتجات",
+    "type": "boolean",
+    "default": true
+  },
+  "search_suggestions_limit": {
+    "group": "اقتراحات البحث",
+    "label": "عدد المنتجات المقترحة",
+    "type": "choice",
+    "default": "6",
+    "options": {
+      "1": "1",
+      "2": "2",
+      "3": "3",
+      "4": "4",
+      "5": "5",
+      "6": "6",
+      "7": "7",
+      "8": "8",
+      "9": "9",
+      "10": "10",
+      "11": "11",
+      "12": "12",
+      "20": "20",
+      "30": "30",
+      "40": "40",
+      "50": "50",
+      "all": "الكل / All"
+    }
+  },
+  "search_suggestions_see_more": {
+    "group": "اقتراحات البحث",
+    "label": "إظهار زر «عرض المزيد» في آخر القائمة",
+    "type": "boolean",
+    "default": true
   }
 }

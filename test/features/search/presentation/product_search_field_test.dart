@@ -5,6 +5,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:mobishop_store_app/core/app_design/app_ui_controls.dart';
 import 'package:mobishop_store_app/features/cart/presentation/providers/cart_state_providers.dart';
 import 'package:mobishop_store_app/features/catalog/domain/entities/catalog_image.dart';
 import 'package:mobishop_store_app/features/catalog/domain/entities/catalog_money.dart';
@@ -48,6 +49,7 @@ Future<void> _open(
   FakeWishlistCatalogRepository repo, {
   bool inline = false,
   bool arabic = false,
+  Map<String, dynamic> controls = const {},
 }) async {
   final router = GoRouter(
     routes: [
@@ -86,6 +88,10 @@ Future<void> _open(
       ],
       child: MaterialApp.router(
         routerConfig: router,
+        builder: (_, child) => AppUiControlsScope(
+          controls: AppUiControls.fromJson(controls),
+          child: child!,
+        ),
         locale: Locale(arabic ? 'ar' : 'en'),
         supportedLocales: const [Locale('ar'), Locale('en')],
         localizationsDelegates: GlobalMaterialLocalizations.delegates,
@@ -107,6 +113,121 @@ Future<void> _type(WidgetTester t, String text) async {
 }
 
 void main() {
+  for (final inline in [false, true]) {
+    testWidgets(
+      'Disabled suggestions skip reads, keep submit (inline $inline)',
+      (t) async {
+        final repo = FakeWishlistCatalogRepository(
+          onGetProducts: (_) async => catalogPage([_product(1)]),
+        );
+        await _open(
+          t,
+          repo,
+          inline: inline,
+          controls: {'search_suggestions_enabled': false},
+        );
+        await _type(t, 'pants');
+        expect(repo.productQueries, isEmpty);
+        expect(_list, findsNothing);
+        await t.testTextInput.receiveAction(TextInputAction.search);
+        await t.pumpAndSettle();
+        expect(_list, findsNothing);
+        if (!inline) expect(find.text('Search: pants'), findsOneWidget);
+        expect(repo.productQueries.where((q) => q.homeCardsOnly), isEmpty);
+      },
+    );
+  }
+  testWidgets('Two suggestions and Arabic See more navigate to full results', (
+    t,
+  ) async {
+    final repo = FakeWishlistCatalogRepository(
+      onGetProducts: (_) async =>
+          catalogPage([_product(1), _product(2), _product(3)]),
+    );
+    await _open(
+      t,
+      repo,
+      arabic: true,
+      controls: {'search_suggestions_limit': '2'},
+    );
+    await _type(t, 'جاكيت');
+    expect(repo.productQueries.single.perPage, 2);
+    expect(find.text('Jacket 3'), findsNothing);
+    await t.tap(find.text('عرض المزيد'));
+    await t.pumpAndSettle();
+    expect(find.text('Search: جاكيت'), findsOneWidget);
+    expect(_list, findsNothing);
+  });
+  testWidgets(
+    'A short page can advance and a page error still allows full search',
+    (t) async {
+      final repo = FakeWishlistCatalogRepository(
+        onGetProducts: (q) async {
+          if (q.page > 1) throw StateError('offline');
+          return CatalogPage(
+            items: [_product(1), _product(1)],
+            page: q.page,
+            perPage: q.perPage,
+            totalItems: 20,
+            totalPages: 2,
+          );
+        },
+      );
+      await _open(t, repo, controls: {'search_suggestions_limit': 'all'});
+      await _type(t, 'winter');
+      await t.pumpAndSettle();
+      expect(repo.productQueries.map((q) => q.page), [1, 2]);
+      await t.tap(find.byKey(const Key('search-suggestions-see-more')));
+      await t.pumpAndSettle();
+      expect(find.text('Search: winter'), findsOneWidget);
+    },
+  );
+
+  for (final count in ['20', '30', '40', '50', 'all']) {
+    testWidgets('Lazy $count suggestions with hidden See more', (t) async {
+      final repo = FakeWishlistCatalogRepository(
+        onGetProducts: (q) async => CatalogPage(
+          items: [
+            for (var i = 1; i <= 10; i++) _product((q.page - 1) * 10 + i),
+          ],
+          page: q.page,
+          perPage: q.perPage,
+          totalItems: 60,
+          totalPages: 6,
+        ),
+      );
+      await _open(
+        t,
+        repo,
+        inline: true,
+        controls: {
+          'search_suggestions_limit': count,
+          'search_suggestions_see_more': false,
+        },
+      );
+      await _type(t, 'summer');
+      expect(repo.productQueries.single.perPage, 10);
+      final pages = count == 'all' ? 6 : int.parse(count) ~/ 10;
+      final list = t.widget<ListView>(
+        find.descendant(of: _list, matching: find.byType(ListView)),
+      );
+      final scroll = list.controller!;
+      for (var i = 0; i <= pages; i++) {
+        scroll.jumpTo(scroll.position.maxScrollExtent);
+        await t.pumpAndSettle();
+      }
+      expect(
+        repo.productQueries.map((q) => q.page),
+        List.generate(pages, (i) => i + 1),
+      );
+      expect(find.text('Jacket ${pages * 10}'), findsOneWidget);
+      expect(
+        find.byKey(const Key('search-suggestions-see-more')),
+        findsNothing,
+      );
+    });
+  }
+
   for (final inline in [false, true]) {
     testWidgets(
       'Debounced product-only matches open details from ${inline ? 'results' : 'top dialog'}',

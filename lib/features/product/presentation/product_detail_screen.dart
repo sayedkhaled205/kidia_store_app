@@ -16,6 +16,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:mobishop_store_app/shared/widgets/product/product_name_direction.dart';
 import 'package:mobishop_store_app/shared/widgets/common/image_page_scroll_physics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -1143,6 +1144,10 @@ class _PatPatProductSummary extends StatelessWidget {
           const SizedBox(height: 20),
           Text(
             product.name,
+            textDirection: productNameDirection(
+              product.name,
+              Directionality.of(context),
+            ),
             style: TextStyle(
               fontSize: nameSize,
               height: 1.35,
@@ -3166,6 +3171,10 @@ class _ProductShareSheet extends StatelessWidget {
                 Expanded(
                   child: Text(
                     product.name,
+                    textDirection: productNameDirection(
+                      product.name,
+                      Directionality.of(context),
+                    ),
                     maxLines: 3,
                     overflow: TextOverflow.ellipsis,
                     style: Theme.of(context).textTheme.titleMedium,

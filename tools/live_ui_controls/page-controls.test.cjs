@@ -11,7 +11,7 @@ assert.deepEqual([...mapped].sort(), editable.sort(), 'Every editable field maps
 assert.equal(pageKeys('account-builder', schema).length, 31);
 assert.equal(pageKeys('home-builder', schema).length, 7);
 assert.equal(pageKeys('checkout-builder', schema).length, 56);
-assert.equal(pageKeys('catalog-builder', schema).length, 10);
+assert.equal(pageKeys('catalog-builder', schema).length, 13);
 assert.equal(pageKeys('product-builder', schema).length, 8);
 assert.equal(valueOf({schema, values:{}}, 'logout_height'), 38);
 assert.equal(valueOf({schema, values:{cart_pulse_enabled:false}}, 'cart_pulse_enabled'), false);
@@ -44,4 +44,4 @@ assert.notEqual(draftKey('merchant-a','account-builder'), draftKey('merchant-b',
 assert.notEqual(draftKey('merchant-a','account-builder'), draftKey('merchant-a','home-builder'));
 assert.deepEqual(draftChanges(schema, {logout_height:38,auth_title_en:''}, {logout_height:42,auth_title_en:'',unknown:1}), {logout_height:42});
 console.log('PASS draft preview preserves layouts, typed controls and merchant/screen isolation');
-console.log('PASS: 112 editable controls mapped exactly once, legacy policy retained, defaults, choices, page isolation, concurrent edits and reset');
+console.log('PASS: 115 editable controls mapped exactly once, legacy policy retained, defaults, choices, page isolation, concurrent edits and reset');

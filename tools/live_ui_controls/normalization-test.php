@@ -12,6 +12,13 @@ namespace {
     function expectSame($actual, $expected): void {
         if ($actual !== $expected) throw new \RuntimeException('Normalization contract failed');
     }
+    expectSame(LiveAppUiControls::normalize(['search_suggestions_enabled'=>true,'search_suggestions_limit'=>'6','search_suggestions_see_more'=>true]), []);
+    foreach (array_merge(range(1,12), [20,30,40,50,'all']) as $limit) {
+        $settings = ['search_suggestions_enabled'=>false,'search_suggestions_limit'=>(string)$limit,'search_suggestions_see_more'=>false];
+        $expected = $settings;
+        if ($limit===6) unset($expected['search_suggestions_limit']);
+        expectSame(LiveAppUiControls::normalize($settings), $expected);
+    }
     $legacyPolicy = ['privacy_policy_url'=>'https://store.example/privacy'];
     expectSame(LiveAppUiControls::normalize($legacyPolicy), $legacyPolicy);
     expectSame(LiveAppUiControls::normalize([
@@ -32,6 +39,8 @@ namespace {
         ['cart_item_image_width' => '100'], ['cart_item_image_width' => INF],
         ['cart_checkout_button_height' => 65], ['unknown' => null], ['auth_button_height' => null],
         ['filters_width_fraction'=>1.1],['quickadd_button_height'=>30],['receipt_card_style'=>'paid'],['receipt_thanks_en'=>'<script>'],['receipt_show_logo'=>'false'],
+        ['search_suggestions_limit'=>'13'], ['search_suggestions_limit'=>'0'], ['search_suggestions_limit'=>'1.5'],
+        ['search_suggestions_limit'=>6], ['search_suggestions_limit'=>'ALL'], ['search_suggestions_enabled'=>1], ['search_suggestions_see_more'=>'false'],
     ] as $invalid) {
         try { LiveAppUiControls::normalize($invalid); }
         catch (\Illuminate\Validation\ValidationException) { continue; }

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -97,6 +98,50 @@ void main() {
     await _pumpGrid(tester, name: _arabic, width: 600, arabic: true);
     expect(find.text(_arabic), findsOneWidget);
   });
+
+  for (final arabic in [false, true]) {
+    testWidgets('Mixed titles follow the name in an Arabic UI = $arabic', (
+      tester,
+    ) async {
+      for (final name in [
+        'طقم lovely bear بيبي',
+        'طقم be happy قطيفة بيبي',
+        '(4) طقم lovely bear بيبي',
+      ]) {
+        await _pumpGrid(tester, name: name, arabic: arabic, width: 760);
+        final title = find.text(name);
+        expect(tester.widget<Text>(title).textDirection, TextDirection.rtl);
+        final paragraph = tester.renderObject<RenderParagraph>(title);
+        double x(String word) {
+          final start = name.indexOf(word);
+          return paragraph
+              .getBoxesForSelection(
+                TextSelection(
+                  baseOffset: start,
+                  extentOffset: start + word.length,
+                ),
+              )
+              .first
+              .left;
+        }
+
+        expect(x('طقم'), greaterThan(x('بيبي')));
+        if (name.contains('lovely')) {
+          expect(x('lovely'), lessThan(x('bear')));
+          expect(x('bear'), lessThan(x('طقم')));
+          expect(x('lovely'), greaterThan(x('بيبي')));
+        } else {
+          expect(x('be'), lessThan(x('happy')));
+        }
+      }
+      const english = 'Lovely Bear بيبي';
+      await _pumpGrid(tester, name: english, arabic: arabic, width: 760);
+      expect(
+        tester.widget<Text>(find.text(english)).textDirection,
+        TextDirection.ltr,
+      );
+    });
+  }
 
   testWidgets('English title respects line breaks, hyphens and text scaling', (
     tester,

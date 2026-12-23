@@ -2,29 +2,15 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:mobishop_store_app/shared/widgets/product/product_name_direction.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:mobishop_store_app/core/app_design/app_ui_controls.dart';
 import 'package:mobishop_store_app/features/catalog/domain/entities/catalog_product.dart';
 import 'package:mobishop_store_app/features/catalog/domain/queries/catalog_product_query.dart';
 import 'package:mobishop_store_app/features/catalog/presentation/catalog_copy.dart';
 import 'package:mobishop_store_app/features/catalog/presentation/providers/catalog_providers.dart';
 import 'package:mobishop_store_app/shared/widgets/common/app_network_image.dart';
 import 'package:mobishop_store_app/shared/widgets/product/store_product_card_data.dart';
-
-// A small card-only read never replaces the submitted search, its filters or
-// analytics. Disposing the old query also detaches any late response.
-final _matches = FutureProvider.autoDispose
-    .family<List<CatalogProduct>, String>((ref, term) async {
-      final page = await ref
-          .watch(catalogRepositoryProvider)
-          .getProducts(
-            CatalogProductQuery(search: term, perPage: 6, homeCardsOnly: true),
-          );
-      final ids = <int>{};
-      return page.items
-          .where((p) => p.id > 0 && p.name.trim().isNotEmpty && ids.add(p.id))
-          .take(6)
-          .toList(growable: false);
-    });
 
 /// Shared by the top search dialog and the editable results-page field.
 class ProductSearchField extends StatefulWidget {
@@ -56,6 +42,30 @@ class _ProductSearchFieldState extends State<ProductSearchField> {
   final _overlay = OverlayPortalController();
   Timer? _debounce;
   String _term = '';
+  int? _limit = 6;
+  bool _seeMore = true;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final controls = AppUiControlsScope.of(context);
+    final count = controls.choice('search_suggestions_limit');
+    _limit = !controls.boolean('search_suggestions_enabled')
+        ? 0
+        : count == 'all'
+        ? null
+        : int.parse(count);
+    _seeMore = controls.boolean('search_suggestions_see_more');
+    if (_limit == 0) {
+      _debounce?.cancel();
+      _term = '';
+      if (_overlay.isShowing) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && _term.isEmpty && _overlay.isShowing) _overlay.hide();
+        });
+      }
+    }
+  }
 
   @override
   void initState() {
@@ -83,7 +93,7 @@ class _ProductSearchFieldState extends State<ProductSearchField> {
     widget.onChanged?.call(text);
     _dismiss();
     final term = text.trim();
-    if (term.characters.length < 2) return;
+    if (_limit == 0 || term.characters.length < 2) return;
     _debounce = Timer(const Duration(milliseconds: 300), () {
       if (!mounted ||
           !_focus.hasFocus ||
@@ -100,6 +110,7 @@ class _ProductSearchFieldState extends State<ProductSearchField> {
     return OverlayPortal.overlayChildLayoutBuilder(
       controller: _overlay,
       overlayChildBuilder: (context, info) {
+        if (_limit == 0 || _term.isEmpty) return const SizedBox.shrink();
         // Read the current keyboard on every overlay layout, even when a
         // Scaffold has already consumed the insets for its own content.
         final view = View.of(context);
@@ -137,7 +148,15 @@ class _ProductSearchFieldState extends State<ProductSearchField> {
                   maxHeight: rows == 0 ? available : rows * rowHeight + 7,
                 ),
                 child: _ProductDropdown(
-                  key: ValueKey(_term),
+                  key: ValueKey((_term, _limit)),
+                  limit: _limit,
+                  seeMore: _seeMore
+                      ? () {
+                          _dismiss();
+                          _focus.unfocus();
+                          widget.onSubmitted(widget.controller.text.trim());
+                        }
+                      : null,
                   term: _term,
                   rowHeight: rowHeight,
                   select: (id) {
@@ -175,10 +194,14 @@ class _ProductDropdown extends ConsumerStatefulWidget {
   const _ProductDropdown({
     required super.key,
     required this.term,
+    required this.limit,
+    required this.seeMore,
     required this.rowHeight,
     required this.select,
   });
   final String term;
+  final int? limit;
+  final VoidCallback? seeMore;
   final double rowHeight;
   final ValueChanged<int> select;
 
@@ -188,6 +211,79 @@ class _ProductDropdown extends ConsumerStatefulWidget {
 
 class _ProductDropdownState extends ConsumerState<_ProductDropdown> {
   final _scroll = ScrollController();
+  final _items = <CatalogProduct>[];
+  final _ids = <int>{};
+  int _page = 1;
+  bool _busy = false;
+  bool _failed = false;
+  bool _hasMore = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _scroll.addListener(_nearEnd);
+    unawaited(_load());
+  }
+
+  void _nearEnd() {
+    if (!_failed &&
+        !_busy &&
+        _hasMore &&
+        _scroll.position.extentAfter < widget.rowHeight * 1.5) {
+      unawaited(_load());
+    }
+  }
+
+  // Keep a stable page size for page-number and cursor-backed catalogs.
+  // A new term or limit creates a fresh state. Late pages cannot cross queries.
+  Future<void> _load() async {
+    if (_busy || !_hasMore) return;
+    setState(() {
+      _busy = true;
+      _failed = false;
+    });
+    try {
+      final limit = widget.limit;
+      final pageSize = limit != null && limit <= 12 ? limit : 10;
+      final result = await ref
+          .read(catalogRepositoryProvider)
+          .getProducts(
+            CatalogProductQuery(
+              search: widget.term,
+              page: _page,
+              perPage: pageSize,
+              homeCardsOnly: true,
+            ),
+          );
+      if (!mounted) return;
+      final before = _items.length;
+      for (final item in result.items) {
+        if (limit != null && _items.length >= limit) break;
+        if (item.id > 0 && item.name.trim().isNotEmpty && _ids.add(item.id)) {
+          _items.add(item);
+        }
+      }
+      _hasMore =
+          result.hasNextPage &&
+          _items.length > before &&
+          (limit == null || _items.length < limit);
+      _page++;
+      // Filtering or duplicate IDs can leave too few rows to scroll.
+      if (_hasMore) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted &&
+              _scroll.hasClients &&
+              _scroll.position.maxScrollExtent == 0) {
+            _nearEnd();
+          }
+        });
+      }
+    } catch (_) {
+      _failed = true;
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
 
   @override
   void dispose() {
@@ -210,41 +306,68 @@ class _ProductDropdownState extends ConsumerState<_ProductDropdown> {
       color: colors.surface,
       borderRadius: BorderRadius.circular(16),
       clipBehavior: Clip.antiAlias,
-      child: ref
-          .watch(_matches(widget.term))
-          .when(
-            loading: () => const LinearProgressIndicator(),
-            error: (_, _) => status(copy.storeError),
-            data: (items) => items.isEmpty
-                ? status(copy.noProducts)
-                : Scrollbar(
-                    controller: _scroll,
-                    thumbVisibility: true,
-                    thickness: 3,
-                    child: ListView.separated(
-                      controller: _scroll,
-                      primary: false,
-                      padding: const EdgeInsets.symmetric(vertical: 4),
-                      shrinkWrap: true,
-                      itemCount: items.length,
-                      separatorBuilder: (_, _) => Divider(
-                        height: 1,
-                        indent: 76,
-                        endIndent: 12,
-                        color: colors.outlineVariant.withValues(alpha: 0.6),
-                      ),
-                      itemBuilder: (context, index) => ConstrainedBox(
-                        constraints: BoxConstraints(
-                          minHeight: widget.rowHeight - 1,
-                        ),
-                        child: _ProductOption(
-                          product: items[index],
-                          select: widget.select,
-                        ),
-                      ),
+      child: _items.isEmpty
+          ? _busy
+                ? const LinearProgressIndicator()
+                : status(_failed ? copy.storeError : copy.noProducts)
+          : Scrollbar(
+              controller: _scroll,
+              thumbVisibility: true,
+              thickness: 3,
+              child: ListView.separated(
+                controller: _scroll,
+                primary: false,
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                shrinkWrap: true,
+                itemCount:
+                    _items.length +
+                    (_hasMore || widget.seeMore != null ? 1 : 0),
+                separatorBuilder: (_, _) => Divider(
+                  height: 1,
+                  indent: 76,
+                  endIndent: 12,
+                  color: colors.outlineVariant.withValues(alpha: 0.6),
+                ),
+                itemBuilder: (context, index) {
+                  if (index == _items.length) {
+                    if (_busy) {
+                      return const SizedBox(
+                        height: 48,
+                        child: Center(child: LinearProgressIndicator()),
+                      );
+                    }
+                    if (!_failed && widget.seeMore == null) {
+                      return const SizedBox.shrink();
+                    }
+                    return Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (_failed)
+                          TextButton(onPressed: _load, child: Text(copy.retry)),
+                        if (widget.seeMore != null)
+                          TextButton.icon(
+                            key: const Key('search-suggestions-see-more'),
+                            onPressed: widget.seeMore,
+                            icon: const Icon(Icons.search_rounded, size: 20),
+                            label: Text(
+                              copy.isArabic ? 'عرض المزيد' : 'See more',
+                            ),
+                          ),
+                      ],
+                    );
+                  }
+                  return ConstrainedBox(
+                    constraints: BoxConstraints(
+                      minHeight: widget.rowHeight - 1,
                     ),
-                  ),
-          ),
+                    child: _ProductOption(
+                      product: _items[index],
+                      select: widget.select,
+                    ),
+                  );
+                },
+              ),
+            ),
     );
   }
 }
@@ -290,6 +413,10 @@ class _ProductOption extends StatelessWidget {
                 children: [
                   Text(
                     product.name,
+                    textDirection: productNameDirection(
+                      product.name,
+                      Directionality.of(context),
+                    ),
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.titleSmall?.copyWith(

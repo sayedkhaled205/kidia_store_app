@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:mobishop_store_app/shared/widgets/product/product_name_direction.dart';
 import 'store_product_card_data.dart';
 import 'package:mobishop_store_app/features/catalog/presentation/catalog_copy.dart';
 import 'package:mobishop_store_app/features/page_builder/domain/cms_page_layout.dart';
@@ -302,6 +303,10 @@ class StoreProductCard extends StatelessWidget {
                       else
                         Text(
                           product.name,
+                          textDirection: productNameDirection(
+                            product.name,
+                            Directionality.of(context),
+                          ),
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           style: nameStyle,
@@ -393,7 +398,11 @@ class _SingleLineName extends StatelessWidget {
 
   static final _whitespace = RegExp(r'\s+');
 
-  String _visibleName(BuildContext context, double width) {
+  String _visibleName(
+    BuildContext context,
+    double width,
+    TextDirection direction,
+  ) {
     final title = name.trim().replaceAll(_whitespace, ' ');
     final firstSpace = title.indexOf(' ');
     if (firstSpace < 0 || !width.isFinite) return title;
@@ -406,7 +415,7 @@ class _SingleLineName extends StatelessWidget {
         );
     final painter = TextPainter(
       text: TextSpan(text: title, style: textStyle),
-      textDirection: Directionality.of(context),
+      textDirection: direction,
       textScaler: MediaQuery.textScalerOf(context),
       locale: Localizations.maybeLocaleOf(context),
       maxLines: 1,
@@ -424,6 +433,7 @@ class _SingleLineName extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final direction = productNameDirection(name, Directionality.of(context));
     // The card's semantics already announce the complete name and price.
     return ExcludeSemantics(
       child: LayoutBuilder(
@@ -432,7 +442,8 @@ class _SingleLineName extends StatelessWidget {
           fit: BoxFit.scaleDown,
           alignment: AlignmentDirectional.centerStart,
           child: Text(
-            _visibleName(context, constraints.maxWidth),
+            _visibleName(context, constraints.maxWidth, direction),
+            textDirection: direction,
             style: style,
             maxLines: 1,
             softWrap: false,

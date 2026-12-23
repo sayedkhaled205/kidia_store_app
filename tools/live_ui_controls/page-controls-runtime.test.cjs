@@ -28,6 +28,36 @@ async function fixture(store, draft, screen='account-builder', initialValues={})
   return {w,dom,frame,input,packet,writes:()=>writes,refreshes:()=>refreshes,values:()=>values};
 }
 (async()=>{
+  {
+  const suggestions=await fixture('search-store',null,'catalog-builder');
+  const change=input=>input.dispatchEvent(new suggestions.w.Event('change',{bubbles:true}));
+  const enabled=suggestions.input('search_suggestions_enabled');
+  const count=suggestions.input('search_suggestions_limit');
+  const more=suggestions.input('search_suggestions_see_more');
+  assert.equal(enabled.checked,true);
+  assert.equal(more.checked,true);
+  assert.equal(count.value,'6');
+  assert.deepEqual(Array.from(count.options,o=>o.value),[...Array.from({length:12},(_,i)=>String(i+1)),'20','30','40','50','all']);
+  count.value='all';change(count);more.checked=false;change(more);enabled.checked=false;change(enabled);
+  assert.equal(count.disabled,true);assert.equal(more.disabled,true);
+  assert.equal(suggestions.writes(),0);
+  await suggestions.w.MobiShopPageControls.save(suggestions.frame);
+  assert.equal(suggestions.writes(),1);
+  const reload=await fixture('search-store',null,'catalog-builder',suggestions.values());
+  assert.equal(reload.input('search_suggestions_limit').value,'all');
+  assert.equal(reload.input('search_suggestions_see_more').checked,false);
+  assert.equal(reload.input('search_suggestions_enabled').checked,false);
+  assert.equal(reload.input('search_suggestions_limit').disabled,true);
+  enabled.checked=true;change(enabled);assert.equal(count.disabled,false);
+  count.value='50';change(count);
+  await suggestions.w.MobiShopPageControls.save(suggestions.frame);
+  assert.equal(suggestions.values().search_suggestions_limit,'50');
+  assert.equal(suggestions.values().search_suggestions_see_more,false);
+  const independent=await fixture('other',null,'catalog-builder');
+  assert.equal(independent.input('search_suggestions_limit').value,'6');
+  assert.equal(independent.input('search_suggestions_enabled').checked,true);
+  for(const x of [independent,reload,suggestions]) x.dom.window.close();
+  }
   const f=await fixture('alpha');
   assert.ok(f.refreshes()>0,'Async initial load refreshes preview');
   await f.w.MobiShopPageControls.save(f.frame);

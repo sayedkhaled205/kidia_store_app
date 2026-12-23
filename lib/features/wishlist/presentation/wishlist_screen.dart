@@ -6,6 +6,7 @@ import 'package:mobishop_store_app/shared/widgets/product/store_product_card_dat
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:mobishop_store_app/shared/widgets/product/product_name_direction.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mobishop_store_app/core/push/app_page_link.dart';
 import 'package:mobishop_store_app/core/config/app_config.dart';
@@ -625,9 +626,7 @@ class _WishlistMessage extends StatelessWidget {
                   .number('title_size', 18)
                   .clamp(12, 36)
                   .toDouble(),
-              fontWeight: cmsTextWeight(
-                settings.string('title_weight', '700'),
-              ),
+              fontWeight: cmsTextWeight(settings.string('title_weight', '700')),
               height: 1.2,
             ),
           ),
@@ -1285,6 +1284,10 @@ class _WishlistProductCard extends StatelessWidget {
                     if (settings.boolean('show_name', false))
                       Text(
                         product.name,
+                        textDirection: productNameDirection(
+                          product.name,
+                          Directionality.of(context),
+                        ),
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: Theme.of(context).textTheme.bodyMedium?.copyWith(
@@ -1344,10 +1347,15 @@ double _wishlistContentHeight(
               2 * settings.number('content_horizontal_padding', 9).clamp(0, 24))
           .clamp(1, double.infinity)
           .toDouble();
-  Size measure(String text, TextStyle? style, {int? maxLines}) {
+  Size measure(
+    String text,
+    TextStyle? style, {
+    int? maxLines,
+    TextDirection? direction,
+  }) {
     final painter = TextPainter(
       text: TextSpan(text: text, style: style),
-      textDirection: Directionality.of(context),
+      textDirection: direction ?? Directionality.of(context),
       textScaler: MediaQuery.textScalerOf(context),
       locale: Localizations.maybeLocaleOf(context),
       maxLines: maxLines,
@@ -1365,6 +1373,7 @@ double _wishlistContentHeight(
     height += measure(
       product.name,
       theme.bodyMedium?.copyWith(fontWeight: FontWeight.w400),
+      direction: productNameDirection(product.name, Directionality.of(context)),
       maxLines: 2,
     ).height;
   }

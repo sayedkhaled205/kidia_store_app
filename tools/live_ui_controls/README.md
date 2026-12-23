@@ -1,6 +1,6 @@
 # Published page UI controls
 
-The Builder exposes 112 editable controls. The schema also retains `privacy_policy_url` for older designs. The app reads the connected store's policy automatically. The editable controls are
+The Builder exposes 115 editable controls. The schema also retains `privacy_policy_url` for older designs. The app reads the connected store's policy automatically. The editable controls are
 stored in the authenticated Builder draft at `builder.ui_controls_v1`, and are
 only exposed publicly after the owner publishes a release. Saving is separate
 from publishing. Each save checks a digest under a store row lock so an old tab
@@ -38,7 +38,7 @@ Controls now live in their existing editor pages rather than a toolbar dialog:
 - Account: sign-in, existing Logout Button and public support and order-thumbnail cards (31 controls).
 - Home: Fixed Header / cart counter animation and messages (7 controls).
 - Checkout: cart, checkout and receipt appearance (56 controls).
-- Catalog: filter panel, choices and action dimensions (10 controls).
+- Catalog: filter panel, choices, action dimensions, search suggestion switch, result count and See more (13 controls).
 - Product: quick-add footer spacing, wishlist and action dimensions (8 controls).
 
 The 15 cart appearance controls select the existing theme/classic/compact layout,

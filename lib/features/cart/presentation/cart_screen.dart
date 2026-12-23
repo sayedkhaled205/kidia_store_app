@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:mobishop_store_app/shared/widgets/product/product_name_direction.dart';
 import 'package:mobishop_store_app/features/page_builder/presentation/widgets/preview_edit_region.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -631,6 +632,10 @@ class _CartItemCard extends StatelessWidget {
                           Expanded(
                             child: Text(
                               item.name,
+                              textDirection: productNameDirection(
+                                item.name,
+                                Directionality.of(context),
+                              ),
                               maxLines: appearance.itemNameLines(
                                 fallback: flat ? 1 : 2,
                               ),

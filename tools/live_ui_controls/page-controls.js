@@ -4,14 +4,25 @@
     screen === 'account-builder' ? /^(auth_|logout_|support_|orders_)/.test(key) :
     screen === 'home-builder' ? /^(cart_pulse_|message_)/.test(key) :
     screen === 'checkout-builder' ? /^(cart_|checkout_|receipt_)/.test(key) && !key.startsWith('cart_pulse_') :
-    screen === 'catalog-builder' ? key.startsWith('filters_') :
+    screen === 'catalog-builder' ? /^(filters_|search_suggestions_)/.test(key) :
     screen === 'product-builder' ? key.startsWith('quickadd_') : false);
   const valueOf = (data, key) => data.values[key] ?? data.schema[key].default;
-  function setSavedInput(input, spec, value) {
-    if (spec.type === 'boolean') { input.defaultChecked = input.checked = value; return; }
-    input.value = value === null ? '' : String(value);
-    if (spec.type === 'choice') for (const option of input.options) option.defaultSelected = option.value === value;
-    else input.defaultValue = input.value;
+  function setSavedInput(input, spec, value, keepEdit = false) {
+    if (spec.type === 'boolean') {
+      const checked = keepEdit ? input.checked : value;
+      input.defaultChecked = value;
+      input.checked = checked;
+      return;
+    }
+    const saved = value === null ? '' : String(value);
+    if (spec.type === 'choice') {
+      const selected = keepEdit ? input.value : saved;
+      for (const option of input.options) option.defaultSelected = option.value === saved;
+      input.value = selected;
+    } else {
+      input.defaultValue = saved;
+      if (!keepEdit) input.value = saved;
+    }
   }
   function mergeChanges(schema, baseline, changed, latest) {
     const merged = {...latest};
@@ -128,6 +139,13 @@
       .wm-page-controls-card[open] > summary > .wm-page-controls-chevron::before{
         transform:translateY(2px) rotate(225deg)
       }
+      .wm-page-controls[data-wm-controls-group="search"] .mobishop-page-master-toggle{
+        align-self:flex-start;margin-inline-start:0;min-height:40px
+      }
+      .wm-page-controls[data-wm-controls-group="search"] label:has(:disabled){opacity:.6}
+      .wm-page-controls[data-wm-controls-group="search"] .wm-page-controls-grid{
+        grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));align-items:end
+      }
       .wm-page-controls[data-wm-controls-group="pulse"]{direction:inherit}
       .wm-page-controls[data-wm-controls-group="pulse"] > .wm-page-controls-grid{
         grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr));align-items:end
@@ -179,6 +197,12 @@
       const key=screen==='catalog-builder'?'filters':'quickadd';
       const section=card(doc,key==='filters'?'مظهر الفلاتر':'فوتر الإضافة السريعة');
       section.dataset.wmControlsGroup=key;settings.insertAdjacentElement('afterend',section);containers[key]=section;
+      if (screen === 'catalog-builder') {
+        const search = card(doc, 'اقتراحات البحث · Search suggestions');
+        search.dataset.wmControlsGroup = 'search';
+        settings.insertAdjacentElement('afterend', search);
+        containers.search = search;
+      }
     } else {
       const design = form.querySelector('.mobishop-checkout-design-panel');
       if (!design) return null;
@@ -200,7 +224,7 @@
     }
     return containers;
   }
-  function group(key) { return key.startsWith('filters_')?'filters':key.startsWith('quickadd_')?'quickadd':key.startsWith('receipt_')?'receipt':key.startsWith('support_') ? 'support' : key.startsWith('auth_') ? 'auth' : key.startsWith('logout_') ? 'logout' : key.startsWith('orders_') ? 'orders' : key.startsWith('message_') ? 'messages' : key.startsWith('checkout_') ? 'checkout' : key.startsWith('cart_pulse_') ? 'pulse' : 'cart'; }
+  function group(key) { return key.startsWith('search_suggestions_')?'search':key.startsWith('filters_')?'filters':key.startsWith('quickadd_')?'quickadd':key.startsWith('receipt_')?'receipt':key.startsWith('support_') ? 'support' : key.startsWith('auth_') ? 'auth' : key.startsWith('logout_') ? 'logout' : key.startsWith('orders_') ? 'orders' : key.startsWith('message_') ? 'messages' : key.startsWith('checkout_') ? 'checkout' : key.startsWith('cart_pulse_') ? 'pulse' : 'cart'; }
   async function mount(frame) {
     const screen = frame.dataset.screen;
     if (!supported.has(screen)) return null;
@@ -220,7 +244,7 @@
       for (const [key, parent] of Object.entries(containers)) grids[key] = make(doc, 'div', '', parent, 'wm-page-controls-grid');
       for (const key of pageKeys(screen, data.schema)) {
         const spec = data.schema[key], label = make(doc, 'label', spec.label, grids[group(key)]);
-        const toggle = key === 'cart_pulse_enabled' && spec.type === 'boolean'
+        const toggle = (key === 'cart_pulse_enabled' || key.startsWith('search_suggestions_')) && spec.type === 'boolean'
           ? make(doc, 'span', '', label, 'mobishop-page-master-toggle') : null;
         const input = make(doc, spec.type === 'choice' ? 'select' : 'input', '', toggle || label);
         if (toggle) {
@@ -241,7 +265,20 @@
         setSavedInput(input, spec, value);
         state.baseline[key] = value; state.inputs.set(key, input);
       }
-      for (const container of Object.values(containers)) make(doc, 'p', 'تُحفظ مع إعدادات الصفحة. النص الفارغ يستخدم النص الأصلي، والحجم الفارغ يتبع الثيم.', container, 'wm-page-controls-note');
+      for (const container of Object.values(containers)) {
+        const note = container === containers.search
+          ? 'ينطبق على البحث في التطبيق كله بعد نشر التصميم على إصدار يدعم الاقتراحات. تظهر النتائج على دفعات عند التمرير. يفتح زر «عرض المزيد» صفحة نتائج البحث.'
+          : 'تُحفظ مع إعدادات الصفحة. النص الفارغ يستخدم النص الأصلي، والحجم الفارغ يتبع الثيم.';
+        make(doc, 'p', note, container, 'wm-page-controls-note');
+      }
+      state.syncSearch = () => {
+        const enabled = state.inputs.get('search_suggestions_enabled');
+        if (!enabled) return;
+        for (const name of ['search_suggestions_limit', 'search_suggestions_see_more']) {
+          const input = state.inputs.get(name);
+          if (input) input.disabled = !enabled.checked;
+        }
+      };
       state.status = make(doc, 'p', '', Object.values(containers)[0], 'wm-page-controls-status');
       state.status.setAttribute('role', 'status');
       state.status.setAttribute('aria-live', 'polite');
@@ -259,13 +296,21 @@
           state.status.textContent = 'تم استرجاع تعديلاتك غير المحفوظة.';
         }
       } catch (_) {}
+      state.syncSearch();
       const update = event => {
         if (!event.target?.dataset?.wmUiControl) return;
+        state.syncSearch();
         storeDraft(state); refreshPreview();
       };
       form.addEventListener('input', update);
       form.addEventListener('change', update);
-      form.addEventListener('reset', () => setTimeout(() => { storeDraft(state); refreshPreview(); }, 0));
+      form.addEventListener('reset', event => setTimeout(() => {
+        if (event.defaultPrevented) return;
+        state.syncSearch();
+        // A recovered draft may have been based on an older server revision.
+        for (const key of state.inputs.keys()) state.baseline[key] = valueOf(state.data, key);
+        storeDraft(state); refreshPreview();
+      }, 0));
       doc.addEventListener('click', event => {
         if (event.target.closest('#mobishop-collapse-all')) for (const node of Object.values(containers)) if (node.tagName === 'DETAILS') node.open = false;
         if (event.target.closest('#mobishop-expand-all')) for (const node of Object.values(containers)) if (node.tagName === 'DETAILS') node.open = true;
@@ -306,11 +351,12 @@
     if (!state) throw new Error('إعدادات الصفحة لسه بتتحمل. حاول الحفظ بعد اكتمالها.');
     await state.ready;
     if (!state.data || store !== new URL(location.href).searchParams.get('store')) throw new Error('اتغير المتجر. حدّث الصفحة قبل الحفظ.');
-    const changed = {};
+    const changed = {}, submitted = {};
     for (const [key, input] of state.inputs) {
       if (!input.checkValidity()) { input.reportValidity(); throw new Error('راجع القيم والأحجام قبل الحفظ.'); }
       const spec = state.data.schema[key];
       const value = inputValue(input, spec);
+      submitted[key] = value;
       if (value !== state.baseline[key]) changed[key] = value;
     }
     if (!Object.keys(changed).length) { storeDraft(state); return; }
@@ -318,10 +364,14 @@
     const controls = mergeChanges(latest.schema, state.baseline, changed, latest.values);
     const result = await request(endpoint, {store, controls, controls_digest: latest.controls_digest}, state.context.csrf_token);
     for (const [key, input] of state.inputs) {
+      // Both the read and the write can overlap typing. Acknowledge only the
+      // submitted state, including reset defaults, and retain newer edits.
+      const edited = !input.validity.valid || inputValue(input, state.data.schema[key]) !== submitted[key];
       const value = valueOf(result, key);
       state.baseline[key] = value;
-      setSavedInput(input, result.schema[key], value);
+      setSavedInput(input, result.schema[key], value, edited);
     }
+    state.syncSearch();
     state.data = result;
     previewData = result;
     storeDraft(state);
