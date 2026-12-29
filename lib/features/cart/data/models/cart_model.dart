@@ -1,3 +1,5 @@
+import 'package:mobishop_store_app/core/commerce/store_offer.dart';
+import 'package:mobishop_store_app/features/cart/domain/entities/rule_progress.dart';
 import 'package:mobishop_store_app/features/cart/data/models/cart_address_model.dart';
 import 'package:mobishop_store_app/features/cart/data/models/cart_coupon_model.dart';
 import 'package:mobishop_store_app/features/cart/data/models/cart_error_model.dart';
@@ -13,6 +15,11 @@ class CartModel {
     List<CartShippingPackage> shippingPackages = const [],
     required List<CartItemModel> items,
     required List<CartCouponModel> coupons,
+    this.offers = const [],
+    this.ruleProgress = const [],
+    this.launchOffers,
+    this.claimable = const {},
+    this.automaticCodes = const {},
     required this.totals,
     required this.shippingAddress,
     required this.billingAddress,
@@ -95,6 +102,11 @@ class CartModel {
       ),
       items: items,
       coupons: coupons,
+      offers: StoreOffer.fromExtensions(json['extensions']),
+      ruleProgress: RuleProgress.fromExtensions(json['extensions']),
+      launchOffers: StoreOffer.launchFromExtensions(json['extensions']),
+      claimable: claimableOffers(json['extensions']),
+      automaticCodes: StoreOffer.automaticCodes(json['extensions']),
       totals: CartTotalsModel.fromJson(
         CartJson.object(json['totals'], 'totals'),
       ),
@@ -117,6 +129,11 @@ class CartModel {
   final List<CartShippingPackage> shippingPackages;
   final List<CartItemModel> items;
   final List<CartCouponModel> coupons;
+  final List<StoreOffer> offers;
+  final List<RuleProgress> ruleProgress;
+  final List<StoreOffer>? launchOffers;
+  final Map<ClaimKey, String> claimable;
+  final Set<String> automaticCodes;
   final CartTotalsModel totals;
   final CartAddressModel shippingAddress;
   final CartAddressModel billingAddress;
@@ -129,6 +146,11 @@ class CartModel {
   final List<CartErrorModel> errors;
 
   Cart toEntity() => Cart(
+    offers: offers,
+    ruleProgress: ruleProgress,
+    launchOffers: launchOffers,
+    claimable: claimable,
+    automaticCodes: automaticCodes,
     shippingPackages: shippingPackages,
     items: items.map((CartItemModel item) => item.toEntity()).toList(),
     coupons: coupons

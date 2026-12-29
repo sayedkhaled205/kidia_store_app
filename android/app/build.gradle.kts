@@ -17,10 +17,6 @@ if (file("google-services.json").isFile) {
     apply(plugin = "com.google.firebase.crashlytics")
 }
 
-val storeAppName = providers.gradleProperty("APP_NAME")
-    .orElse("MobiShop Store")
-val storeApplicationId = providers.gradleProperty("APPLICATION_ID")
-    .orElse("com.mobishop.mobishop_store_app")
 val loginDefines = (project.findProperty("dart-defines") as? String).orEmpty()
     .split(',').filter { it.isNotEmpty() }
     .map { String(Base64.getDecoder().decode(it), Charsets.UTF_8).split('=', limit = 2) }
@@ -61,19 +57,36 @@ gradle.taskGraph.whenReady {
     }
 }
 
+// Opt-in Android-only profile. An existing Play job must never switch identities.
+val newKidia = "com.kidiastore.app"
+val kidiaOrigin =
+    storeUrl.scheme == "https" && loginHost == "kidiastore.com" &&
+    storeUrl.port in setOf(-1, 443) && storeUrl.rawUserInfo == null &&
+    storeUrl.rawPath.orEmpty().trimEnd('/').isEmpty() &&
+    storeUrl.rawQuery == null && storeUrl.rawFragment == null
+val requestedKidia = loginDefines["KIDIA_ANDROID_APPLICATION_ID"]
+val storeAppName = providers.gradleProperty("APP_NAME")
+    .orElse(if (requestedKidia != null) "Kidia Store" else "MobiShop Store")
+val explicitId = providers.gradleProperty("APPLICATION_ID")
+val storeApplicationId = if (requestedKidia == null) {
+    explicitId.orElse("com.mobishop.mobishop_store_app")
+} else {
+    require(kidiaOrigin && requestedKidia == newKidia) { "Invalid Kidia listing profile." }
+    val expectedId = if (androidBuildMode == "qa") "$newKidia.qa" else newKidia
+    require(listOfNotNull(explicitId.orNull, System.getenv("ANDROID_APPLICATION_ID"))
+        .all { it == expectedId }) { "Kidia listing conflicts with the supplied Android ID." }
+    explicitId.orElse(expectedId)
+}
+
 android {
     namespace = "com.mobishop.mobishop_store_app"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 
-    // Verified product URLs belong only to the Kidia store and its QA build.
-    // Both use the same FlutterActivity for cold starts and singleTop intents.
-    val kidiaPackage = "app.woomobile.store.s6990b322e39646bba188a1e472b6bf64"
-    if (storeApplicationId.get() in setOf(kidiaPackage, "$kidiaPackage.qa") &&
-        storeUrl.scheme == "https" && loginHost == "kidiastore.com" &&
-        storeUrl.port in setOf(-1, 443) && storeUrl.rawUserInfo == null &&
-        storeUrl.rawPath.orEmpty().trimEnd('/').isEmpty() &&
-        storeUrl.rawQuery == null && storeUrl.rawFragment == null
+    // Only the two Kidia listings and their QA variants receive product links.
+    val legacyKidia = "app.woomobile.store.s6990b322e39646bba188a1e472b6bf64"
+    if (kidiaOrigin && storeApplicationId.get() in
+        setOf(legacyKidia, "$legacyKidia.qa", newKidia, "$newKidia.qa")
     ) {
         sourceSets.configureEach {
             if (name in setOf("release", "debug", "profile")) {

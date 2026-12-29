@@ -54,7 +54,8 @@ class KidiaLaunchProvider : ContentProvider() {
 
 class MainActivity : FlutterActivity() {
     private val isKidia: Boolean get() =
-        packageName == KIDIA_PACKAGE || packageName == "$KIDIA_PACKAGE.qa"
+        packageName == KIDIA_PACKAGE || packageName == "$KIDIA_PACKAGE.qa" ||
+            packageName == KIDIA_NEW_PACKAGE || packageName == "$KIDIA_NEW_PACKAGE.qa"
 
     override fun attachBaseContext(newBase: Context) {
         super.attachBaseContext(newBase)
@@ -131,6 +132,7 @@ class MainActivity : FlutterActivity() {
     }
 }
 
+private const val KIDIA_NEW_PACKAGE = "com.kidiastore.app"
 private const val KIDIA_PACKAGE = "app.woomobile.store.s6990b322e39646bba188a1e472b6bf64"
 
 // No endpoint or credentials can be supplied by a deep link or Dart caller.

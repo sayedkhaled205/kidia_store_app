@@ -19,17 +19,54 @@ import 'package:mobishop_store_app/features/cart/presentation/controllers/cart_c
 import 'package:mobishop_store_app/features/cart/presentation/providers/cart_state_providers.dart';
 import 'package:mobishop_store_app/features/cart/presentation/providers/cart_providers.dart';
 import 'package:mobishop_store_app/features/cart/presentation/widgets/cart_money.dart';
+import 'package:mobishop_store_app/features/cart/presentation/widgets/cart_rule_progress.dart';
 import 'package:mobishop_store_app/shared/widgets/common/app_network_image.dart';
+import 'package:mobishop_store_app/shared/widgets/common/store_offers.dart';
 
 import 'package:mobishop_store_app/features/page_builder/presentation/providers/compact_family_provider.dart';
 
 typedef CartCheckoutCallback =
     FutureOr<void> Function(BuildContext context, Cart cart);
 
+// Remember each store's campaigns across cart visits for this app session.
+final _seenOfferPopups = Provider.family<Set<String>, String>((_, _) => {});
+
 final shopifyCheckoutLauncher297Provider = Provider<Future<bool> Function(Uri)>(
   (_) =>
       (uri) => launchUrl(uri, mode: LaunchMode.externalApplication),
 );
+
+class _PendingClaims extends ConsumerWidget {
+  const _PendingClaims();
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    ref.watch(cartControllerProvider);
+    final controller = ref.read(cartControllerProvider.notifier);
+    final claims = controller.outstandingClaims;
+    if (claims.isEmpty) return const SizedBox.shrink();
+    final ar = Localizations.localeOf(context).languageCode == 'ar';
+    return Column(
+      children: [
+        for (final c in claims.entries)
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.confirmation_number_outlined),
+            title: Text(c.key, textDirection: TextDirection.ltr),
+            subtitle: Text(couponClaimLabel(c.value, ar)),
+            trailing:
+                c.value == CouponClaimState.queued ||
+                    c.value == CouponClaimState.failed
+                ? IconButton(
+                    onPressed: () => controller.cancelClaim(c.key),
+                    tooltip: ar ? 'إلغاء' : 'Dismiss',
+                    icon: const Icon(Icons.close),
+                  )
+                : null,
+          ),
+      ],
+    );
+  }
+}
 
 class CartScreen extends ConsumerStatefulWidget {
   const CartScreen({super.key, this.onCheckout, this.checkoutRoute});
@@ -48,6 +85,7 @@ class CartScreen extends ConsumerStatefulWidget {
 class _CartScreenState extends ConsumerState<CartScreen> {
   final TextEditingController _couponController = TextEditingController();
   bool _compactFamily = false;
+  bool _checkedOfferPopup = false;
 
   @override
   void initState() {
@@ -63,7 +101,11 @@ class _CartScreenState extends ConsumerState<CartScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       if (cached != null &&
-          !cached.cart.isEmpty &&
+          (!cached.cart.isEmpty ||
+              ref
+                  .read(cartControllerProvider.notifier)
+                  .outstandingClaims
+                  .isNotEmpty) &&
           cached.lastErrorMessage == null &&
           identical(cached, ref.read(cartControllerProvider).asData?.value)) {
         unawaited(ref.read(cartControllerProvider.notifier).refreshCart());
@@ -94,6 +136,31 @@ class _CartScreenState extends ConsumerState<CartScreen> {
       cartControllerProvider,
     );
     final CartViewState? current = cartState.asData?.value;
+    if (!_checkedOfferPopup && current != null && !current.isRefreshing) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        // On entry a cached cart starts refreshing in initState's callback.
+        if (!mounted ||
+            !identical(
+              current,
+              ref.read(cartControllerProvider).asData?.value,
+            )) {
+          return;
+        }
+        _checkedOfferPopup = true;
+        if (ModalRoute.isCurrentOf(context) != true ||
+            current.hasPendingMutation ||
+            current.lastErrorMessage != null ||
+            current.cart.errors.isNotEmpty ||
+            current.cart.isEmpty ||
+            current.cart.offers.isEmpty ||
+            ref.read(cartControllerProvider.notifier).supportsLaunchOffers ||
+            AppConfig.commercePlatform != CommercePlatform.wooCommerce ||
+            AppConfig.isCmsPreview) {
+          return;
+        }
+        unawaited(_showOfferPopup(current.cart));
+      });
+    }
 
     final view = PopScope(
       canPop: false,
@@ -186,6 +253,33 @@ class _CartScreenState extends ConsumerState<CartScreen> {
     );
   }
 
+  Future<void> _showOfferPopup(Cart cart) async {
+    final seen = ref.read(_seenOfferPopups(AppConfig.apiBaseUrl));
+    final offers = cart.offers
+        .where(
+          (offer) =>
+              offer.showPopup &&
+              !offer.canvas &&
+              offer.claim == null &&
+              (offer.status != 'applied' || offer.showSuccess) &&
+              !seen.contains(offer.id),
+        )
+        .toList();
+    if (offers.isEmpty) return;
+    seen.addAll(offers.map((offer) => offer.id));
+    final code = await showStoreOfferPopup(context, offers: offers, cart: cart);
+    if (!mounted || code == null || ModalRoute.isCurrentOf(context) != true) {
+      return;
+    }
+    final latest = ref.read(cartControllerProvider).asData?.value;
+    if (latest != null &&
+        identical(latest.cart, cart) &&
+        !latest.isRefreshing &&
+        !latest.hasPendingMutation) {
+      await _applyCoupon(code);
+    }
+  }
+
   void _goBack() {
     if (Navigator.of(context).canPop()) {
       context.pop();
@@ -243,9 +337,9 @@ class _CartScreenState extends ConsumerState<CartScreen> {
     }
   }
 
-  Future<void> _applyCoupon() async {
+  Future<void> _applyCoupon([String? offerCode]) async {
     final CartCopy copy = CartCopy.of(context);
-    final String code = _couponController.text.trim();
+    final String code = (offerCode ?? _couponController.text).trim();
     if (code.isEmpty) {
       _showMessage(copy.couponRequired);
       return;
@@ -258,7 +352,7 @@ class _CartScreenState extends ConsumerState<CartScreen> {
       return;
     }
     if (result.succeeded) {
-      _couponController.clear();
+      if (offerCode == null) _couponController.clear();
       FocusScope.of(context).unfocus();
     } else {
       _showFailure(result);
@@ -360,7 +454,7 @@ class _CartLoadedBody extends StatelessWidget {
   final Future<void> Function() onRefresh;
   final Future<void> Function(CartItem item, int quantity) onUpdateQuantity;
   final Future<void> Function(CartItem item) onRemove;
-  final Future<void> Function() onApplyCoupon;
+  final Future<void> Function([String? code]) onApplyCoupon;
   final Future<void> Function(String code) onRemoveCoupon;
   final VoidCallback onDismissError;
 
@@ -374,6 +468,12 @@ class _CartLoadedBody extends StatelessWidget {
         child: CustomScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
           slivers: <Widget>[
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: EdgeInsets.symmetric(horizontal: sidePadding),
+                child: const _PendingClaims(),
+              ),
+            ),
             for (final error in cart.errors)
               SliverToBoxAdapter(
                 child: Padding(
@@ -480,6 +580,39 @@ class _CartLoadedBody extends StatelessWidget {
               );
             },
           ),
+          // Eligible offers belong to the basket, alongside the coupon entry.
+          SliverToBoxAdapter(
+            key: const Key('cart-inline-offers'),
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 920),
+                child: Padding(
+                  padding: EdgeInsets.symmetric(horizontal: sidePadding),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: <Widget>[
+                      const _PendingClaims(),
+                      for (final progress in cart.ruleProgress)
+                        CartRuleProgress(
+                          key: ValueKey('rule-progress-${progress.id}'),
+                          progress: progress,
+                          currency: cart.totals.currency,
+                        ),
+                      if (cart.offers.isNotEmpty)
+                        StoreOffers(
+                          offers: cart.offers,
+                          cart: cart,
+                          onApply:
+                              state.hasPendingMutation || state.isRefreshing
+                              ? null
+                              : onApplyCoupon,
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
           if (AppConfig.commercePlatform != CommercePlatform.odoo)
             SliverToBoxAdapter(
               child: Center(
@@ -498,7 +631,7 @@ class _CartLoadedBody extends StatelessWidget {
                       sectionKey: 'cart-coupon',
                       title: copy.isArabic ? 'كود الخصم' : 'Promo code',
                       child: _CouponCard(
-                        coupons: cart.coupons,
+                        cart: cart,
                         controller: couponController,
                         copy: copy,
                         pending: state.isCouponPending,
@@ -574,6 +707,17 @@ class _CartItemCard extends StatelessWidget {
         mutationsEnabled && item.quantityLimits.accepts(lowerQuantity);
     final bool canIncrease =
         mutationsEnabled && item.quantityLimits.accepts(upperQuantity);
+    // A rule can reduce the unit price before cart coupons are applied.
+    // Compare like-for-like unit amounts, never subtract these savings again.
+    final regular = BigInt.tryParse(item.prices.regularPriceMinor);
+    final current = BigInt.tryParse(item.prices.priceMinor);
+    final saving =
+        regular != null &&
+            current != null &&
+            !current.isNegative &&
+            regular > current
+        ? formatCartMoney((regular - current).toString(), item.prices.currency)
+        : null;
     final String variations = item.variation
         .map((CartItemVariation value) => '${value.attribute}: ${value.value}')
         .join(' • ');
@@ -683,11 +827,50 @@ class _CartItemCard extends StatelessWidget {
                           ),
                         ),
                       const SizedBox(height: 10),
-                      Text(
-                        '${formatCartMoney(item.prices.priceMinor, item.prices.currency)} ${copy.each}',
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: colors.onSurfaceVariant,
-                        ),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 4,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Text(
+                            '${formatCartMoney(item.prices.priceMinor, item.prices.currency)} ${copy.each}',
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: colors.onSurfaceVariant,
+                            ),
+                          ),
+                          if (saving != null) ...[
+                            Text(
+                              formatCartMoney(
+                                item.prices.regularPriceMinor,
+                                item.prices.currency,
+                              ),
+                              semanticsLabel:
+                                  '${copy.isArabic ? "السعر الأصلي" : "Regular price"} ${formatCartMoney(item.prices.regularPriceMinor, item.prices.currency)}',
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: colors.onSurfaceVariant,
+                                decoration: TextDecoration.lineThrough,
+                              ),
+                            ),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 3,
+                              ),
+                              decoration: BoxDecoration(
+                                color: colors.primaryContainer,
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: Text(
+                                copy.isArabic ? 'وفّر $saving' : 'Save $saving',
+                                key: ValueKey('cart-saving-${item.key}'),
+                                style: theme.textTheme.labelSmall?.copyWith(
+                                  color: colors.onPrimaryContainer,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
                       ),
                       const SizedBox(height: 8),
                       Wrap(
@@ -804,7 +987,7 @@ class _QuantityStepper extends StatelessWidget {
 
 class _CouponCard extends StatelessWidget {
   const _CouponCard({
-    required this.coupons,
+    required this.cart,
     required this.controller,
     required this.copy,
     required this.pending,
@@ -813,7 +996,7 @@ class _CouponCard extends StatelessWidget {
     required this.onRemove,
   });
 
-  final List<CartCoupon> coupons;
+  final Cart cart;
   final TextEditingController controller;
   final CartCopy copy;
   final bool pending;
@@ -824,7 +1007,15 @@ class _CouponCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
+    final colors = theme.colorScheme;
     return Card(
+      elevation: 0,
+      margin: EdgeInsets.zero,
+      color: colors.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(18),
+        side: BorderSide(color: colors.outlineVariant),
+      ),
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
@@ -832,7 +1023,11 @@ class _CouponCard extends StatelessWidget {
           children: <Widget>[
             Row(
               children: <Widget>[
-                const Icon(Icons.local_offer_outlined, size: 21),
+                Icon(
+                  Icons.confirmation_number_outlined,
+                  size: 21,
+                  color: colors.primary,
+                ),
                 const SizedBox(width: 8),
                 Text(
                   copy.couponTitle,
@@ -854,12 +1049,31 @@ class _CouponCard extends StatelessWidget {
                     textInputAction: TextInputAction.done,
                     autocorrect: false,
                     textCapitalization: TextCapitalization.characters,
-                    decoration: InputDecoration(hintText: copy.couponHint),
+                    decoration: InputDecoration(
+                      hintText: copy.couponHint,
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 12,
+                      ),
+                      filled: true,
+                      fillColor: colors.surfaceContainerLow,
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        borderSide: BorderSide.none,
+                      ),
+                    ),
                     onSubmitted: enabled ? (_) => onApply() : null,
                   ),
                 ),
                 const SizedBox(width: 10),
-                FilledButton.tonal(
+                FilledButton(
+                  style: FilledButton.styleFrom(
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    minimumSize: const Size(64, 48),
+                    padding: const EdgeInsets.symmetric(horizontal: 15),
+                  ),
                   key: const Key('apply-coupon-button'),
                   onPressed: enabled ? onApply : null,
                   child: pending
@@ -871,25 +1085,46 @@ class _CouponCard extends StatelessWidget {
                 ),
               ],
             ),
-            if (coupons.isNotEmpty) ...<Widget>[
+            if (cart.coupons.isNotEmpty) ...<Widget>[
               const SizedBox(height: 12),
               Wrap(
                 spacing: 8,
                 runSpacing: 8,
                 children: <Widget>[
-                  for (final CartCoupon coupon in coupons)
-                    InputChip(
-                      key: ValueKey<String>('coupon-${coupon.code}'),
-                      avatar: const Icon(Icons.check_circle_outline, size: 18),
-                      label: Text(coupon.code),
-                      onDeleted: enabled ? () => onRemove(coupon.code) : null,
-                    ),
+                  for (final CartCoupon coupon in cart.coupons)
+                    _couponChip(coupon, colors),
                 ],
               ),
             ],
           ],
         ),
       ),
+    );
+  }
+
+  Widget _couponChip(CartCoupon coupon, ColorScheme colors) {
+    final code = coupon.code.toLowerCase();
+    final automatic =
+        cart.automaticCodes.contains(code) || code.startsWith('wmauto-');
+    final hidden = cart.offers.any(
+      (offer) => !offer.showCode && offer.code.toLowerCase() == code,
+    );
+    final label = automatic
+        ? (copy.isArabic ? 'خصم تلقائي' : 'Automatic discount')
+        : hidden
+        ? (copy.isArabic ? 'كوبون مطبّق' : 'Coupon applied')
+        : coupon.code;
+    return InputChip(
+      key: ValueKey<String>('coupon-${coupon.code}'),
+      backgroundColor: colors.primaryContainer.withValues(alpha: .55),
+      side: BorderSide.none,
+      labelStyle: TextStyle(
+        color: colors.onPrimaryContainer,
+        fontWeight: FontWeight.w700,
+      ),
+      avatar: Icon(Icons.verified_rounded, size: 18, color: colors.primary),
+      label: Text(label),
+      onDeleted: enabled && !automatic ? () => onRemove(coupon.code) : null,
     );
   }
 }
@@ -987,11 +1222,25 @@ class _SummaryRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     final ColorScheme colors = theme.colorScheme;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 5),
+    return Container(
+      margin: const EdgeInsets.symmetric(vertical: 3),
+      decoration: emphasized
+          ? BoxDecoration(
+              color: colors.primary.withValues(alpha: .07),
+              borderRadius: BorderRadius.circular(10),
+            )
+          : null,
+      padding: EdgeInsets.symmetric(
+        vertical: emphasized ? 8 : 2,
+        horizontal: emphasized ? 8 : 0,
+      ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
+          if (emphasized) ...[
+            Icon(Icons.sell_outlined, size: 17, color: colors.primary),
+            const SizedBox(width: 6),
+          ],
           Expanded(
             child: Text(
               label,
@@ -1003,7 +1252,7 @@ class _SummaryRow extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 16),
-          Flexible(
+          Expanded(
             child: Text(
               value,
               textAlign: TextAlign.end,

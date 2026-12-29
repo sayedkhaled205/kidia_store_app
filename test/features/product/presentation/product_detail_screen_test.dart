@@ -1,3 +1,4 @@
+import 'package:mobishop_store_app/features/catalog/data/models/catalog_product_model.dart';
 import 'package:mobishop_store_app/features/product/presentation/product_cart_action.dart';
 import 'package:mobishop_store_app/features/cart/presentation/adapters/product_purchase_selection.dart'
     show CartActionResult;
@@ -52,6 +53,91 @@ class _PendingRecommendations extends ProductFakeCatalogRepository {
 }
 
 void main() {
+  testWidgets(
+    'product offer shows public code without cart progress or unverified savings',
+    (tester) async {
+      _useTallSurface(tester);
+      final product = CatalogProductModel.fromJson({
+        'id': 42,
+        'name': 'Cotton dress',
+        'is_in_stock': true,
+        'prices': {
+          'price': '25900',
+          'currency_code': 'EGP',
+          'currency_minor_unit': 2,
+        },
+        'extensions': {
+          'woomobile': {
+            'offers': [
+              {
+                'id': 'public',
+                'kind': 'none',
+                'status': 'eligible',
+                'title': 'Weekend',
+                'title_ar': 'عروض الجمعة',
+                'code': 'FRIDAY',
+                'display': {'show_code': true, 'show_apply': true},
+              },
+              {
+                'id': 'ignore',
+                'kind': 'quantity',
+                'status': 'progress',
+                'title': 'Private',
+                'current': 1,
+                'target': 4,
+              },
+              {
+                'id': 'applied',
+                'kind': 'none',
+                'status': 'applied',
+                'title': 'Unverified',
+              },
+            ],
+          },
+        },
+      }).toEntity();
+      await tester.pumpWidget(
+        _testApp(
+          ProductDetailScreen(
+            productId: product.id,
+            repository: ProductFakeCatalogRepository(product: product),
+          ),
+          locale: const Locale('ar'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('عروض الجمعة'), findsOneWidget);
+      expect(find.text('FRIDAY'), findsOneWidget);
+      expect(find.text('تطبيق العرض'), findsNothing);
+      expect(find.text('تم تطبيق العرض'), findsNothing);
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('store-offer-public')),
+          matching: find.byType(LinearProgressIndicator),
+        ),
+        findsNothing,
+      );
+      expect(find.text('Private'), findsNothing);
+      expect(find.text('Unverified'), findsNothing);
+      expect(product.prices.priceMinor, '25900');
+      String? copied;
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'Clipboard.setData') {
+          copied = (call.arguments as Map)['text'] as String;
+        }
+        return null;
+      });
+      addTearDown(
+        () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+      );
+      await tester.tap(find.text('FRIDAY'));
+      await tester.pumpAndSettle();
+      expect(copied, 'FRIDAY');
+      expect(find.text('تم نسخ الكود'), findsOneWidget);
+    },
+  );
+
   testWidgets('product headings and price follow the active language', (
     tester,
   ) async {

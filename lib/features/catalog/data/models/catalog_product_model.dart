@@ -1,4 +1,5 @@
 import 'package:html/parser.dart' as html;
+import 'package:mobishop_store_app/core/commerce/store_offer.dart';
 import 'package:mobishop_store_app/features/catalog/data/models/catalog_attribute_model.dart';
 import 'package:mobishop_store_app/features/catalog/data/models/catalog_category_model.dart';
 import 'package:mobishop_store_app/features/catalog/data/models/catalog_image_model.dart';
@@ -42,6 +43,7 @@ class CatalogProductModel extends CatalogProduct {
     super.attributes,
     super.variations,
     super.sizeChart,
+    super.offers,
     super.hasSizeGuideService,
   });
 
@@ -100,6 +102,7 @@ class CatalogProductModel extends CatalogProduct {
       attributes: _parseAttributes(json['attributes'], gallery),
       variations: _parseVariations(json['variations']),
       sizeChart: parseSizeChart(json['extensions']),
+      offers: StoreOffer.fromExtensions(json['extensions']),
       hasSizeGuideService:
           json['extensions'] is Map &&
           (json['extensions'] as Map).containsKey('kidia_size_chart'),
@@ -231,6 +234,7 @@ class CatalogProductModel extends CatalogProduct {
       attributes: attributes,
       variations: variations,
       sizeChart: sizeChart,
+      offers: offers,
       hasSizeGuideService: hasSizeGuideService,
     );
   }

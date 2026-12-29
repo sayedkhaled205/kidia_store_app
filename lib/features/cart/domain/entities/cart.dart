@@ -1,3 +1,5 @@
+import 'package:mobishop_store_app/core/commerce/store_offer.dart';
+import 'package:mobishop_store_app/features/cart/domain/entities/rule_progress.dart';
 import 'package:mobishop_store_app/features/cart/domain/entities/cart_address.dart';
 import 'package:mobishop_store_app/features/cart/domain/entities/cart_coupon.dart';
 import 'package:mobishop_store_app/features/cart/domain/entities/cart_error.dart';
@@ -10,6 +12,11 @@ class Cart {
   Cart({
     required List<CartItem> items,
     required List<CartCoupon> coupons,
+    this.offers = const [],
+    this.ruleProgress = const [],
+    this.launchOffers,
+    this.claimable = const {},
+    this.automaticCodes = const {},
     required this.totals,
     required this.shippingAddress,
     required this.billingAddress,
@@ -31,6 +38,11 @@ class Cart {
   final List<CartShippingPackage> shippingPackages;
   final List<CartItem> items;
   final List<CartCoupon> coupons;
+  final List<StoreOffer> offers;
+  final List<RuleProgress> ruleProgress;
+  final List<StoreOffer>? launchOffers;
+  final Map<ClaimKey, String> claimable;
+  final Set<String> automaticCodes;
   final CartTotals totals;
   final CartAddress shippingAddress;
   final CartAddress billingAddress;

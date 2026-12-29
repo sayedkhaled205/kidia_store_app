@@ -1,3 +1,4 @@
+import 'package:mobishop_store_app/core/commerce/store_offer.dart';
 import 'package:mobishop_store_app/features/catalog/domain/entities/catalog_attribute.dart';
 import 'package:mobishop_store_app/features/catalog/domain/entities/catalog_category.dart';
 import 'package:mobishop_store_app/features/catalog/domain/entities/catalog_filter_options.dart';
@@ -47,6 +48,7 @@ class CatalogProduct {
     this.attributes = const <CatalogProductAttribute>[],
     this.variations = const <CatalogVariation>[],
     this.sizeChart,
+    this.offers = const [],
     this.hasSizeGuideService = false,
   });
 
@@ -82,6 +84,7 @@ class CatalogProduct {
   final List<CatalogProductAttribute> attributes;
   final List<CatalogVariation> variations;
   final CatalogSizeChart? sizeChart;
+  final List<StoreOffer> offers;
   final bool hasSizeGuideService;
 
   CatalogImage? get primaryImage => images.isEmpty ? null : images.first;

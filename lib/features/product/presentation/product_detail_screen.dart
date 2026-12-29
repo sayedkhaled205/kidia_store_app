@@ -42,6 +42,7 @@ import 'package:mobishop_store_app/features/page_builder/presentation/widgets/pr
 import 'package:mobishop_store_app/core/analytics/telemetry_commerce.dart';
 import 'package:mobishop_store_app/core/analytics/telemetry_service.dart';
 import 'package:mobishop_store_app/shared/widgets/common/app_network_image.dart';
+import 'package:mobishop_store_app/shared/widgets/common/store_offers.dart';
 import 'package:mobishop_store_app/shared/widgets/common/cached_product_image_preview.dart';
 import 'package:mobishop_store_app/shared/widgets/product/product_badge.dart';
 import 'package:share_plus/share_plus.dart';
@@ -1155,6 +1156,11 @@ class _PatPatProductSummary extends StatelessWidget {
             ),
           ),
         ],
+        if (product.offers.isNotEmpty && inStock)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: StoreOffers(offers: product.offers),
+          ),
         if (settings.boolean('show_selected_color', true) &&
             selectedColor != null) ...<Widget>[
           const SizedBox(height: 18),

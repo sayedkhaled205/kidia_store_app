@@ -5,6 +5,7 @@ import 'package:mobishop_store_app/shared/widgets/common/app_network_image.dart'
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -19,6 +20,314 @@ import 'package:mobishop_store_app/features/cart/presentation/providers/cart_pro
 import '../data/cart_test_fixture.dart';
 
 void main() {
+  test(
+    'ignores malformed or duplicate notices without changing cart totals',
+    () {
+      final json = cartJsonFixture();
+      final amount = {
+        'id': 'a',
+        'title': 'Sample',
+        'kind': 'amount',
+        'status': 'progress',
+      };
+      json['extensions'] = {
+        'woomobile': {
+          'offers': [
+            null,
+            4,
+            {},
+            amount,
+            {...amount, 'target': 0, 'current': 0},
+            {...amount, 'target': 200, 'current': -1},
+            {...amount, 'target': '200', 'current': '77'},
+            {...amount, 'target': '200', 'current': '78'},
+          ],
+        },
+      };
+      final cart = CartModel.fromJson(json).toEntity();
+      expect(cart.totals.priceMinor, '8256');
+      expect(cart.offers.single.current, BigInt.from(77));
+    },
+  );
+
+  testWidgets('cart offer popup copies and applies only on explicit taps', (
+    tester,
+  ) async {
+    final repository = _OfferRepository()
+      ..current = _popupCart([
+        _notice(
+          'welcome',
+          display: {'show_popup': true, 'show_apply': true, 'show_code': true},
+        ),
+      ]);
+    String? copied;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method == 'Clipboard.setData') copied = call.arguments['text'];
+        return null;
+      },
+    );
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        null,
+      ),
+    );
+    await _pumpCart(tester, repository);
+    await tester.pumpAndSettle();
+    final popup = find.byKey(const Key('cart-offer-popup'));
+    expect(popup, findsOneWidget);
+    expect(repository.appliedCoupons, isEmpty);
+    await tester.tap(find.descendant(of: popup, matching: find.text('SEASON')));
+    await tester.pumpAndSettle();
+    expect(copied, 'SEASON');
+    expect(repository.appliedCoupons, isEmpty);
+    await tester.tap(
+      find.descendant(of: popup, matching: find.text('Apply offer')),
+    );
+    await tester.pumpAndSettle();
+    expect(repository.appliedCoupons, ['SEASON']);
+    expect(popup, findsNothing);
+    expect(find.text('Offer applied'), findsOneWidget);
+  });
+
+  testWidgets('one RTL popup per campaign and session, even on re-entry', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 650);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final repository = _WidgetCartRepository(
+      current: _popupCart([
+        _notice('off', display: {'show_popup': false}),
+        _notice('malformed', display: {'show_popup': 'true'}),
+        _notice(
+          'hidden',
+          status: 'applied',
+          display: {'show_popup': true, 'show_success': false},
+        ),
+        _notice('gift', status: 'applied'),
+        _notice('goal', status: 'progress'),
+      ]),
+    );
+    await _pumpCart(tester, repository, locale: const Locale('ar'));
+    await tester.pumpAndSettle();
+    final popup = find.byKey(const Key('cart-offer-popup'));
+    Finder inside(String text) =>
+        find.descendant(of: popup, matching: find.text(text));
+    expect(popup, findsOneWidget);
+    expect(inside('off'), findsNothing);
+    expect(inside('malformed'), findsNothing);
+    expect(inside('hidden'), findsNothing);
+    expect(inside('تم تطبيق العرض'), findsOneWidget);
+    expect(inside('باقي قطعة واحدة'), findsOneWidget);
+    expect(inside('SEASON'), findsNothing);
+    await tester.tap(
+      find.descendant(of: popup, matching: find.byType(CloseButton)),
+    );
+    await tester.pumpAndSettle();
+    expect(popup, findsNothing);
+    expect(find.text('باقي قطعة واحدة'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('cart-refresh-button')));
+    await tester.pumpAndSettle();
+    expect(popup, findsNothing);
+
+    final navigator = tester.state<NavigatorState>(find.byType(Navigator));
+    navigator.push(MaterialPageRoute<void>(builder: (_) => const CartScreen()));
+    await tester.pumpAndSettle();
+    expect(popup, findsNothing);
+    // A refresh during shopping must not interrupt the customer. Its cached
+    // offer must also be checked again when a new cart screen opens.
+    repository.current = _popupCart([_notice('stale')]);
+    await tester.tap(find.byKey(const Key('cart-refresh-button')));
+    await tester.pumpAndSettle();
+    expect(find.text('stale'), findsOneWidget);
+    expect(popup, findsNothing);
+    repository.current = _popupCart([_notice('gift'), _notice('new')]);
+    navigator.push(MaterialPageRoute<void>(builder: (_) => const CartScreen()));
+    await tester.pumpAndSettle();
+    expect(inside('gift'), findsNothing);
+    expect(inside('stale'), findsNothing);
+    expect(inside('new'), findsOneWidget);
+    await tester.tapAt(const Offset(4, 4));
+    await tester.pumpAndSettle();
+    expect(popup, findsNothing);
+    expect(repository.appliedCoupons, isEmpty);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'slow cart response cannot cover another route or consume popup',
+    (tester) async {
+      final pending = Completer<Cart>();
+      await _pumpCart(tester, _WidgetCartRepository(getCompleter: pending));
+      await tester.pump();
+      final navigator = tester.state<NavigatorState>(find.byType(Navigator));
+      navigator.push(
+        MaterialPageRoute<void>(
+          builder: (_) => const Scaffold(body: Text('Other page')),
+        ),
+      );
+      await tester.pumpAndSettle();
+      pending.complete(_popupCart([_notice('welcome')]));
+      await tester.pumpAndSettle();
+      final popup = find.byKey(const Key('cart-offer-popup'));
+      expect(find.text('Other page'), findsOneWidget);
+      expect(popup, findsNothing);
+      navigator.push(
+        MaterialPageRoute<void>(builder: (_) => const CartScreen()),
+      );
+      await tester.pumpAndSettle();
+      expect(popup, findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'quantity threshold, one-tap offer, server confirmation and removal',
+    (tester) async {
+      final repository = _OfferRepository();
+      await _pumpCart(tester, repository);
+      await tester.pumpAndSettle();
+      final apply = find.byKey(const Key('apply-offer-season'));
+      expect(find.text('Add 1 more item'), findsOneWidget);
+      expect(
+        tester
+            .widget<LinearProgressIndicator>(
+              find.byType(LinearProgressIndicator),
+            )
+            .value,
+        .5,
+      );
+      expect(apply, findsNothing);
+      await tester.tap(find.byKey(const Key('increase-cart-key-1')));
+      await tester.pumpAndSettle();
+      expect(repository.appliedCoupons, isEmpty);
+      expect(find.text('Offer applied'), findsNothing);
+      expect(find.text('SEASON'), findsNothing);
+
+      repository.reject = true;
+      await tester.tap(apply);
+      await tester.pumpAndSettle();
+      expect(find.text('Coupon expired'), findsOneWidget);
+      expect(find.text('Offer applied'), findsNothing);
+
+      repository.reject = false;
+      await tester.tap(apply);
+      await tester.pumpAndSettle();
+      expect(repository.appliedCoupons, ['SEASON', 'SEASON']);
+      expect(find.text('Offer applied'), findsOneWidget);
+      expect(apply, findsNothing);
+      expect(find.text('SEASON'), findsNothing);
+      final chip = find.byKey(const Key('coupon-season'));
+      await tester.ensureVisible(chip);
+      await tester.pumpAndSettle();
+      expect(find.text('Coupon applied'), findsOneWidget);
+      await tester.tap(
+        find.descendant(of: chip, matching: find.byIcon(Icons.clear)),
+      );
+      await tester.pumpAndSettle();
+      expect(repository.removed, ['season']);
+      await tester.drag(_cartBodyScrollable(), const Offset(0, 800));
+      await tester.pumpAndSettle();
+      expect(find.text('Offer applied'), findsNothing);
+      expect(apply, findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'RTL shows server-qualified minor units and alternate styles on narrow screens',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 990);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final json = cartJsonFixture();
+      json['items'][0]['images'] = [];
+      json['coupons'][0]['code'] = 'wmauto-0123456789abcdef';
+      json['extensions'] = {
+        'woomobile': {
+          'automatic_codes': ['wmauto-0123456789abcdef'],
+          'offers': [
+            {
+              'id': 'gift',
+              'title': 'هدية',
+              'kind': 'none',
+              'status': 'applied',
+            },
+            {
+              'id': 'value',
+              'title': 'Value',
+              'title_ar': 'خصم على المشتريات',
+              'kind': 'amount',
+              'current': 2300,
+              'target': 10999,
+              'status': 'progress',
+              'display': {'style': 'banner', 'accent': '#156749'},
+            },
+            {
+              'id': 'hidden',
+              'title': 'Hidden',
+              'kind': 'none',
+              'status': 'applied',
+              'display': {'show_success': false},
+            },
+            {
+              'id': 'qty',
+              'title': 'كمية',
+              'kind': 'quantity',
+              'current': 1,
+              'target': 3,
+              'status': 'progress',
+              'display': {'style': 'compact', 'show_progress': false},
+            },
+            {
+              'id': 'code',
+              'title': 'رمز',
+              'kind': 'none',
+              'status': 'eligible',
+              'code': 'PUBLIC',
+              'display': {'show_code': true, 'show_apply': false},
+            },
+          ],
+        },
+      };
+      await _pumpCart(
+        tester,
+        _WidgetCartRepository(current: CartModel.fromJson(json).toEntity()),
+        locale: const Locale('ar'),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('خصم على المشتريات'), findsOneWidget);
+      expect(find.text('تم تطبيق العرض'), findsOneWidget);
+      expect(find.textContaining('8.699 د.ك'), findsOneWidget);
+      expect(
+        tester
+            .widget<LinearProgressIndicator>(
+              find.byType(LinearProgressIndicator),
+            )
+            .color,
+        const Color(0xff156749),
+      );
+      await tester.tap(find.text('باقي العروض (2)'));
+      await tester.pumpAndSettle();
+      expect(find.text('كمية'), findsOneWidget);
+      expect(find.text('باقي قطعتين'), findsNothing);
+      expect(find.text('Hidden'), findsNothing);
+      expect(find.text('PUBLIC'), findsOneWidget);
+      expect(find.text('تطبيق العرض'), findsNothing);
+      final auto = find.byKey(const Key('coupon-wmauto-0123456789abcdef'));
+      await tester.scrollUntilVisible(
+        auto,
+        170,
+        scrollable: _cartBodyScrollable(),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('خصم تلقائي'), findsOneWidget);
+      expect(tester.widget<InputChip>(auto).onDeleted, isNull);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   viewportRotationTests(
     'Cart',
     (tester, size) => _pumpCart(tester, _WidgetCartRepository()),
@@ -243,6 +552,108 @@ void main() {
       );
     },
   );
+  for (final language in ['en', 'ar']) {
+    testWidgets(
+      'shows the saving on the eligible blouse only and aligns EGP totals ($language)',
+      (tester) async {
+        tester.view.physicalSize = const Size(390, 844);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        final ar = language == 'ar';
+        final repository = _WidgetCartRepository(
+          current: _eligibleItemCart(discounted: true),
+        );
+        await _pumpCart(tester, repository, locale: Locale(language));
+        await tester.pumpAndSettle();
+
+        final each = ar ? 'للقطعة' : 'each';
+        expect(find.text('EGP465 $each'), findsOneWidget);
+        expect(find.text('EGP225 $each'), findsOneWidget);
+        expect(find.byKey(const Key('cart-saving-pj')), findsNothing);
+        final blouse = find.byKey(const Key('cart-item-blouse'));
+        final saving = find.descendant(
+          of: blouse,
+          matching: find.byKey(const Key('cart-saving-blouse')),
+        );
+        expect(
+          tester.widget<Text>(saving).data,
+          ar ? 'وفّر EGP40' : 'Save EGP40',
+        );
+        final regular = find.descendant(
+          of: blouse,
+          matching: find.text('EGP265'),
+        );
+        expect(
+          tester.widget<Text>(regular).style?.decoration,
+          TextDecoration.lineThrough,
+        );
+        final progress = find.byKey(const Key('rule-progress-15'));
+        expect(
+          find.descendant(
+            of: progress,
+            matching: find.text(
+              ar
+                  ? 'الخصم على المنتجات المشمولة فقط'
+                  : 'Applied to eligible items',
+            ),
+          ),
+          findsOneWidget,
+        );
+        expect(find.text('تجربة العروض'), findsNothing);
+
+        final heading = find.text(ar ? 'ملخص الطلب' : 'Order summary');
+        await tester.scrollUntilVisible(
+          heading,
+          140,
+          scrollable: _cartBodyScrollable(),
+        );
+        await tester.pumpAndSettle();
+        final summary = find.ancestor(of: heading, matching: find.byType(Card));
+        final values = find.descendant(
+          of: summary,
+          matching: find.text('EGP690'),
+        );
+        expect(values, findsNWidgets(2));
+        final delivery = find.descendant(
+          of: summary,
+          matching: find.text(
+            ar ? 'يُحسب عند إكمال الطلب' : 'Calculated at checkout',
+          ),
+        );
+        double trailing(Finder finder) {
+          final rect = tester.getRect(finder);
+          return ar ? rect.left : rect.right;
+        }
+
+        for (final value in [values.first, delivery, values.last]) {
+          expect(tester.widget<Text>(value).textAlign, TextAlign.end);
+          expect(trailing(value), closeTo(trailing(heading), 0.5));
+        }
+        expect(repository.current.totals.priceMinor, '690');
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
+  testWidgets('full-price lines have no savings or offer controls', (
+    tester,
+  ) async {
+    await _pumpCart(
+      tester,
+      _WidgetCartRepository(current: _eligibleItemCart(discounted: false)),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('EGP465 each'), findsOneWidget);
+    expect(find.text('EGP265 each'), findsOneWidget);
+    expect(find.byKey(const Key('cart-saving-pj')), findsNothing);
+    expect(find.byKey(const Key('cart-saving-blouse')), findsNothing);
+    expect(find.byKey(const Key('rule-progress-15')), findsNothing);
+    expect(find.text('Applied to eligible items'), findsNothing);
+    expect(find.text('تجربة العروض'), findsNothing);
+    expect(find.text('EGP730'), findsWidgets);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
     'shows server fee discounts without subtracting from total twice',
     (tester) async {
@@ -586,6 +997,173 @@ class _WidgetCartRepository implements CartRepository {
     current = _cart(includeCoupon: false);
     return current;
   }
+}
+
+Map<String, Object> _notice(
+  String id, {
+  String status = 'eligible',
+  Map<String, Object> display = const {'show_popup': true},
+}) => {
+  'id': id,
+  'title': id,
+  'kind': 'quantity',
+  'current': 1,
+  'target': 2,
+  'status': status,
+  'code': 'SEASON',
+  'display': display,
+};
+
+Cart _popupCart(List<Map<String, Object>> offers) {
+  final json = cartJsonFixture();
+  json['items'][0]['images'] = [];
+  json['coupons'] = [];
+  json['extensions'] = {
+    'woomobile': {'offers': offers},
+  };
+  return CartModel.fromJson(json).toEntity();
+}
+
+class _OfferRepository extends _WidgetCartRepository {
+  _OfferRepository() : super(current: _response(1));
+
+  bool reject = false;
+  final removed = <String>[];
+
+  static Cart _response(int quantity, {bool applied = false}) {
+    final json = cartJsonFixture(itemsCount: quantity);
+    json['items'][0]['quantity'] = quantity;
+    json['items'][0]['images'] = [];
+    json['coupons'][0]['code'] = 'season';
+    if (!applied) json['coupons'] = [];
+    json['extensions'] = {
+      'woomobile': {
+        'offers': [
+          {
+            'id': 'season',
+            'title': 'Season offer',
+            'kind': 'quantity',
+            'current': quantity,
+            'target': 2,
+            'status': applied
+                ? 'applied'
+                : quantity == 2
+                ? 'eligible'
+                : 'progress',
+            'code': 'SEASON',
+            'display': {'show_apply': true, 'show_code': false},
+          },
+        ],
+      },
+    };
+    return CartModel.fromJson(json).toEntity();
+  }
+
+  @override
+  Future<Cart> updateItem({required String key, required int quantity}) async =>
+      current = _response(quantity);
+
+  @override
+  Future<Cart> applyCoupon(String code) async {
+    appliedCoupons.add(code);
+    if (reject) {
+      throw const CartRepositoryException(
+        kind: CartFailureKind.invalidInput,
+        message: 'Coupon expired',
+      );
+    }
+    return current = _response(2, applied: true);
+  }
+
+  @override
+  Future<Cart> removeCoupon(String code) async {
+    removed.add(code);
+    return current = _response(2);
+  }
+}
+
+Cart _eligibleItemCart({required bool discounted}) {
+  final blouse = discounted ? '225' : '265';
+  final total = discounted ? '690' : '730';
+  final json = cartJsonFixture(totalPrice: total, itemsCount: 2);
+  const currency = {
+    'currency_code': 'EGP',
+    'currency_symbol': 'EGP',
+    'currency_minor_unit': 0,
+    'currency_decimal_separator': '.',
+    'currency_thousand_separator': ',',
+    'currency_prefix': 'EGP',
+    'currency_suffix': '',
+  };
+  final base = (json['items'] as List<dynamic>).single as Map<String, dynamic>;
+  Map<String, dynamic> line(
+    int id,
+    String key,
+    String name,
+    String price,
+    String regular,
+  ) => {
+    ...base,
+    'id': id,
+    'key': key,
+    'name': name,
+    'sku': key,
+    'images': <dynamic>[],
+    'variation': <dynamic>[],
+    'low_stock_remaining': null,
+    'prices': <String, dynamic>{
+      ...currency,
+      'price': price,
+      'regular_price': regular,
+      'sale_price': price,
+    },
+    'totals': <String, dynamic>{
+      ...currency,
+      'line_subtotal': price,
+      'line_total': price,
+      'line_subtotal_tax': '0',
+      'line_total_tax': '0',
+    },
+  };
+  json['items'] = [
+    line(38, 'pj', 'Butterfly pajamas', '465', '465'),
+    line(39, 'blouse', 'Blouse', blouse, '265'),
+  ];
+  json['coupons'] = <dynamic>[];
+  json['totals'] = <String, dynamic>{
+    ...currency,
+    'total_items': total,
+    'total_items_tax': '0',
+    'total_fees': '0',
+    'total_fees_tax': '0',
+    'total_discount': '0',
+    'total_discount_tax': '0',
+    'total_shipping': '0',
+    'total_shipping_tax': '0',
+    'total_tax': '0',
+    'total_price': total,
+  };
+  if (discounted) {
+    json['extensions'] = {
+      'woomobile': {
+        'rule_progress': [
+          {
+            'id': 15,
+            'metric': 'qty',
+            'current': 1,
+            'goal': 1,
+            'remaining': 0,
+            'percent': 100,
+            'earned': true,
+            'reward': '15%',
+            'currency': 'EGP',
+            'use_brand': true,
+          },
+        ],
+      },
+    };
+  }
+  return CartModel.fromJson(json).toEntity();
 }
 
 Cart _cart({

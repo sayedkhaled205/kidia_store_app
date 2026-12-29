@@ -13,6 +13,9 @@ import 'package:mobishop_store_app/core/app_design/app_design_providers58.dart';
 import 'package:mobishop_store_app/core/commerce/commerce_connection.dart';
 import 'package:mobishop_store_app/core/live_updates/native_live_updates_host.dart';
 import 'package:mobishop_store_app/core/network/public_catalog_cache.dart';
+import 'package:mobishop_store_app/features/cart/presentation/controllers/cart_controller.dart';
+import 'package:mobishop_store_app/features/cart/presentation/providers/cart_state_providers.dart';
+import 'package:mobishop_store_app/shared/widgets/common/store_offers.dart';
 import 'package:mobishop_store_app/features/catalog/data/models/catalog_image_model.dart';
 import 'package:mobishop_store_app/features/catalog/domain/queries/catalog_product_query.dart';
 import 'package:mobishop_store_app/features/catalog/presentation/providers/catalog_providers.dart';
@@ -32,6 +35,10 @@ import 'package:mobishop_store_app/features/page_builder/presentation/providers/
 import 'package:mobishop_store_app/features/page_builder/presentation/widgets/cms_page_chrome.dart';
 import 'package:mobishop_store_app/core/push/app_page_link.dart';
 
+// Keep the opening check across route rebuilds, locale changes and visits to
+// the cart. A fresh app session has a new ProviderScope.
+final _checkedLaunchStores = Provider<Set<String>>((_) => {});
+
 class HomePage extends ConsumerStatefulWidget {
   const HomePage({super.key});
 
@@ -50,6 +57,10 @@ class _HomePageState extends ConsumerState<HomePage> {
   bool _browseAhead = false;
   Timer? _promotionTimer;
   AppLifecycleListener? _shortcutResume;
+  AppLifecycleListener? _offerResume;
+  Timer? _openingTimer;
+  ProviderSubscription<AsyncValue<CartViewState>>? _openingCart;
+  bool _openingChecked = false;
   bool _allowBanner = false;
 
   // Only the leading, fully visible shortcut strip and one later on-screen
@@ -306,6 +317,100 @@ class _HomePageState extends ConsumerState<HomePage> {
     return cache is PublicCatalogCache ? (cache: cache, size: size) : null;
   }
 
+  bool get _homeVisible {
+    if (!mounted ||
+        ModalRoute.isCurrentOf(context) != true ||
+        !TickerMode.valuesOf(context).enabled ||
+        Navigator.of(context, rootNavigator: true).canPop()) {
+      return false;
+    }
+    final router = GoRouter.maybeOf(context);
+    return router == null ||
+        router.routerDelegate.currentConfiguration.uri.path == '/';
+  }
+
+  Future<void> _checkOpeningOffers() async {
+    if (!mounted || !_claimLaunchCheck() || !_homeVisible) {
+      return;
+    }
+    // Share the badge's cart read. This runs after Home paints and never
+    // requests a second cart or retries a failed bootstrap.
+    final result = await ref
+        .read(cartControllerProvider.future)
+        .then<CartViewState?>(
+          (value) => value,
+          onError: (Object _, StackTrace _) => null,
+        );
+    if (!mounted || result == null) return;
+    void present(int elapsed) {
+      if (!_homeVisible ||
+          WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed ||
+          !_scrollController.hasClients ||
+          _scrollController.position.pixels >
+              _scrollController.position.minScrollExtent) {
+        return;
+      }
+      // A cart refresh may replace the first snapshot during the popup delay.
+      // Only use the newest completed read, without starting another request.
+      final latest = ref.read(cartControllerProvider);
+      final current = latest.asData?.value;
+      if (latest.isLoading || current?.isRefreshing == true) {
+        _openingCart ??= ref.listenManual(cartControllerProvider, (_, next) {
+          if (next.isLoading || next.asData?.value.isRefreshing == true) return;
+          _openingCart?.close();
+          _openingCart = null;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) present(elapsed);
+          });
+          WidgetsBinding.instance.ensureVisualUpdate();
+        });
+        return;
+      }
+      if (current == null ||
+          current.hasPendingMutation ||
+          current.lastErrorMessage != null ||
+          current.cart.errors.isNotEmpty ||
+          current.cart.launchOffers?.isNotEmpty != true) {
+        return;
+      }
+      final now = DateTime.now();
+      final offers = current.cart.launchOffers!
+          .where((offer) => offer.activeAt(now))
+          .toList();
+      if (offers.isEmpty) return;
+      final delay = offers
+          .map((o) => o.popupDelay)
+          .reduce((a, b) => a < b ? a : b);
+      if (delay > elapsed) {
+        _openingTimer = Timer(
+          Duration(seconds: delay - elapsed),
+          () => present(delay),
+        );
+        return;
+      }
+      unawaited(showStoreOfferPopup(context, offers: offers));
+    }
+
+    // A first-install permission sheet can briefly cover the app.
+    if (!mounted) return;
+    if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.inactive) {
+      _offerResume = AppLifecycleListener(
+        onStateChange: (state) {
+          if (state == AppLifecycleState.inactive) return;
+          _offerResume?.dispose();
+          _offerResume = null;
+          if (state == AppLifecycleState.resumed) present(0);
+        },
+      );
+    } else {
+      present(0);
+    }
+  }
+
+  bool _claimLaunchCheck() =>
+      (AppConfig.hasConfiguredStore || ref.exists(cartControllerProvider)) &&
+      ref.read(_checkedLaunchStores).add(AppConfig.apiBaseUrl);
+
   void _startBrowsing() {
     if (_currentCatalogViewport == null || !_scrollController.hasClients) {
       return;
@@ -337,6 +442,9 @@ class _HomePageState extends ConsumerState<HomePage> {
   @override
   void dispose() {
     _promotionTimer?.cancel();
+    _openingTimer?.cancel();
+    _openingCart?.close();
+    _offerResume?.dispose();
     _shortcutResume?.dispose();
     _previewScrollSubscription?.cancel();
     _previewFocusSubscription?.cancel();
@@ -462,8 +570,21 @@ class _HomePageState extends ConsumerState<HomePage> {
       return const Scaffold(body: SafeArea(child: _HomeLoadingState()));
     }
     final CmsPageLayout chrome = loadedChrome ?? CmsPageLayout.fallback('home');
-
     Widget renderLayout(HomeLayout layout, {bool acceptCatalogDemand = true}) {
+      // Start with the first visible, current design. Catalog pages can still
+      // be loading after the customer can already interact with Home.
+      if (!_openingChecked &&
+          !kIsWeb &&
+          !AppConfig.isCmsPreview &&
+          AppConfig.commercePlatform == CommercePlatform.wooCommerce &&
+          acceptCatalogDemand &&
+          (catalogDemand == null ||
+              identical(layout.catalogDesignIdentity, savedDesign))) {
+        _openingChecked = true;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          unawaited(_checkOpeningOffers());
+        });
+      }
       _visibleBlocks = layout.enabledBlocks
           .where((HomeBlock block) => block is! AppHeaderBlock)
           .toList(growable: false);
