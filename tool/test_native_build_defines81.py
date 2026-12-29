@@ -285,8 +285,14 @@ class NativeBuildDefines81Tests(unittest.TestCase):
         builds = [step for step in re.split(r"(?m)^      - name:", workflow) if "flutter build " in step]
         # Include the iOS config-only dependency preparation: it must use the
         # exact same merchant inputs as all fourteen artifact build steps.
-        self.assertEqual(len(builds), 15)
-        self.assertEqual(sum('--config-only' in step for step in builds), 1)
+        if '  kidia-ipa-468:' in workflow:
+            self.assertEqual(len(builds), 1)
+            self.assertIn('flutter build ipa --release', builds[0])
+            self.assertNotIn('--config-only', builds[0])
+            self.assertNotIn('publishing:', workflow)
+        else:
+            self.assertEqual(len(builds), 15)
+            self.assertEqual(sum('--config-only' in step for step in builds), 1)
         for step in builds:
             preflight = 'python3 tool/native_build_defines81.py --output "${CM_BUILD_DIR:?}/.mobishop-native-defines.json"'
             if 'flutter build ios --simulator' in step:
