@@ -35,7 +35,7 @@ workflows:
         script: |
           set -euo pipefail
           test "$CM_BRANCH" = codex/kidia-trial-468-20261229
-          test "$(git cat-file -p HEAD | sed -n '2s/^parent //p')" = 748fc4d3c5431deb14a603084ba2363268df1d96
+          test "$(git cat-file -p HEAD | sed -n '2s/^parent //p')" = 01741b2c4c8308b3131800c84f427f778a78f706
           test "$BUILD_VERSION_CODE" = 468 && test "$BUILD_VERSION_NAME" = 1.0.3
           test "$(git rev-parse HEAD:ios)" = 1066cd3d8bc0d6f1cbf6b3e99b829e8104c808c0
           test -z "${ANDROID_APPLICATION_ID:-}"
@@ -118,8 +118,8 @@ workflows:
           print('Android test identity, design and both sign-in configurations checked.')
           PY
           cd "$area"
-          flutter pub get
-          flutter build apk --release --no-pub --build-name="$BUILD_VERSION_NAME" --build-number="$BUILD_VERSION_CODE" --dart-define-from-file=qa.json
+          # Let Flutter regenerate the Android registrant in release mode to exclude test-only plugins.
+          flutter build apk --release --build-name="$BUILD_VERSION_NAME" --build-number="$BUILD_VERSION_CODE" --dart-define-from-file=qa.json
           out="$CM_BUILD_DIR/build/qa-468"
           mkdir -p "$out"
           cp build/app/outputs/flutter-apk/app-release.apk "$out/Kidia-CM-468.apk"
