@@ -4,6 +4,7 @@
   "store_origin": "https://kidiastore.com",
   "bundle_id": "app.mobishop.d983d98ad8afd98ad8a7d8b3d8aad988d8b1",
   "team_id": "AC7BML9GL6",
+  "reviewed_listing_id": "com.kidiastore.app",
   "uses_non_exempt_encryption": false,
   "approved_source": "e96aa1609b9bcdd27671a703ffc4359a7ad84f1d",
   "approval": "Owner explicitly confirmed false for build363 and future unchanged encryption use on2026-12-02.",

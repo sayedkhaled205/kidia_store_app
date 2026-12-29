@@ -38,11 +38,17 @@ def prepare(environment, output, fetcher=fetch_public_config):
         raise ValueError('Unsupported store platform.')
     store = origin(environment.get('STORE_URL', ''), clean=platform != 'woocommerce')
     raw = environment.get('NATIVE_AUTH_CONFIG_JSON')
+    from native_build_defines81 import kidia_native_app
+    app = kidia_native_app(environment, platform, store)
+    if app and (raw or environment.get('NATIVE_AUTH_CONFIG_FILE')):
+        raise ValueError('Kidia requires live settings for its new app identity.')
     if raw:
         config = load_json(raw)
     elif platform == 'woocommerce':
         target = 'ios' if environment.get('IOS_BUNDLE_ID') else 'android'
         query = target + ('&ios_phone_callback_version=1' if target == 'ios' else '')
+        if app:
+            query += '&client_app_id=' + app
         config = fetcher(store + '/wp-json/mobishop/v1/auth/native/config?platform=' + query)
         if (not isinstance(config, dict) or config.get('version') != 1
                 or type(config.get('enabled')) is not bool
@@ -112,12 +118,37 @@ def prepare(environment, output, fetcher=fetch_public_config):
         selected['google']['ios_client_id'] = google['client']
         if google['server']:
             selected['google']['server_client_id'] = google['server']
+    if app:
+        validate_kidia_clients(config, selected, app, target)
     value = {'version': 1, 'store_url': store, 'platform': platform,
              'ios_bundle_id': environment.get('IOS_BUNDLE_ID'),
              'android_application_id': environment.get('ANDROID_APPLICATION_ID'), 'config': selected}
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(json.dumps(value, ensure_ascii=True), encoding='utf-8')
     return value
+
+
+def validate_kidia_clients(config, selected, app, target):
+    # Public provider identities, never a secret or a signing credential.
+    expected = {
+        "android": "1:178883900252:android:bbf54dbcf07b42371c4799",
+        "ios": "1:178883900252:ios:af3d9c845fe6c1111c4799",
+    }
+    methods = config['methods']
+    firebase = selected['firebase']
+    google = selected['google']
+    if (not config.get('enabled') or methods.get('google') is not True or
+            methods.get('phone_otp') is not True or
+            selected.get('facebook', {}).get('app_id') != '2083626725497986' or
+            google.get('server_client_id') != '178883900252-qqktvge0gfuimet3j9lsp3gesi27hhi3.apps.googleusercontent.com' or
+            firebase.get('projectId') != 'kidia-otp' or firebase.get('appId') != expected[target]):
+        raise ValueError('Wrong or incomplete Kidia sign-in configuration.')
+    if target == 'ios':
+        callback = config.get('ios_phone_callback') or {}
+        if (not methods.get('apple') or firebase.get('iosBundleId') != app or
+                callback.get('iosBundleId') != app or callback.get('appId') != expected['ios'] or
+                google.get('ios_client_id') != '178883900252-98ncs6ro6r432uugd8p31tasbqgdqhje.apps.googleusercontent.com'):
+            raise ValueError('Wrong Kidia Apple bundle or Google iOS client.')
 
 
 def main():

@@ -185,10 +185,13 @@ class NativeAuthSnapshotTest(unittest.TestCase):
             self.assertIn('python3 tool/prepare_native_auth_build.py', section)
             self.assertLess(section.index('python3 tool/prepare_native_auth_build.py'),
                             section.index('python3 tool/configure_ios_store.py'))
-        # The isolated export branch has one signed IPA job and no deployment jobs.
-        if '  kidia-ipa-468:' in text:
-            self.assertEqual(re.findall(r'(?m)^  ([A-Za-z0-9_-]+):$', text), ['kidia-ipa-468'])
-            self.assertNotIn('publishing:', text)
+        # The isolated export branch has one verified IPA upload with no automatic review submission.
+        if '  kidia-ipa-470:' in text:
+            self.assertEqual(re.findall(r'(?m)^  ([A-Za-z0-9_-]+):$', text), ['kidia-ipa-470'])
+            self.assertEqual(text.count('publishing:'), 1)
+            self.assertTrue(text.rstrip().endswith('    publishing:\n      app_store_connect:\n        auth: integration\n        submit_to_testflight: false\n        submit_to_app_store: false'))
+            self.assertNotIn('triggering:', text)
+            self.assertEqual(text.count('app_store_connect: Kidia TestFlight Build'), 1)
             self.assertEqual(count, 1)
         else:
             self.assertEqual(count, 6)

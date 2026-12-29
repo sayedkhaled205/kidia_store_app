@@ -63,6 +63,11 @@ class NativeAuthService
   final _commits = Expando<Future<AuthSession>>();
   final Map<String, Future<NativeAuthResult>> _ticketRequests = {};
 
+  static const _nativeAppId = String.fromEnvironment('KIDIA_NATIVE_APP_ID');
+  bool get _sendAppId =>
+      _nativeAppId == 'com.kidiastore.app' &&
+      _store.origin == 'https://kidiastore.com';
+
   AuthApiTransport get _old =>
       _legacyTransport ?? DioAuthApiTransport(storeUri: _store, dio: _dio);
 
@@ -688,6 +693,7 @@ class NativeAuthService
         if (_platform == 'ios') 'ios_phone_callback_version': 1,
         'verifier': attempt.verifier,
         ...body,
+        if (_sendAppId) 'client_app_id': _nativeAppId,
       },
     ),
     attempt,
@@ -721,6 +727,7 @@ class NativeAuthService
           ? {
               'platform': _platform,
               if (_platform == 'ios') 'ios_phone_callback_version': '1',
+              if (_sendAppId) 'client_app_id': _nativeAppId,
             }
           : null,
     );

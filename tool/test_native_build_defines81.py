@@ -285,11 +285,14 @@ class NativeBuildDefines81Tests(unittest.TestCase):
         builds = [step for step in re.split(r"(?m)^      - name:", workflow) if "flutter build " in step]
         # Include the iOS config-only dependency preparation: it must use the
         # exact same merchant inputs as all fourteen artifact build steps.
-        if '  kidia-ipa-468:' in workflow:
+        if '  kidia-ipa-470:' in workflow:
             self.assertEqual(len(builds), 1)
             self.assertIn('flutter build ipa --release', builds[0])
             self.assertNotIn('--config-only', builds[0])
-            self.assertNotIn('publishing:', workflow)
+            self.assertEqual(workflow.count('publishing:'), 1)
+            self.assertTrue(workflow.rstrip().endswith('    publishing:\n      app_store_connect:\n        auth: integration\n        submit_to_testflight: false\n        submit_to_app_store: false'))
+            self.assertNotIn('triggering:', workflow)
+            self.assertEqual(workflow.count('app_store_connect: Kidia TestFlight Build'), 1)
         else:
             self.assertEqual(len(builds), 15)
             self.assertEqual(sum('--config-only' in step for step in builds), 1)

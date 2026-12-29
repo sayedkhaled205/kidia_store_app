@@ -80,6 +80,43 @@ Future<void> _until(bool Function() ready) async {
 }
 
 void main() {
+  for (final platform in ['android', 'ios']) {
+    test(
+      'Kidia native client opt-in scopes config and proof to the exact origin ($platform)',
+      () async {
+        const optedIn =
+            String.fromEnvironment('KIDIA_NATIVE_APP_ID') ==
+            'com.kidiastore.app';
+        for (final origin in [
+          'https://kidiastore.com',
+          'https://kidiastore.com:8443',
+          'https://www.kidiastore.com',
+          'https://kidiastore.com.example.org',
+          'https://shop.example',
+        ]) {
+          final h = _Harness(platform: platform, storeUrl: '$origin/store/');
+          await h.service.google();
+          final config = h.requests.singleWhere((r) => r.method == 'GET');
+          final proof = h.posts('google').single;
+          final expected = optedIn && origin == 'https://kidiastore.com';
+          for (final values in [
+            config.uri.queryParameters,
+            proof.data as Map,
+          ]) {
+            expect(
+              values.containsKey('client_app_id'),
+              expected,
+              reason: origin,
+            );
+            if (expected) expect(values['client_app_id'], 'com.kidiastore.app');
+            expect(values['platform'], platform);
+          }
+          expect(proof.uri.hasQuery, isFalse);
+        }
+      },
+    );
+  }
+
   test(
     'iOS advertises its secondary Firebase callback in config and proof requests',
     () async {
@@ -1035,6 +1072,7 @@ class _Harness {
   _Harness({
     Future<void> Function(AuthSession)? onCommitted,
     String platform = 'android',
+    String storeUrl = 'https://shop.example/store/',
   }) {
     dio.interceptors.add(
       InterceptorsWrapper(
@@ -1059,7 +1097,7 @@ class _Harness {
       ),
     );
     service = NativeAuthService(
-      storeUri: Uri.parse('https://shop.example/store/'),
+      storeUri: Uri.parse(storeUrl),
       dio: dio,
       sdk: sdk,
       sessionStore: store,

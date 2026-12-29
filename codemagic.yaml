@@ -1,43 +1,61 @@
 workflows:
-  kidia-ipa-468:
-    name: Kidia iOS 468 - signed file only
+  kidia-ipa-470:
+    name: Kidia iOS 470 - verified App Store Connect upload
     instance_type: mac_mini_m2
     max_build_duration: 17
+    integrations:
+      app_store_connect: Kidia TestFlight Build
     environment:
       flutter: 3.47.8
       xcode: 26.5
       cocoapods: default
       ios_signing:
         provisioning_profiles:
-          - profile: kidia_app_store_apple_profile
+          - profile: kidia_store_470_app_store
             environment_variable: REGISTERED_IOS_PROFILE
         certificates:
           - kidia_app_store_distribution
       vars:
-        IOS_BUNDLE_ID: app.mobishop.d983d98ad8afd98ad8a7d8b3d8aad988d8b1
+        IOS_BUNDLE_ID: com.kidiastore.app
         APPLE_TEAM_ID: AC7BML9GL6
-        IOS_SIGNING_PROFILE_UUID: 23569927-707c-42ea-9063-7d8d6b5c83fa
+        IOS_SIGNING_PROFILE_UUID: 49486A62-B3B2-4EA9-85C7-05D4D52C024F
         IOS_SIGNING_CERTIFICATE_SHA256: d03d24813406cefc2d3c445a044c5a9808d55b24ba34b36604232ea098c2b324
         STORE_URL: https://kidiastore.com
-        STORE_NAME: كيديا ستور
+        STORE_NAME: ظƒظٹط¯ظٹط§ ط³طھظˆط±
         LAUNCHER_NAME: Kidia Store
         STORE_LOCALE: ar
         PUSH_CONFIG_URL: https://kidiastore.com/wp-json/mobishop/v1/push/config
         APP_ICON_URL: https://kidiastore.com/wp-content/uploads/2025/10/website_logo_07_2048x1024px.jpg
         STORE_PLATFORM: woocommerce
-        BUILD_VERSION_CODE: "468"
+        BUILD_VERSION_CODE: "470"
         BUILD_VERSION_NAME: "1.0.3"
         APP_DESIGN_UPDATE_URL: https://api.woomobile.app/v1/app-design/6990b322-e396-46bb-a188-a1e472b6bf64
         APP_DESIGN_MIN_REVISION: "178"
     scripts:
+      - name: Select the new production identity and check the signed release plan
+        script: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import os, uuid
+          profile = os.environ['IOS_SIGNING_PROFILE_UUID']
+          if profile == 'PENDING_KIDIA_STORE_PROFILE_UUID':
+              raise SystemExit('Register and verify the new App Store distribution profile before building.')
+          if not uuid.UUID(profile).int:
+              raise SystemExit('Invalid Apple provisioning profile UUID')
+          PY
+          python3 tool/combined-build/test_kidia_listing.py
+          python3 tool/combined-build/kidia_listing.py ios --env-file "${CM_ENV:?}"
       - name: Check source and published design
         script: |
           set -euo pipefail
-          test "$CM_BRANCH" = codex/kidia-trial-468-20261229
-          test "$(git cat-file -p HEAD | sed -n '2s/^parent //p')" = 4b9301c2e49c4d04f10c3bf528ddeb803d8eeb8f
-          test "$BUILD_VERSION_CODE" = 468 && test "$BUILD_VERSION_NAME" = 1.0.3
+          test "$CM_BRANCH" = codex/kidia-ios-470-20261230
+          test "$(git cat-file -p HEAD | sed -n '2s/^parent //p')" = 5ed684912909460808c39b66611b5b12fad3b49d
+          test "$BUILD_VERSION_CODE" = 470 && test "$BUILD_VERSION_NAME" = 1.0.3
           test "$(git rev-parse HEAD:ios)" = 1066cd3d8bc0d6f1cbf6b3e99b829e8104c808c0
           test -z "${ANDROID_APPLICATION_ID:-}"
+          test "${KIDIA_NATIVE_APP_ID:?}" = com.kidiastore.app
+          test "${APPLE_SIGN_IN_REQUIRED:?}" = true
+          test "$(git rev-parse HEAD:tool)" = f15a477243a5104cf3e215e233a9e6d8b1b0345f
           test "$LAUNCHER_NAME" = "Kidia Store" && test "$STORE_LOCALE" = ar
           python3 - <<'PY'
           import hashlib, json, os, pathlib, urllib.request, time
@@ -68,9 +86,9 @@ workflows:
           bundle = base64.b64encode(json.dumps(design, ensure_ascii=False, separators=(',', ':')).encode())
           if (hashlib.sha256(bundle).hexdigest() != '2bcb676162d63320e07210e4213775a6a19ffa9db29bfc6d2b0b28206ce24de5'
                   or os.environ['APP_DESIGN_MIN_REVISION'] != '178'):
-              raise SystemExit('Compiled design does not match the verified Kidia 468 layout.')
-          pathlib.Path('.kidia-design468').write_bytes(bundle)
-          print('Verified published design 177 and embedded Kidia 468 layout.')
+              raise SystemExit('Compiled design does not match the verified Kidia 470 layout.')
+          pathlib.Path('.kidia-design470').write_bytes(bundle)
+          print('Verified published design 177 and embedded Kidia 470 layout.')
           PY
       - name: Freeze public iOS sign-in configuration
         script: |
@@ -85,20 +103,17 @@ workflows:
         script: |
           set -euo pipefail
           test "${STORE_URL:?}" = https://kidiastore.com
-          test "${IOS_BUNDLE_ID:?}" = app.mobishop.d983d98ad8afd98ad8a7d8b3d8aad988d8b1
+          test "${IOS_BUNDLE_ID:?}" = com.kidiastore.app
           test "${APPLE_TEAM_ID:?}" = AC7BML9GL6
           test -n "${BUILD_VERSION_NAME:?}"
           test -n "${BUILD_VERSION_CODE:?}"
           python3 tool/test_verify_ios_signing.py
           python3 tool/verify_ios_signing.py --profile "${REGISTERED_IOS_PROFILE:?}"
           python3 tool/test_configure_ios_store.py
-          python3 tool/configure_ios_store.py
-          # Read the registered public push client for the build only.
-          # Preserve the live shop notification route in both Dart builds.
-          BUILD_PUSH_URL="https://api.woomobile.app/v1/stores/${APP_DESIGN_UPDATE_URL##*/}/push/config"
-          test "$BUILD_PUSH_URL" = https://api.woomobile.app/v1/stores/6990b322-e396-46bb-a188-a1e472b6bf64/push/config
+          STORE_NAME="$LAUNCHER_NAME" python3 tool/configure_ios_store.py
+          test "$PUSH_CONFIG_URL" = https://kidiastore.com/wp-json/mobishop/v1/push/config
           for attempt in 1 2 3; do
-            if PUSH_CONFIG_URL="$BUILD_PUSH_URL" python3 tool/prepare_app_measurement.py; then break; fi
+            if python3 tool/kidia_measurement.py; then break; fi
             test "$attempt" -lt 3 || exit 1
             sleep 3
           done
@@ -106,14 +121,15 @@ workflows:
           import hashlib, json, os, plistlib, pathlib
           firebase = pathlib.Path('ios/Runner/GoogleService-Info.plist')
           client = plistlib.loads(firebase.read_bytes())
-          if hashlib.sha256(plistlib.dumps(client, sort_keys=True)).hexdigest() != 'a70da91a7076a8984cade55dbf6449a29073d327e53ba411487442ba11e56e66':
-              raise SystemExit('The Firebase client differs from approved build 452')
+          if hashlib.sha256(plistlib.dumps(client, sort_keys=True)).hexdigest() != '87ca07e8d88054c4214c5a0e8b9d85fc8b44797a5fa4329e7e7818cdba2d8fac':
+              raise SystemExit('Unexpected Firebase client for com.kidiastore.app')
           plist = pathlib.Path('ios/Runner/Info.plist')
           info = plistlib.loads(plist.read_bytes())
-          if info['CFBundleDisplayName'] != os.environ['STORE_NAME']:
-              raise SystemExit('Unexpected storefront configuration')
-          info['CFBundleDisplayName'] = os.environ['LAUNCHER_NAME']
-          plist.write_bytes(plistlib.dumps(info, sort_keys=False))
+          for key in ('CFBundleDisplayName', 'CFBundleName'):
+              if info.get(key) != os.environ['LAUNCHER_NAME']:
+                  raise SystemExit('Unexpected installed application name')
+          if info.get('FacebookAppID') != '2083626725497986' or not info.get('GIDClientID'):
+              raise SystemExit('Missing iOS sign-in configuration')
           if info.get('ITSAppUsesNonExemptEncryption') is not False or not info.get('NSPhotoLibraryAddUsageDescription'):
               raise SystemExit('Recheck the iOS app declaration and photo permission')
           identity = json.loads(pathlib.Path('build/measurement/identity.json').read_bytes())
@@ -155,21 +171,21 @@ workflows:
           set -euo pipefail
           flutter analyze --no-pub lib/features/catalog lib/features/product lib/features/account lib/features/auth
           flutter test --no-pub test/core/push/app_page_link_test.dart test/features/catalog/presentation/catalog_size_scope_test.dart test/features/product/presentation/product_share_link_test.dart test/features/account/presentation/account_screen_test.dart test/features/search/presentation/product_search_field_test.dart test/core/store_update/store_update_test.dart
-      - name: Apply existing distribution profile
+      - name: Apply the Kidia Store distribution profile
         script: |
           xcode-project use-profiles
-      - name: Check the app against the tested 468 source
+      - name: Check the app against the tested 470 source
         script: |
           set -euo pipefail
           python3 -m unittest discover -s tool -p test_native_build_defines81.py
-          test "$(git rev-parse HEAD:lib)" = abbfc59191b2ec31cf4e127679ed6a2338034b28
+          test "$(git rev-parse HEAD:lib)" = 64e8a5bc0f0f640616b94629eb143e6314f6f7c2
           test "$(git rev-parse HEAD:pubspec.lock)" = 831f7000b041b7ded219e15eb55456a166adfdbd
           test "$(git rev-parse HEAD:pubspec.yaml)" = ed9a3fe94cefc87d19c78a43e02007267e2c6806
           test "$(git rev-parse HEAD:packages)" = 3c1edcbf8eb98bdea99dc4a08b20bc6362f84cd9
       - name: Validate actual compiled customer design
         script: |
           set -euo pipefail
-          APP_DESIGN_BUNDLE="$(cat .kidia-design468)"
+          APP_DESIGN_BUNDLE="$(cat .kidia-design470)"
           export APP_DESIGN_BUNDLE
           python3 tool/native_build_defines81.py --output "${CM_BUILD_DIR:?}/.mobishop-native-defines.json"
           flutter test test/core/app_design/compiled_design_preflight297_test.dart \
@@ -183,9 +199,18 @@ workflows:
       - name: Build signed Kidia IPA
         script: |
           set -euo pipefail
-          APP_DESIGN_BUNDLE="$(cat .kidia-design468)"
+          APP_DESIGN_BUNDLE="$(cat .kidia-design470)"
           export APP_DESIGN_BUNDLE
           python3 tool/native_build_defines81.py --output "${CM_BUILD_DIR:?}/.mobishop-native-defines.json"
+          python3 - <<'PY'
+          import json, os, pathlib
+          params = json.loads((pathlib.Path(os.environ['CM_BUILD_DIR']) / '.mobishop-native-defines.json').read_bytes())
+          if (params.get('KIDIA_NATIVE_APP_ID') != 'com.kidiastore.app'
+                  or params.get('MEASUREMENT_FIREBASE_IOS_APP_ID') != '1:639793502497:ios:d1635b812b68d018548660'
+                  or params.get('NATIVE_FACEBOOK_APP_ID') != '2083626725497986'
+                  or params.get('APP_TEST_BUILD')):
+              raise SystemExit('Incorrect Kidia production build parameters')
+          PY
           flutter build ipa --release \
             --build-name="$BUILD_VERSION_NAME" --build-number="$BUILD_VERSION_CODE" \
             --export-options-plist="$HOME/export_options.plist" \
@@ -209,11 +234,14 @@ workflows:
               if len(names) != 1:
                   raise SystemExit('Unexpected IPA structure')
               info = plistlib.loads(archive.read(names[0]))
-              expected = dict(CFBundleVersion='468', CFBundleShortVersionString='1.0.3',
-                              CFBundleDisplayName='Kidia Store', CFBundleIdentifier=os.environ['IOS_BUNDLE_ID'])
+              expected = dict(CFBundleVersion='470', CFBundleShortVersionString='1.0.3',
+                              CFBundleDisplayName='Kidia Store', CFBundleName='Kidia Store', CFBundleIdentifier=os.environ['IOS_BUNDLE_ID'])
               if any(str(info.get(k)) != v for k,v in expected.items()):
                   raise SystemExit('Unexpected app identity or version')
               root = names[0].rsplit('/', 1)[0] + '/'
+              firebase = plistlib.loads(archive.read(root + 'GoogleService-Info.plist'))
+              if hashlib.sha256(plistlib.dumps(firebase, sort_keys=True)).hexdigest() != "87ca07e8d88054c4214c5a0e8b9d85fc8b44797a5fa4329e7e7818cdba2d8fac":
+                  raise SystemExit('Compiled Firebase configuration does not match the new iOS listing')
               if not all(root + path in archive.namelist() for path in ['Assets.car','AppIcon60x60@2x.png','AppIcon76x76@2x~ipad.png']):
                   raise SystemExit('Missing iOS icons for earlier OS versions')
               for key in ['CFBundleIcons','CFBundleIcons~ipad']:
@@ -224,17 +252,22 @@ workflows:
               for name in archive.namelist():
                   if re.fullmatch(r'Payload/[^/]+[.]app/[^/]+[.]lproj/InfoPlist[.]strings',name):
                       localized = plistlib.loads(archive.read(name))
-                      if localized.get('CFBundleDisplayName','Kidia Store') != 'Kidia Store':
+                      if any(localized.get(key,'Kidia Store') != 'Kidia Store' for key in ('CFBundleDisplayName', 'CFBundleName')):
                           raise SystemExit('Unexpected localized launcher label')
           expected['sha256'] = hashlib.sha256(ipa.read_bytes()).hexdigest()
           expected['source'] = subprocess.check_output(['git','rev-parse','HEAD'], text=True).strip()
-          pathlib.Path('build/ios/ipa/verified-468.json').write_text(json.dumps(expected, indent=2))
-          print('Verified Kidia Store 1.0.3 (468). Files only.')
+          pathlib.Path('build/ios/ipa/verified-470.json').write_text(json.dumps(expected, indent=2))
+          print('Verified Kidia Store 1.0.3 (470). Ready for App Store Connect upload.')
           PY
           ditto -c -k --keepParent build/ios/archive/Runner.xcarchive/dSYMs build/ios/ipa/Kidia-dSYMs.zip
-          mkdir -p build/verified-468
-          mv "${IPA_FILES[0]}" build/verified-468/Kidia-iOS-468.ipa
+          mkdir -p build/verified-470
+          mv "${IPA_FILES[0]}" build/verified-470/Kidia-iOS-470.ipa
     artifacts:
-      - build/verified-468/Kidia-iOS-468.ipa
-      - build/ios/ipa/verified-468.json
+      - build/verified-470/Kidia-iOS-470.ipa
+      - build/ios/ipa/verified-470.json
       - build/ios/ipa/Kidia-dSYMs.zip
+    publishing:
+      app_store_connect:
+        auth: integration
+        submit_to_testflight: false
+        submit_to_app_store: false

@@ -124,15 +124,17 @@ def _apply_kidia_export_declaration(info, root, bundle, team, store_url):
     # Apple disclosure unset; it must never block another merchant's build.
     if "ITSAppUsesNonExemptEncryption" in info or "ITSEncryptionExportComplianceCode" in info:
         return
-    if (store_url, bundle, team) != ("https://kidiastore.com",
-            "app.mobishop.d983d98ad8afd98ad8a7d8b3d8aad988d8b1", "AC7BML9GL6"):
+    original_bundle = "app.mobishop.d983d98ad8afd98ad8a7d8b3d8aad988d8b1"
+    if ((store_url, team) != ("https://kidiastore.com", "AC7BML9GL6")
+            or bundle not in (original_bundle, "com.kidiastore.app")):
         return
     try:
         approval = json.loads((root / "tool/kidia_ios_export_approval.json").read_text(encoding="utf-8"))
         if (not isinstance(approval, dict) or type(approval.get("schema_version")) is not int
                 or approval["schema_version"] != 1
                 or approval.get("profile") != "kidia-ios-363-reviewed-2026-12-02"
-                or (approval.get("store_origin"), approval.get("bundle_id"), approval.get("team_id")) != (store_url, bundle, team)
+                or (approval.get("store_origin"), approval.get("bundle_id"), approval.get("team_id")) != (store_url, original_bundle, team)
+                or (bundle != original_bundle and approval.get("reviewed_listing_id") != bundle)
                 or approval.get("uses_non_exempt_encryption") is not False):
             return
         pins = approval.get("pins")

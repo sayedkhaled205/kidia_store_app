@@ -54,13 +54,37 @@ final class FirebaseClientOptions {
   });
 
   factory FirebaseClientOptions.fromJson(Map<String, dynamic> json) {
+    // This store still serves the original clients to installed versions.
+    // Use the registered replacement only in this store's signed new build.
+    const listing = String.fromEnvironment('KIDIA_NATIVE_APP_ID');
+    const store = String.fromEnvironment('STORE_URL');
+    const project = 'wm-kidiastoreco-81f8bc4c';
+    const sender = '639793502497';
+    const newAndroid = '1:639793502497:android:6711dd3777b36a42548660';
+    const newIos = '1:639793502497:ios:d1635b812b68d018548660';
+    var id = _text(json['appId']);
+    var bundle = _nullableText(json['iosBundleId']);
+    if (listing == 'com.kidiastore.app' &&
+        store == 'https://kidiastore.com' &&
+        json['projectId'] == project &&
+        json['messagingSenderId'] == sender) {
+      if (id == '1:639793502497:android:d0a3108e9f86633c548660' &&
+          const String.fromEnvironment('MEASUREMENT_FIREBASE_ANDROID_APP_ID') == newAndroid) {
+        id = newAndroid;
+      } else if (id == '1:639793502497:ios:421255c1b7155396548660' &&
+          bundle == 'app.mobishop.d983d98ad8afd98ad8a7d8b3d8aad988d8b1' &&
+          const String.fromEnvironment('MEASUREMENT_FIREBASE_IOS_APP_ID') == newIos) {
+        id = newIos;
+        bundle = listing;
+      }
+    }
     final FirebaseClientOptions options = FirebaseClientOptions(
       apiKey: _text(json['apiKey']),
-      appId: _text(json['appId']),
+      appId: id,
       messagingSenderId: _text(json['messagingSenderId']),
       projectId: _text(json['projectId']),
       storageBucket: _nullableText(json['storageBucket']),
-      iosBundleId: _nullableText(json['iosBundleId']),
+      iosBundleId: bundle,
     );
     return options.isComplete ? options : const FirebaseClientOptions.empty();
   }

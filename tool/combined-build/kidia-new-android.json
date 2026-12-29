@@ -1,0 +1,9 @@
+{
+  "STORE_URL": "https://kidiastore.com",
+  "PUSH_CONFIG_URL": "https://kidiastore.com/wp-json/mobishop/v1/push/config",
+  "STORE_PLATFORM": "woocommerce",
+  "STORE_NAME": "Kidia Store",
+  "STORE_LOCALE": "ar",
+  "STORE_DIRECTION": "rtl",
+  "KIDIA_ANDROID_APPLICATION_ID": "com.kidiastore.app"
+}

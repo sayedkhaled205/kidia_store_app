@@ -229,6 +229,28 @@ class KidiaExportDeclarationTest(unittest.TestCase):
         for key, value in self.info.items():
             self.assertEqual(result[key], value)
 
+    def test_unified_listing_uses_the_same_reviewed_inputs_only(self):
+        app = "com.kidiastore.app"
+        self.assertIs(self.configure(bundle=app)["ITSAppUsesNonExemptEncryption"], False)
+        def declaration(**changes):
+            info = copy.deepcopy(self.info)
+            self.apply(info, **changes)
+            return info
+
+        for changes in ({"store_url": "https://other.example"}, {"team": "AB12345678"},
+                        {"bundle": app + ".qa"}):
+            self.assertNotIn("ITSAppUsesNonExemptEncryption", declaration(**({"bundle": app} | changes)))
+        for field, value in (("reviewed_listing_id", "com.example.alternate"),
+                             ("bundle_id", app), ("uses_non_exempt_encryption", True)):
+            prior = self.approval[field]
+            self.approval[field] = value
+            self.save_approval()
+            self.assertNotIn("ITSAppUsesNonExemptEncryption", declaration(bundle=app))
+            self.approval[field] = prior
+        self.save_approval()
+        (self.root / "pubspec.lock").write_text("changed dependency")
+        self.assertNotIn("ITSAppUsesNonExemptEncryption", declaration(bundle=app))
+
     def test_other_or_missing_store_bundle_team_never_gets_declaration(self):
         for changes in ({"store_url": None}, {"store_url": "https://other.example"},
                         {"store_url": "https://kidiastore.com/"}, {"store_url": "https://kidiastore.com?other"},

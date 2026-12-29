@@ -183,12 +183,28 @@ def validate_bundle(encoded, platform, store_origin):
         reject()
 
 
+def kidia_native_app(environment, platform, store_origin):
+    """Only the opted-in production job should request the new Kidia clients."""
+    app = environment.get("KIDIA_NATIVE_APP_ID")
+    if not app:
+        return None
+    ids = [environment.get(k) for k in ("IOS_BUNDLE_ID", "ANDROID_APPLICATION_ID") if environment.get(k)]
+    if (platform != "woocommerce" or store_origin != "https://kidiastore.com" or
+            app != "com.kidiastore.app" or ids != [app] or
+            environment.get("MOBISHOP_ANDROID_BUILD_MODE") == "qa"):
+        reject("The requested Kidia login profile does not match this build.")
+    return app
+
+
 def native_defines(environment):
     platform = environment.get("STORE_PLATFORM", "woocommerce").strip().lower()
     if platform not in PLATFORMS:
         reject("STORE_PLATFORM must be woocommerce, shopify or odoo.")
     store_origin = origin(environment.get("STORE_URL", ""), clean=platform != "woocommerce")
     result = {"STORE_PLATFORM": platform}
+    app = kidia_native_app(environment, platform, store_origin)
+    if app:
+        result["KIDIA_NATIVE_APP_ID"] = app
     from native_auth_build import from_environment, facebook_settings
     facebook = facebook_settings(from_environment(environment))
     if facebook:
