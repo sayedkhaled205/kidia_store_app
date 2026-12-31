@@ -322,6 +322,9 @@ class _ProfileFormState extends State<_ProfileForm> {
               autofillHints: const <String>[AutofillHints.email],
               validator: (String? value) {
                 final String email = value?.trim() ?? '';
+                if (email.isEmpty && _displayedProfile.email.isEmpty) {
+                  return null;
+                }
                 if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(email)) {
                   return isArabic
                       ? 'أدخل بريدًا إلكترونيًا صحيحًا'

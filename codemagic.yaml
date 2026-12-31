@@ -1,8 +1,15 @@
 workflows:
-  kidia-ipa-470:
-    name: Kidia iOS 470 - verified App Store Connect upload
+  kidia-ipa-471:
+    name: Kidia iOS 471 - verified App Store Connect upload
     instance_type: mac_mini_m2
     max_build_duration: 17
+    triggering:
+      events:
+        - push
+      branch_patterns:
+        - pattern: 'codex/kidia-ios-471-20261231'
+          include: true
+          source: true
     integrations:
       app_store_connect: Kidia TestFlight Build
     environment:
@@ -27,8 +34,8 @@ workflows:
         PUSH_CONFIG_URL: https://kidiastore.com/wp-json/mobishop/v1/push/config
         APP_ICON_URL: https://kidiastore.com/wp-content/uploads/2025/10/website_logo_07_2048x1024px.jpg
         STORE_PLATFORM: woocommerce
-        BUILD_VERSION_CODE: "470"
-        BUILD_VERSION_NAME: "1.0.3"
+        BUILD_VERSION_CODE: "471"
+        BUILD_VERSION_NAME: "1.0.4"
         APP_DESIGN_UPDATE_URL: https://api.woomobile.app/v1/app-design/6990b322-e396-46bb-a188-a1e472b6bf64
         APP_DESIGN_MIN_REVISION: "178"
     scripts:
@@ -48,9 +55,9 @@ workflows:
       - name: Check source and published design
         script: |
           set -euo pipefail
-          test "$CM_BRANCH" = codex/kidia-ios-470-20261230
-          test "$(git cat-file -p HEAD | sed -n '2s/^parent //p')" = 5ed684912909460808c39b66611b5b12fad3b49d
-          test "$BUILD_VERSION_CODE" = 470 && test "$BUILD_VERSION_NAME" = 1.0.3
+          test "$CM_BRANCH" = codex/kidia-ios-471-20261231
+          test "$(git cat-file -p HEAD | sed -n '2s/^parent //p')" = a619ba7cdf5bee86cefd321012c31caa6bd44350
+          test "$BUILD_VERSION_CODE" = 471 && test "$BUILD_VERSION_NAME" = 1.0.4
           test "$(git rev-parse HEAD:ios)" = 1066cd3d8bc0d6f1cbf6b3e99b829e8104c808c0
           test -z "${ANDROID_APPLICATION_ID:-}"
           test "${KIDIA_NATIVE_APP_ID:?}" = com.kidiastore.app
@@ -86,9 +93,9 @@ workflows:
           bundle = base64.b64encode(json.dumps(design, ensure_ascii=False, separators=(',', ':')).encode())
           if (hashlib.sha256(bundle).hexdigest() != '2bcb676162d63320e07210e4213775a6a19ffa9db29bfc6d2b0b28206ce24de5'
                   or os.environ['APP_DESIGN_MIN_REVISION'] != '178'):
-              raise SystemExit('Compiled design does not match the verified Kidia 470 layout.')
+              raise SystemExit('Compiled design does not match the verified Kidia 471 layout.')
           pathlib.Path('.kidia-design470').write_bytes(bundle)
-          print('Verified published design 177 and embedded Kidia 470 layout.')
+          print('Verified published design 177 and embedded Kidia 471 layout.')
           PY
       - name: Freeze public iOS sign-in configuration
         script: |
@@ -170,15 +177,15 @@ workflows:
         script: |
           set -euo pipefail
           flutter analyze --no-pub lib/features/catalog lib/features/product lib/features/account lib/features/auth
-          flutter test --no-pub test/core/push/app_page_link_test.dart test/features/catalog/presentation/catalog_size_scope_test.dart test/features/product/presentation/product_share_link_test.dart test/features/account/presentation/account_screen_test.dart test/features/search/presentation/product_search_field_test.dart test/core/store_update/store_update_test.dart
+          flutter test --no-pub test/core/push/app_page_link_test.dart test/features/catalog/presentation/catalog_size_scope_test.dart test/features/product/presentation/product_share_link_test.dart test/features/account/presentation/account_screen_test.dart test/features/account/presentation/account_without_email_test.dart test/features/search/presentation/product_search_field_test.dart test/core/store_update/store_update_test.dart
       - name: Apply the Kidia Store distribution profile
         script: |
           xcode-project use-profiles
-      - name: Check the app against the tested 470 source
+      - name: Check the app against the tested 471 source
         script: |
           set -euo pipefail
           python3 -m unittest discover -s tool -p test_native_build_defines81.py
-          test "$(git rev-parse HEAD:lib)" = 64e8a5bc0f0f640616b94629eb143e6314f6f7c2
+          test "$(git rev-parse HEAD:lib)" = 9725218325e2da9994e56f33008cb93ee5bf9568
           test "$(git rev-parse HEAD:pubspec.lock)" = 831f7000b041b7ded219e15eb55456a166adfdbd
           test "$(git rev-parse HEAD:pubspec.yaml)" = ed9a3fe94cefc87d19c78a43e02007267e2c6806
           test "$(git rev-parse HEAD:packages)" = 3c1edcbf8eb98bdea99dc4a08b20bc6362f84cd9
@@ -234,7 +241,7 @@ workflows:
               if len(names) != 1:
                   raise SystemExit('Unexpected IPA structure')
               info = plistlib.loads(archive.read(names[0]))
-              expected = dict(CFBundleVersion='470', CFBundleShortVersionString='1.0.3',
+              expected = dict(CFBundleVersion='471', CFBundleShortVersionString='1.0.4',
                               CFBundleDisplayName='Kidia Store', CFBundleName='Kidia Store', CFBundleIdentifier=os.environ['IOS_BUNDLE_ID'])
               if any(str(info.get(k)) != v for k,v in expected.items()):
                   raise SystemExit('Unexpected app identity or version')
@@ -256,18 +263,20 @@ workflows:
                           raise SystemExit('Unexpected localized launcher label')
           expected['sha256'] = hashlib.sha256(ipa.read_bytes()).hexdigest()
           expected['source'] = subprocess.check_output(['git','rev-parse','HEAD'], text=True).strip()
-          pathlib.Path('build/ios/ipa/verified-470.json').write_text(json.dumps(expected, indent=2))
-          print('Verified Kidia Store 1.0.3 (470). Ready for App Store Connect upload.')
+          pathlib.Path('build/ios/ipa/verified-471.json').write_text(json.dumps(expected, indent=2))
+          print('Verified Kidia Store 1.0.4 (471). Ready for App Store Connect upload.')
           PY
           ditto -c -k --keepParent build/ios/archive/Runner.xcarchive/dSYMs build/ios/ipa/Kidia-dSYMs.zip
-          mkdir -p build/verified-470
-          mv "${IPA_FILES[0]}" build/verified-470/Kidia-iOS-470.ipa
+          mkdir -p build/verified-471
+          mv "${IPA_FILES[0]}" build/verified-471/Kidia-iOS-471.ipa
     artifacts:
-      - build/verified-470/Kidia-iOS-470.ipa
-      - build/ios/ipa/verified-470.json
+      - build/verified-471/Kidia-iOS-471.ipa
+      - build/ios/ipa/verified-471.json
       - build/ios/ipa/Kidia-dSYMs.zip
     publishing:
       app_store_connect:
         auth: integration
         submit_to_testflight: false
-        submit_to_app_store: false
+        submit_to_app_store: true
+        cancel_previous_submissions: false
+        release_type: MANUAL

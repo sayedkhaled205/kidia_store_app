@@ -61,7 +61,8 @@ class CustomerAccountRepositoryImpl implements CustomerAccountRepository {
         'first_name': firstName.trim(),
         'last_name': lastName.trim(),
         'display_name': displayName.trim(),
-        'email': email.trim(),
+        // A blank email would request a change the store rejects.
+        if (email.trim().isNotEmpty) 'email': email.trim(),
       };
       final Map<String, dynamic> response = await transport.updateProfile(
         values,
@@ -148,13 +149,14 @@ class CustomerAccountRepositoryImpl implements CustomerAccountRepository {
 
   CustomerProfile _profile(Map<String, dynamic> json) {
     final int id = _integer(json['id']);
-    final String email = _text(json['email']);
-    if (id <= 0 || email.isEmpty) {
+    // Phone and social accounts can legitimately have an empty email.
+    final Object? email = json['email'];
+    if (id <= 0 || email is! String) {
       throw const FormatException('The customer profile is incomplete.');
     }
     return CustomerProfile(
       id: id,
-      email: email,
+      email: email.trim(),
       firstName: _text(json['first_name']),
       lastName: _text(json['last_name']),
       displayName: _text(json['display_name']),
