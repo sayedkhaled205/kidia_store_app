@@ -56,13 +56,13 @@ workflows:
         script: |
           set -euo pipefail
           test "$CM_BRANCH" = codex/kidia-ios-471-20261231
-          test "$(git cat-file -p HEAD | sed -n '2s/^parent //p')" = a619ba7cdf5bee86cefd321012c31caa6bd44350
+          test "$(git cat-file -p HEAD | sed -n '2s/^parent //p')" = 0639ad28891eac2bd963e598fba90c469a2c5811
           test "$BUILD_VERSION_CODE" = 471 && test "$BUILD_VERSION_NAME" = 1.0.4
           test "$(git rev-parse HEAD:ios)" = 1066cd3d8bc0d6f1cbf6b3e99b829e8104c808c0
           test -z "${ANDROID_APPLICATION_ID:-}"
           test "${KIDIA_NATIVE_APP_ID:?}" = com.kidiastore.app
           test "${APPLE_SIGN_IN_REQUIRED:?}" = true
-          test "$(git rev-parse HEAD:tool)" = f15a477243a5104cf3e215e233a9e6d8b1b0345f
+          test "$(git rev-parse HEAD:tool)" = c61878cb7896da3a53bb3b50f6fe71c33775a60b
           test "$LAUNCHER_NAME" = "Kidia Store" && test "$STORE_LOCALE" = ar
           python3 - <<'PY'
           import hashlib, json, os, pathlib, urllib.request, time

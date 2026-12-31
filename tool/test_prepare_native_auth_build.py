@@ -185,12 +185,21 @@ class NativeAuthSnapshotTest(unittest.TestCase):
             self.assertIn('python3 tool/prepare_native_auth_build.py', section)
             self.assertLess(section.index('python3 tool/prepare_native_auth_build.py'),
                             section.index('python3 tool/configure_ios_store.py'))
-        # The isolated export branch has one verified IPA upload with no automatic review submission.
-        if '  kidia-ipa-470:' in text:
-            self.assertEqual(re.findall(r'(?m)^  ([A-Za-z0-9_-]+):$', text), ['kidia-ipa-470'])
+        # Only this release branch may upload a single IPA for manual release.
+        if '  kidia-ipa-471:' in text:
+            self.assertEqual(re.findall(r'(?m)^  ([A-Za-z0-9_-]+):$', text), ['kidia-ipa-471'])
             self.assertEqual(text.count('publishing:'), 1)
-            self.assertTrue(text.rstrip().endswith('    publishing:\n      app_store_connect:\n        auth: integration\n        submit_to_testflight: false\n        submit_to_app_store: false'))
-            self.assertNotIn('triggering:', text)
+            self.assertTrue(text.rstrip().endswith('    publishing:\n      app_store_connect:\n        auth: integration\n        submit_to_testflight: false\n        submit_to_app_store: true\n        cancel_previous_submissions: false\n        release_type: MANUAL'))
+            self.assertEqual(text.count('triggering:'), 1)
+            trigger = text.split('    triggering:', 1)[1].split('    integrations:', 1)[0]
+            self.assertEqual(trigger.strip(), """events:
+        - push
+      branch_patterns:
+        - pattern: 'codex/kidia-ios-471-20261231'
+          include: true
+          source: true""")
+            self.assertIn('test "$CM_BRANCH" = codex/kidia-ios-471-20261231', text)
+            self.assertIn('    max_build_duration: 17', text)
             self.assertEqual(text.count('app_store_connect: Kidia TestFlight Build'), 1)
             self.assertEqual(count, 1)
         else:
